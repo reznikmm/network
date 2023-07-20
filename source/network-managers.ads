@@ -30,7 +30,8 @@ package Network.Managers is
      (Self       : in out Connection_Listener;
       Connection : in out Network.Connections.Connection;
       Remote     : Network.Addresses.Address) is abstract
-     with Post'Class => Connection.Has_Listener;
+     with Post'Class => Connection.Has_Input_Listener and then
+                        Connection.Has_Output_Listener;
    --  This procedure is called when the connection manager has accepted an
    --  incoming connection or established an outgoing connection.
 

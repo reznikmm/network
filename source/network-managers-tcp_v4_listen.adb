@@ -48,7 +48,7 @@ package body Network.Managers.TCP_V4_Listen is
            (Connection => Connection,
             Remote     => Socket.Remote);
 
-         pragma Assert (Socket.Listener.Assigned);
+         pragma Assert (Socket.In_Listener.Assigned);
          Socket.Events := (others => True);
 
          Self.Manager.Poll.Watch

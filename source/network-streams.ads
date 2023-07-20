@@ -20,6 +20,10 @@ package Network.Streams is
    type Input_Listener_Access is access all Input_Listener'Class
      with Storage_Size => 0;
 
+   function Assigned (Self : access Input_Listener'Class) return Boolean is
+     (Self /= null);
+   --  Check in Self is not null
+
    not overriding procedure Closed
      (Self  : in out Input_Listener;
       Error : League.Strings.Universal_String) is null;
@@ -37,7 +41,7 @@ package Network.Streams is
    type Input_Stream_Access is access all Input_Stream'Class
      with Storage_Size => 0;
 
-   not overriding function Has_Listener
+   not overriding function Has_Input_Listener
      (Self : Input_Stream) return Boolean is abstract;
    --  Return True if Set_Listener was called with not null value.
 
@@ -54,7 +58,7 @@ package Network.Streams is
      (Self : in out Input_Stream;
       Data : out Ada.Streams.Stream_Element_Array;
       Last : out Ada.Streams.Stream_Element_Offset) is abstract
-        with Pre'Class => Self.Has_Listener and not Is_Closed (Self);
+        with Pre'Class => Self.Has_Input_Listener and not Is_Closed (Self);
    --  Last is set to index of the last read element. If Last < Data'First it
    --  means an incomplete operation, Can_Read notification will be called once
    --  operation can be continued. It's not possible to read date before a
@@ -75,6 +79,10 @@ package Network.Streams is
    type Output_Listener_Access is access all Output_Listener'Class
      with Storage_Size => 0;
 
+   function Assigned (Self : access Output_Listener'Class) return Boolean is
+     (Self /= null);
+   --  Check in Self is not null
+
    not overriding procedure Closed
      (Self  : in out Output_Listener;
       Error : League.Strings.Universal_String) is null;
@@ -92,7 +100,7 @@ package Network.Streams is
    type Output_Stream_Access is access all Output_Stream'Class
      with Storage_Size => 0;
 
-   not overriding function Has_Listener
+   not overriding function Has_Output_Listener
      (Self : Output_Stream) return Boolean is abstract;
    --  Return True if Set_Listener was called with not null value.
 
@@ -109,7 +117,7 @@ package Network.Streams is
      (Self : in out Output_Stream;
       Data : Ada.Streams.Stream_Element_Array;
       Last : out Ada.Streams.Stream_Element_Offset) is abstract
-        with Pre'Class => Self.Has_Listener and not Is_Closed (Self);
+        with Pre'Class => Self.Has_Output_Listener and not Is_Closed (Self);
    --  Last is set to index of the last element to be written. If Last <
    --  Data'Last it means an incomplete operation, Can_Write notification will
    --  be called once operation can be continued. Application is responsible

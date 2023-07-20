@@ -17,16 +17,17 @@ package Network.Managers.TCP_V4_In is
      limited new Network.Polls.Listener
        and Network.Abstract_Connections.Abstract_Connection with
    record
-      Counter    : System.Atomic_Counters.Atomic_Counter;
-      Error      : League.Strings.Universal_String;
-      Internal   : GNAT.Sockets.Socket_Type;
-      Events     : Network.Polls.Event_Set := (others => False);
+      Counter      : System.Atomic_Counters.Atomic_Counter;
+      Error        : League.Strings.Universal_String;
+      Internal     : GNAT.Sockets.Socket_Type;
+      Events       : Network.Polls.Event_Set := (others => False);
       --  When In_Event, desired events to watch in Poll, otherwise active
       --  watching events.
-      Is_Closed  : Boolean := False;  --  Has been closed already
-      In_Event   : Boolean := False;  --  Inside On_Event
-      Remote     : Network.Addresses.Address;
-      Listener   : Network.Connections.Listener_Access;
+      Is_Closed    : Boolean := False;  --  Has been closed already
+      In_Event     : Boolean := False;  --  Inside On_Event
+      Remote       : Network.Addresses.Address;
+      In_Listener  : Network.Streams.Input_Listener_Access;
+      Out_Listener : Network.Streams.Output_Listener_Access;
    end record;
 
    type In_Socket_Access is access all In_Socket;
@@ -43,7 +44,8 @@ package Network.Managers.TCP_V4_In is
      (Self  : in out In_Socket;
       Value : Network.Streams.Output_Listener_Access);
 
-   overriding function Has_Listener (Self : In_Socket) return Boolean;
+   overriding function Has_Input_Listener (Self : In_Socket) return Boolean;
+   overriding function Has_Output_Listener (Self : In_Socket) return Boolean;
 
    overriding procedure On_Event
      (Self   : in out In_Socket;

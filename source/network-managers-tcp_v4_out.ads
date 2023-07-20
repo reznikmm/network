@@ -26,7 +26,8 @@ package Network.Managers.TCP_V4_Out is
       --  watching events.
       Is_Closed  : Boolean := False;  --  Has been closed already
       In_Event   : Boolean := False;  --  Inside On_Event
-      Listener   : Network.Connections.Listener_Access;
+      In_Listener  : Network.Streams.Input_Listener_Access;
+      Out_Listener : Network.Streams.Output_Listener_Access;
    end record;
 
    type Out_Socket_Access is access all Out_Socket;
@@ -43,7 +44,8 @@ package Network.Managers.TCP_V4_Out is
      (Self  : in out Out_Socket;
       Value : Network.Streams.Output_Listener_Access);
 
-   overriding function Has_Listener (Self : Out_Socket) return Boolean;
+   overriding function Has_Input_Listener (Self : Out_Socket) return Boolean;
+   overriding function Has_Output_Listener (Self : Out_Socket) return Boolean;
 
    overriding procedure On_Event
      (Self   : in out Out_Socket;

@@ -26,10 +26,6 @@ package Network.Connections is
      and Network.Streams.Input_Listener
      and Network.Streams.Output_Listener;
 
-   function Assigned (Self : access Listener'Class) return Boolean is
-     (Self /= null);
-   --  Check in Self is not null
-
    type Listener_Access is access all Listener'Class with Storage_Size => 0;
 
    procedure Set_Listener
@@ -59,8 +55,11 @@ private
    overriding procedure Adjust (Self : in out Connection);
    overriding procedure Finalize (Self : in out Connection);
 
-   overriding function Has_Listener (Self : Connection) return Boolean is
-      (Self.Object /= null and then Self.Object.Has_Listener);
+   overriding function Has_Input_Listener (Self : Connection) return Boolean
+     is (Self.Object /= null and then Self.Object.Has_Input_Listener);
+
+   overriding function Has_Output_Listener (Self : Connection) return Boolean
+     is (Self.Object /= null and then Self.Object.Has_Output_Listener);
 
    overriding function Is_Closed (Self : Connection) return Boolean is
       (Self.Object = null or else Self.Object.Is_Closed);

@@ -68,14 +68,24 @@ package body Network.Managers.TCP_V4_Out is
       end return;
    end Dereference;
 
-   ------------------
-   -- Has_Listener --
-   ------------------
+   ------------------------
+   -- Has_Input_Listener --
+   ------------------------
 
-   overriding function Has_Listener (Self : Out_Socket) return Boolean is
+   overriding function Has_Input_Listener (Self : Out_Socket) return Boolean is
    begin
-      return Self.Listener.Assigned;
-   end Has_Listener;
+      return Self.In_Listener.Assigned;
+   end Has_Input_Listener;
+
+   -------------------------
+   -- Has_Output_Listener --
+   -------------------------
+
+   overriding function Has_Output_Listener
+     (Self : Out_Socket) return Boolean is
+   begin
+      return Self.Out_Listener.Assigned;
+   end Has_Output_Listener;
 
    ---------------
    -- Is_Closed --
@@ -94,7 +104,8 @@ package body Network.Managers.TCP_V4_Out is
      (Self   : in out Out_Socket;
       Events : Network.Polls.Event_Set)
    is
-      use type Network.Connections.Listener_Access;
+      use type Network.Streams.Input_Listener_Access;
+      use type Network.Streams.Output_Listener_Access;
 
       function Get_Error return League.Strings.Universal_String;
       procedure Disconnect (Error : League.Strings.Universal_String);
@@ -110,8 +121,24 @@ package body Network.Managers.TCP_V4_Out is
          Self.Is_Closed := True;
          Self.Manager.Delete_Connection (Self'Unchecked_Access);
 
-         if Self.Listener.Assigned then
-            Self.Listener.Closed (Error);
+         if Self.In_Listener.Assigned then
+
+            Self.In_Listener.Closed (Error);
+
+            if Self.Out_Listener.Assigned and then
+              (Self.Out_Listener.all not in
+                Network.Streams.Input_Listener'Class
+              or else
+                Network.Streams.Input_Listener_Access (Self.Out_Listener) /=
+                  Self.In_Listener)
+            then
+
+               Self.Out_Listener.Closed (Error);
+            end if;
+
+         elsif Self.Out_Listener.Assigned then
+
+            Self.Out_Listener.Closed (Error);
          end if;
       end Disconnect;
 
@@ -144,8 +171,14 @@ package body Network.Managers.TCP_V4_Out is
 
       Input    : constant Network.Polls.Event := Network.Polls.Input;
       Output   : constant Network.Polls.Event := Network.Polls.Output;
-      Listener : array (Input .. Output) of Network.Connections.Listener_Access
-        := (others => Self.Listener);
+
+      In_Listener : Network.Streams.Input_Listener_Access :=
+        Self.In_Listener;
+
+      Out_Listener : Network.Streams.Output_Listener_Access :=
+        Self.Out_Listener;
+--  Listener : array (Input .. Output) of Network.Connections.Listener_Access
+      --    := (Input => Self.In_Listener, Output => Self.Out_Listener);
 
       Again : Boolean := True;
 
@@ -169,7 +202,7 @@ package body Network.Managers.TCP_V4_Out is
 
             if not Self.Events (Polls.Output) then
                Self.Events := not Write_Event;  --  We can write now
-               Self.Listener.Can_Write;
+               Self.Out_Listener.Can_Write;
             else
                Self.Events := (others => True);
             end if;
@@ -185,24 +218,24 @@ package body Network.Managers.TCP_V4_Out is
          --  Connection has been closed, but some events arrive after that.
          null;
       else
-         pragma Assert (Self.Listener.Assigned);
+         pragma Assert (Self.In_Listener.Assigned);
          pragma Assert (Self.Error.Is_Empty);
 
          Self.Events := Self.Events and not Events;
 
          --  Report read event to current listener
          if Events (Input) then  --  Have something to read
-            Self.Listener.Can_Read;
+            Self.In_Listener.Can_Read;
             --  This can change Self.Events, Self.Listener or close
          end if;
 
          --  Report write event to current listener
          if Events (Output)
            and not Self.Events (Output) --  Have space to write
-           and Self.Listener = Listener (Output)
+           and Self.Out_Listener = Out_Listener
            and not Self.Is_Closed
          then
-            Self.Listener.Can_Write;
+            Self.Out_Listener.Can_Write;
             --  This can change Self.Events, Self.Listener or close
          end if;
 
@@ -211,20 +244,20 @@ package body Network.Managers.TCP_V4_Out is
             Again := False;
 
             if not Self.Events (Input)  --  Can read
-              and Self.Listener /= Listener (Input)
+              and Self.In_Listener /= In_Listener
               and not Self.Is_Closed
             then
-               Listener (Input) := Self.Listener;
-               Self.Listener.Can_Read;
+               In_Listener := Self.In_Listener;
+               Self.In_Listener.Can_Read;
                Again := True;
             end if;
 
             if not Self.Events (Output)  --  Can write
-              and Self.Listener /= Listener (Output)
+              and Self.Out_Listener /= Out_Listener
               and not Self.Is_Closed
             then
-               Listener (Output) := Self.Listener;
-               Self.Listener.Can_Write;
+               Out_Listener := Self.Out_Listener;
+               Self.Out_Listener.Can_Write;
                Again := True;
             end if;
          end loop;
@@ -314,18 +347,17 @@ package body Network.Managers.TCP_V4_Out is
 
    overriding procedure Set_Input_Listener
      (Self  : in out Out_Socket;
-      Value : Network.Streams.Input_Listener_Access)
-   is
+      Value : Network.Streams.Input_Listener_Access) is
    begin
       pragma Assert (Self.Callback = null);
-      Self.Listener := Network.Connections.Listener_Access (Value);
+      Self.In_Listener := Value;
 
       if Self.Error.Is_Empty then
          if not Self.In_Event then
             raise Program_Error with "Not implemented";
          end if;
       else
-         Self.Listener.Closed (Self.Error);
+         Self.In_Listener.Closed (Self.Error);
       end if;
    end Set_Input_Listener;
 
@@ -335,12 +367,18 @@ package body Network.Managers.TCP_V4_Out is
 
    overriding procedure Set_Output_Listener
      (Self  : in out Out_Socket;
-      Value : Network.Streams.Output_Listener_Access)
-   is
-      use type Network.Connections.Listener_Access;
+      Value : Network.Streams.Output_Listener_Access) is
    begin
-      pragma Assert
-        (Self.Listener = Network.Connections.Listener_Access (Value));
+      pragma Assert (Self.Callback = null);
+      Self.Out_Listener := Value;
+
+      if Self.Error.Is_Empty then
+         if not Self.In_Event then
+            raise Program_Error with "Not implemented";
+         end if;
+      else
+         Self.Out_Listener.Closed (Self.Error);
+      end if;
    end Set_Output_Listener;
 
    -----------
