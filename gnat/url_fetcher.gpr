@@ -9,7 +9,7 @@ project Url_Fetcher is
    for Library_Name use "Url_Fetcher";
    for Library_Version use Project'Library_Name & ".so." & Url_Fetcher_Config.Crate_Version;
 
-   for Source_Dirs use ("../source");
+   for Source_Dirs use ("../source/url_fetcher");
    for Object_Dir use "../.obj/" & Url_Fetcher_Config.Build_Profile;
    for Create_Missing_Dirs use "True";
    for Library_Dir use "../.lib";

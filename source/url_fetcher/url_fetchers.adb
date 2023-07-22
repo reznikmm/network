@@ -82,6 +82,10 @@ package body URL_Fetchers is
             Value : out League.Strings.Universal_String;
             Ok    : in out Boolean);
 
+         ------------------
+         -- Parse_Header --
+         ------------------
+
          procedure Parse_Header
            (J  : in out Ada.Streams.Stream_Element_Count;
             Ok : in out Boolean)
@@ -128,6 +132,10 @@ package body URL_Fetchers is
             Ok := Ok and J <= Input.Length;
          end Parse_Key;
 
+         ------------------
+         -- Parse_Status --
+         ------------------
+
          procedure Parse_Status
            (J      : in out Ada.Streams.Stream_Element_Count;
             Status : in out Natural;
@@ -170,6 +178,10 @@ package body URL_Fetchers is
                Status := Natural'Value (Value);
             end if;
          end Parse_Status;
+
+         -----------------
+         -- Parse_Value --
+         -----------------
 
          procedure Parse_Value
            (J     : in out Ada.Streams.Stream_Element_Count;
@@ -225,51 +237,48 @@ package body URL_Fetchers is
 
          use type League.Strings.Universal_String;
 
-         J  : Ada.Streams.Stream_Element_Count := 1;
-         Ok : Boolean := True;
-         TE : League.String_Vectors.Universal_String_Vector;
+         Parent : URL_Fetcher renames Self.Parent.all;
+         J      : Ada.Streams.Stream_Element_Count := 1;
+         Ok     : Boolean := True;
+         TE     : League.String_Vectors.Universal_String_Vector;
       begin
-         Parse_Status (J, Self.Parent.Status, Ok);
+         Parse_Status (J, Parent.Status, Ok);
 
          while Ok loop
             Parse_Header (J, Ok);
          end loop;
 
-         Self.Parent.Has_Response_Headers := True;
-         TE := Self.Parent.Get_Response_Header (+"Transfer-Encoding")
-           .Split (',');
+         Parent.Has_Response_Headers := True;
+         TE := Parent.Get_Response_Header (+"Transfer-Encoding").Split (',');
 
-         if TE.Length > 0 and then TE (TE.Length) = +"chunked" then
-            Self.Parent.Is_Chuncked := True;
-            Self.Parent.Chunked.Set_Input_Listener
-              (Self.Parent.Input_Listener);
-            Self.Parent.Chunked.Initialize
-              (Self.Parent.Connection'Unchecked_Access);
-         end if;
+         Parent.Is_Chuncked :=
+           TE.Length > 0 and then TE (TE.Length) = +"chunked";
       end Parse_Headers;
 
       Can_Read : Boolean := True;
+      Parent   : URL_Fetcher renames Self.Parent.all;
    begin
-      if not Self.Parent.Has_Response_Headers then
+      if Parent.Has_Response_Headers then
+         Parent.Input_Listener.Can_Read;
+      else
          declare
-            Buffer : aliased URL_Fetchers.Buffer;
-            Data   : Ada.Streams.Stream_Element_Array renames Buffer.Data;
-            First  : Ada.Streams.Stream_Element_Count renames Buffer.First;
-            Last   : Ada.Streams.Stream_Element_Count renames Buffer.Last;
+            Data   : Ada.Streams.Stream_Element_Array (1 .. 512);
+            First  : Ada.Streams.Stream_Element_Count;
+            Last   : Ada.Streams.Stream_Element_Count;
          begin
 
             loop
                First := Ada.Streams.Stream_Element_Count'Min
-                 (3, Self.Parent.Input.Length);
+                 (3, Parent.Input.Length);
 
                for J in 1 .. First loop
-                  Data (J) := Self.Parent.Input.Element
-                    (Self.Parent.Input.Length - First + J);
+                  Data (J) := Parent.Input.Element
+                    (Parent.Input.Length - First + J);
                end loop;
 
                First := First + 1;
 
-               Self.Parent.Connection.Read (Data (First .. Data'Last), Last);
+               Parent.Connection.Read (Data (First .. Data'Last), Last);
 
                Can_Read := First <= Last;
 
@@ -277,23 +286,23 @@ package body URL_Fetchers is
 
                Find_CRLF_CRLF (Data (1 .. Last), First);
 
-               exit when Self.Parent.Has_Response_Headers;
+               exit when Parent.Has_Response_Headers;
 
-               Self.Parent.Input.Append (Data (First .. Last));
+               Parent.Input.Append (Data (First .. Last));
             end loop;
 
             if First <= Last then
-               Self.Parent.Buffer := Buffer'Unchecked_Access;
-               Self.Parent.Input_Listener.Can_Read;
-               Self.Parent.Buffer := null;
-               Self.Parent.Input.Append (Data (First .. Last));
-               Can_Read := False;
+               Parent.Buffer.Initialize (Data (First .. Last));
+               Parent.Join.Initialize (Parent.Buffer, Parent.Connection);
+
+               if Parent.Is_Chuncked then
+                  Parent.Chunked.Initialize (Parent.Join'Unchecked_Access);
+                  Parent.Chunked.Set_Input_Listener (Self'Unchecked_Access);
+               else
+                  Parent.Join.Set_Input_Listener (Self'Unchecked_Access);
+               end if;
             end if;
          end;
-      end if;
-
-      if Can_Read and Self.Parent.Input.Is_Empty then
-         Self.Parent.Input_Listener.Can_Read;
       end if;
    end Can_Read;
 
@@ -543,52 +552,14 @@ package body URL_Fetchers is
    overriding procedure Read
      (Self : in out URL_Fetcher;
       Data : out Ada.Streams.Stream_Element_Array;
-      Last : out Ada.Streams.Stream_Element_Offset)
-   is
-      use type Ada.Streams.Stream_Element_Count;
-
-      procedure Read_Buffer (Buffer : Ada.Streams.Stream_Element_Array);
-
-      -----------------
-      -- Read_Buffer --
-      -----------------
-
-      procedure Read_Buffer (Buffer : Ada.Streams.Stream_Element_Array) is
-         Length : constant Ada.Streams.Stream_Element_Count :=
-           Ada.Streams.Stream_Element_Count'Min (Data'Length, Buffer'Length);
-      begin
-         Last := Data'First + Length - 1;
-
-         Data (Data'First .. Last) :=
-           Buffer (Buffer'First .. Buffer'First + Length - 1);
-      end Read_Buffer;
-
+      Last : out Ada.Streams.Stream_Element_Offset) is
    begin
-      if Self.Buffer /= null and then
-        Self.Buffer.First <= Self.Buffer.Last
-      then
-         Read_Buffer
-           (Self.Buffer.Data (Self.Buffer.First .. Self.Buffer.Last));
-         Self.Buffer.First := Self.Buffer.First + Last - Data'First + 1;
+      pragma Assert (Self.Has_Response_Headers);
 
-      elsif not Self.Input.Is_Empty then
-         declare
-            Buffer : constant Ada.Streams.Stream_Element_Array :=
-              Self.Input.To_Stream_Element_Array;
-            Next   : Ada.Streams.Stream_Element_Count;
-         begin
-            Read_Buffer (Buffer);
-            Self.Input.Clear;
-            Next := Buffer'First + Last - Data'First + 1;
-
-            if Next <= Buffer'Last then
-               Self.Input.Append (Buffer (Next .. Buffer'Last));
-            end if;
-         end;
-
+      if Self.Is_Chuncked then
+         Self.Chunked.Read (Data, Last);
       else
-         Self.Connection.Read (Data, Last);
-
+         Self.Join.Read (Data, Last);
       end if;
    end Read;
 

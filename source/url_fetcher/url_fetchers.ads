@@ -17,6 +17,8 @@ with Network.Connections;
 with Network.Managers;
 with Network.Streams;
 
+with Network.Streams.Buffers;
+with Network.Streams.Concatenations;
 with Network.Streams.HTTP_Chunked;
 
 package URL_Fetchers is
@@ -102,14 +104,6 @@ private
       Caseless_Equal,
       League.Strings."=");
 
-   type Buffer is record
-      Data  : Ada.Streams.Stream_Element_Array (1 .. 512);
-      First : Ada.Streams.Stream_Element_Count;
-      Last  : Ada.Streams.Stream_Element_Count;
-   end record;
-
-   type Buffer_Access is access all Buffer;
-
    type URL_Fetcher
      (Manager : access Network.Managers.Manager'Class) is limited
        new Network.Streams.Input_Stream
@@ -124,15 +118,17 @@ private
       Has_Response_Headers   : Boolean := False;
       Is_Chuncked            : Boolean := False;
 
+      Buffer : aliased Network.Streams.Buffers.Buffer_Input_Stream;
+      Join : aliased Network.Streams.Concatenations.Concatenation_Input_Stream;
+      --  Buffer joined with Connection
       Chunked : aliased Network.Streams.HTTP_Chunked.HTTP_Chunked_Input_Stream;
-
+      --  Chunked stream sourced from Join
       Listener : aliased URL_Fetchers.Listener (URL_Fetcher'Unchecked_Access);
 
       Status : Natural := 0;
       Output : League.Stream_Element_Vectors.Stream_Element_Vector;
       Input  : League.Stream_Element_Vectors.Stream_Element_Vector;
       Error  : League.Strings.Universal_String;
-      Buffer : Buffer_Access;
    end record;
 
    overriding function Has_Input_Listener (Self : URL_Fetcher) return Boolean;

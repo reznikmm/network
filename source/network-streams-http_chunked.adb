@@ -12,7 +12,10 @@ package body Network.Streams.HTTP_Chunked is
    overriding procedure Can_Read (Self : in out HTTP_Chunked_Input_Listener) is
    begin
       Self.Parent.Can_Read := True;
-      Self.Parent.Down.Can_Read;
+
+      if Self.Parent.Down.Assigned then
+         Self.Parent.Down.Can_Read;
+      end if;
    end Can_Read;
 
    -----------
@@ -35,8 +38,12 @@ package body Network.Streams.HTTP_Chunked is
    begin
       if not Self.Parent.Is_Closed then
          Self.Parent.Is_Closed := True;
-         Self.Parent.Down.Closed
-           (League.Strings.To_Universal_String ("Stream closed unexpectedly"));
+
+         if Self.Parent.Down.Assigned then
+            Self.Parent.Down.Closed
+              (League.Strings.To_Universal_String
+                 ("Stream closed unexpectedly"));
+         end if;
       end if;
    end Closed;
 
@@ -89,11 +96,14 @@ package body Network.Streams.HTTP_Chunked is
 
       Limit : Ada.Streams.Stream_Element_Count;
    begin
+      Last := Data'First - 1;
+
       While_Can_Read :
       while Self.Can_Read and not Self.Is_Closed loop
          while Self.State not in Data_Bytes | Bad_Stream | End_Of_Stream loop
             declare
                Byte   : Ada.Streams.Stream_Element;
+               Last   : Ada.Streams.Stream_Element_Offset;
                Size   : constant Ada.Streams.Stream_Element_Count :=
                  Ada.Streams.Stream_Element_Count'Min
                    (Max_Buffer_Size, Data'Length + Map (Self.State));
@@ -151,7 +161,14 @@ package body Network.Streams.HTTP_Chunked is
                                  for K in J + 1 .. Last loop
                                     Data (First) := Buffer (K);
                                     First := First + 1;
+                                    Self.Chunk_Size := Self.Chunk_Size - 1;
+                                    exit when Self.Chunk_Size = 0;
                                  end loop;
+
+                                 if Self.Chunk_Size = 0 then
+                                    Self.State := End_Of_Data;
+                                 end if;
+
                               end if;
                            when others =>
 
@@ -209,7 +226,7 @@ package body Network.Streams.HTTP_Chunked is
                         end case;
 
                      when Data_Bytes | Bad_Stream | End_Of_Stream =>
-                        raise Program_Error;
+                        exit;
                   end case;
                end loop;
             end;
@@ -224,14 +241,16 @@ package body Network.Streams.HTTP_Chunked is
 
                Self.Can_Read := Last >= First;
 
-               exit While_Can_Read when not Self.Can_Read;
-
                Self.Chunk_Size := Self.Chunk_Size - (Last - First + 1);
                First := Last + 1;
 
                if Self.Chunk_Size = 0 then
                   Self.State := End_Of_Data;
                end if;
+
+               exit While_Can_Read when not Self.Can_Read
+                 or First > Data'Last
+                 or Self.State /= Data_Bytes;
 
             when End_Of_Stream =>
                Self.Is_Closed := True;
@@ -257,6 +276,12 @@ package body Network.Streams.HTTP_Chunked is
       Listener : Network.Streams.Input_Listener_Access) is
    begin
       Self.Down := Listener;
+
+      if Self.Is_Closed then
+         Self.Down.Closed (League.Strings.Empty_Universal_String);
+      elsif Self.Can_Read then
+         Self.Down.Can_Read;
+      end if;
    end Set_Input_Listener;
 
 end Network.Streams.HTTP_Chunked;
