@@ -97,6 +97,7 @@ package body Network.Managers.TCP_V4 is
       end;
 
       Socket := new TCP_V4_Out.Out_Socket (Self.Manager);
+      Socket.Remote := Address;
       Socket.Internal := Internal;
       Socket.Events := (Network.Polls.Output => True, others => False);
       Socket.Callback := Listener;

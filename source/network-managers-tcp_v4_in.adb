@@ -295,13 +295,6 @@ package body Network.Managers.TCP_V4_In is
       System.Atomic_Counters.Increment (Self.Counter);
    end Reference;
 
-   ------------
-   -- Remote --
-   ------------
-
-   overriding function Remote (Self : In_Socket)
-     return Network.Addresses.Address is (Self.Remote);
-
    ------------------------
    -- Set_Input_Listener --
    ------------------------

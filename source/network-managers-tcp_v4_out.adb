@@ -7,7 +7,6 @@ with Interfaces.C;
 with Ada.Exceptions;
 
 with Network.Connections.Internal;
-with Network.Managers.TCP_V4;
 
 package body Network.Managers.TCP_V4_Out is
 
@@ -332,14 +331,6 @@ package body Network.Managers.TCP_V4_Out is
    begin
       System.Atomic_Counters.Increment (Self.Counter);
    end Reference;
-
-   ------------
-   -- Remote --
-   ------------
-
-   overriding function Remote (Self : Out_Socket)
-     return Network.Addresses.Address is
-       (TCP_V4.Remote (GNAT.Sockets.Get_Peer_Name (Self.Internal)));
 
    ------------------------
    -- Set_Input_Listener --

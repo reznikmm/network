@@ -65,6 +65,11 @@ package URL_Fetchers is
       Name : League.Strings.Universal_String)
      return League.Strings.Universal_String;
 
+   procedure Resolve
+     (Name   : League.Strings.Universal_String;
+      Result : out League.Strings.Universal_String;
+      Error  : out League.Strings.Universal_String);
+
 private
 
    type Listener (Parent : not null access URL_Fetcher) is limited

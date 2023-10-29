@@ -20,6 +20,7 @@ package Network.Managers.TCP_V4_Out is
       Counter    : System.Atomic_Counters.Atomic_Counter;
       Callback   : Network.Managers.Connection_Listener_Access;
       Error      : League.Strings.Universal_String;
+      Remote     : Network.Addresses.Address;
       Internal   : GNAT.Sockets.Socket_Type;
       Events     : Network.Polls.Event_Set := (others => False);
       --  When In_Event, desired events to watch in Poll, otherwise active
@@ -64,6 +65,6 @@ package Network.Managers.TCP_V4_Out is
    overriding procedure Close (Self : in out Out_Socket);
 
    overriding function Remote (Self : Out_Socket)
-     return Network.Addresses.Address;
+     return Network.Addresses.Address is (Self.Remote);
 
 end Network.Managers.TCP_V4_Out;

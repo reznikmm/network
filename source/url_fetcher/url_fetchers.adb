@@ -16,6 +16,11 @@ package body URL_Fetchers is
    function "+" (X : Wide_Wide_String) return League.Strings.Universal_String
      renames League.Strings.To_Universal_String;
 
+   procedure Resolve
+     (Name   : String;
+      Result : out League.Strings.Universal_String;
+      Error  : out League.Strings.Universal_String);
+
    UTF_8 : constant League.Text_Codecs.Text_Codec :=
      League.Text_Codecs.Codec (+"utf-8");
 
@@ -370,62 +375,6 @@ package body URL_Fetchers is
 
       function Image (Port : Natural) return Wide_Wide_String;
 
-      procedure Resolve
-        (Name   : String;
-         Result : out League.Strings.Universal_String;
-         Error  : out League.Strings.Universal_String);
-
-      -------------
-      -- Resolve --
-      -------------
-
-      procedure Resolve
-        (Name   : String;
-         Result : out League.Strings.Universal_String;
-         Error  : out League.Strings.Universal_String) is
-      begin
-         declare
-            Value : constant GNAT.Sockets.Host_Entry_Type :=
-              GNAT.Sockets.Get_Host_By_Name (Name);
-         begin
-            for J in 1 .. Value.Addresses_Length loop
-               declare
-                  use type GNAT.Sockets.Family_Type;
-
-                  Addr : constant GNAT.Sockets.Inet_Addr_Type :=
-                    GNAT.Sockets.Addresses (Value, J);
-               begin
-                  if Addr.Family = GNAT.Sockets.Family_Inet then
-                     Result := League.Strings.From_UTF_8_String
-                       (GNAT.Sockets.Image (Addr));
-                     Error.Clear;
-                     return;
-                  end if;
-               end;
-            end loop;
-
-            for J in 1 .. Value.Aliases_Length loop
-               declare
-                  Addr : constant String :=
-                    GNAT.Sockets.Aliases (Value, J);
-               begin
-                  Resolve (Addr, Result, Error);
-
-                  if Error.Is_Empty then
-                     return;
-                  end if;
-               end;
-            end loop;
-
-            Error.Append ("No IPv4 address found");
-         end;
-
-      exception
-         when E : GNAT.Sockets.Socket_Error | GNAT.Sockets.Host_Error =>
-            Error := League.Strings.From_UTF_8_String
-              (Ada.Exceptions.Exception_Message (E));
-      end Resolve;
-
       -----------
       -- Image --
       -----------
@@ -575,6 +524,74 @@ package body URL_Fetchers is
       Self.Parent.Error := Error;
       Self.Parent.Input_Listener.Closed (Error);
    end Rejected;
+
+   -------------
+   -- Resolve --
+   -------------
+
+   procedure Resolve
+     (Name   : String;
+      Result : out League.Strings.Universal_String;
+      Error  : out League.Strings.Universal_String) is
+   begin
+      if GNAT.Sockets.Is_IPv4_Address (Name) then
+         Result := League.Strings.From_UTF_8_String (Name);
+         return;
+      end if;
+
+      declare
+         Value : constant GNAT.Sockets.Host_Entry_Type :=
+           GNAT.Sockets.Get_Host_By_Name (Name);
+      begin
+         for J in 1 .. Value.Addresses_Length loop
+            declare
+               use type GNAT.Sockets.Family_Type;
+
+               Addr : constant GNAT.Sockets.Inet_Addr_Type :=
+                 GNAT.Sockets.Addresses (Value, J);
+            begin
+               if Addr.Family = GNAT.Sockets.Family_Inet then
+                  Result := League.Strings.From_UTF_8_String
+                    (GNAT.Sockets.Image (Addr));
+                  Error.Clear;
+                  return;
+               end if;
+            end;
+         end loop;
+
+         for J in 1 .. Value.Aliases_Length loop
+            declare
+               Addr : constant String :=
+                 GNAT.Sockets.Aliases (Value, J);
+            begin
+               Resolve (Addr, Result, Error);
+
+               if Error.Is_Empty then
+                  return;
+               end if;
+            end;
+         end loop;
+
+         Error.Append ("No IPv4 address found");
+      end;
+
+   exception
+      when E : GNAT.Sockets.Socket_Error | GNAT.Sockets.Host_Error =>
+         Error := League.Strings.From_UTF_8_String
+           (Ada.Exceptions.Exception_Message (E));
+   end Resolve;
+
+   -------------
+   -- Resolve --
+   -------------
+
+   procedure Resolve
+     (Name   : League.Strings.Universal_String;
+      Result : out League.Strings.Universal_String;
+      Error  : out League.Strings.Universal_String) is
+   begin
+      Resolve (Name.To_UTF_8_String, Result, Error);
+   end Resolve;
 
    ----------------------
    -- Response_Headers --

@@ -64,6 +64,6 @@ package Network.Managers.TCP_V4_In is
    overriding procedure Close (Self : in out In_Socket);
 
    overriding function Remote (Self : In_Socket)
-     return Network.Addresses.Address;
+     return Network.Addresses.Address is (Self.Remote);
 
 end Network.Managers.TCP_V4_In;
