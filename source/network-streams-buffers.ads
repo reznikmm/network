@@ -34,8 +34,8 @@ private
    overriding function Has_Input_Listener
      (Self : Buffer_Input_Stream) return Boolean is (Self.Down /= null);
 
-   overriding function Is_Closed (Self : Buffer_Input_Stream) return Boolean is
-     (Self.Data = null);
+   overriding function Is_Input_Closed
+     (Self : Buffer_Input_Stream) return Boolean is (Self.Data = null);
 
    overriding procedure Set_Input_Listener
      (Self     : in out Buffer_Input_Stream;
@@ -46,6 +46,6 @@ private
       Data : out Ada.Streams.Stream_Element_Array;
       Last : out Ada.Streams.Stream_Element_Offset);
 
-   overriding procedure Close (Self : in out Buffer_Input_Stream);
+   overriding procedure Close_Input (Self : in out Buffer_Input_Stream);
 
 end Network.Streams.Buffers;

@@ -61,8 +61,11 @@ private
    overriding function Has_Output_Listener (Self : Connection) return Boolean
      is (Self.Object /= null and then Self.Object.Has_Output_Listener);
 
-   overriding function Is_Closed (Self : Connection) return Boolean is
-      (Self.Object = null or else Self.Object.Is_Closed);
+   overriding function Is_Input_Closed (Self : Connection) return Boolean is
+      (Self.Object = null or else Self.Object.Is_Input_Closed);
+
+   overriding function Is_Output_Closed (Self : Connection) return Boolean is
+      (Self.Object = null or else Self.Object.Is_Output_Closed);
 
    overriding procedure Set_Input_Listener
      (Self     : in out Connection;
@@ -82,7 +85,8 @@ private
       Data : Ada.Streams.Stream_Element_Array;
       Last : out Ada.Streams.Stream_Element_Offset);
 
-   overriding procedure Close (Self : in out Connection);
+   overriding procedure Close_Input (Self : in out Connection);
+   overriding procedure Close_Output (Self : in out Connection);
 
    function Null_Connection return Connection is
       (Ada.Finalization.Controlled with Object => null);

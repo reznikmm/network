@@ -4,18 +4,31 @@ with Interfaces.C_Streams;
 
 package body Echo_Listeners is
 
-   ------------
-   -- Closed --
-   ------------
+   ------------------
+   -- Input_Closed --
+   ------------------
 
-   overriding procedure Closed
+   overriding procedure Input_Closed
      (Self  : in out Stream_Listener;
       Error : League.Strings.Universal_String) is
    begin
-      Ada.Wide_Wide_Text_IO.Put ("Closed: ");
+      Ada.Wide_Wide_Text_IO.Put ("Input_Closed: ");
       Ada.Wide_Wide_Text_IO.Put_Line (Error.To_Wide_Wide_String);
       Self.Connection := Network.Connections.Null_Connection;
-   end Closed;
+   end Input_Closed;
+
+   -------------------
+   -- Output_Closed --
+   -------------------
+
+   overriding procedure Output_Closed
+     (Self  : in out Stream_Listener;
+      Error : League.Strings.Universal_String) is
+   begin
+      Ada.Wide_Wide_Text_IO.Put ("Output_Closed: ");
+      Ada.Wide_Wide_Text_IO.Put_Line (Error.To_Wide_Wide_String);
+      Self.Connection := Network.Connections.Null_Connection;
+   end Output_Closed;
 
    ---------------
    -- Connected --

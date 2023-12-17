@@ -13,7 +13,7 @@ GPRINSTALL_FLAGS = --prefix=$(PREFIX) --sources-subdir=$(INSTALL_INCLUDE_DIR)\
 
 all:
 	gprbuild $(GPRBUILD_FLAGS) -P gnat/network.gpr
-	gprbuild $(GPRBUILD_FLAGS) -P gnat/examples.gpr
+	gprbuild $(GPRBUILD_FLAGS) -aP gnat -P examples/examples.gpr
 
 install:
 	gprinstall $(GPRINSTALL_FLAGS) -p -P gnat/network.gpr

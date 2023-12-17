@@ -24,7 +24,7 @@ package Network.Streams is
      (Self /= null);
    --  Check in Self is not null
 
-   not overriding procedure Closed
+   not overriding procedure Input_Closed
      (Self  : in out Input_Listener;
       Error : League.Strings.Universal_String) is null;
    --  Called once a Stream is closed.
@@ -45,7 +45,7 @@ package Network.Streams is
      (Self : Input_Stream) return Boolean is abstract;
    --  Return True if Set_Listener was called with not null value.
 
-   not overriding function Is_Closed
+   not overriding function Is_Input_Closed
      (Self : Input_Stream) return Boolean is abstract;
    --  The Stream isn't open yet or already closed.
 
@@ -58,15 +58,17 @@ package Network.Streams is
      (Self : in out Input_Stream;
       Data : out Ada.Streams.Stream_Element_Array;
       Last : out Ada.Streams.Stream_Element_Offset) is abstract
-        with Pre'Class => Self.Has_Input_Listener and not Is_Closed (Self);
+        with Pre'Class => Self.Has_Input_Listener
+          and not Is_Input_Closed (Self);
    --  Last is set to index of the last read element. If Last < Data'First it
    --  means an incomplete operation, Can_Read notification will be called once
    --  operation can be continued. It's not possible to read date before a
    --  listener assigned or after the stream is closed.
 
-   not overriding procedure Close (Self : in out Input_Stream) is abstract
-     with Pre'Class => not Is_Closed (Self),
-          Post'Class => Is_Closed (Self);
+   not overriding procedure Close_Input
+     (Self : in out Input_Stream) is abstract
+       with Pre'Class => not Is_Input_Closed (Self),
+            Post'Class => Is_Input_Closed (Self);
    --  Close the Stream
 
    -------------------
@@ -83,7 +85,7 @@ package Network.Streams is
      (Self /= null);
    --  Check in Self is not null
 
-   not overriding procedure Closed
+   not overriding procedure Output_Closed
      (Self  : in out Output_Listener;
       Error : League.Strings.Universal_String) is null;
    --  Called once a Stream is closed.
@@ -104,7 +106,7 @@ package Network.Streams is
      (Self : Output_Stream) return Boolean is abstract;
    --  Return True if Set_Listener was called with not null value.
 
-   not overriding function Is_Closed
+   not overriding function Is_Output_Closed
      (Self : Output_Stream) return Boolean is abstract;
    --  The Stream isn't open yet or already closed.
 
@@ -117,16 +119,18 @@ package Network.Streams is
      (Self : in out Output_Stream;
       Data : Ada.Streams.Stream_Element_Array;
       Last : out Ada.Streams.Stream_Element_Offset) is abstract
-        with Pre'Class => Self.Has_Output_Listener and not Is_Closed (Self);
+        with Pre'Class => Self.Has_Output_Listener
+          and not Is_Output_Closed (Self);
    --  Last is set to index of the last element to be written. If Last <
    --  Data'Last it means an incomplete operation, Can_Write notification will
    --  be called once operation can be continued. Application is responsible
    --  to call this subprogram again for remaining data. It's not possible to
    --  read date before a listener assigned or after the stream is closed.
 
-   not overriding procedure Close (Self : in out Output_Stream) is abstract
-     with Pre'Class => not Is_Closed (Self),
-          Post'Class => Is_Closed (Self);
+   not overriding procedure Close_Output
+     (Self : in out Output_Stream) is abstract
+       with Pre'Class => not Is_Output_Closed (Self),
+            Post'Class => Is_Output_Closed (Self);
    --  Close the Stream
 
 end Network.Streams;

@@ -49,19 +49,33 @@ package body Listeners is
       Connection.Set_Listener (Self'Unchecked_Access);
    end Connected;
 
-   ------------
-   -- Closed --
-   ------------
+   ------------------
+   -- Input_Closed --
+   ------------------
 
-   overriding procedure Closed
+   overriding procedure Input_Closed
      (Self  : in out Listener;
       Error : League.Strings.Universal_String)
    is
    begin
-      Ada.Text_IO.Put_Line ("Closed: " & Error.To_UTF_8_String);
+      Ada.Text_IO.Put_Line ("Input_Closed: " & Error.To_UTF_8_String);
       Self.Done := True;
       Self.Remote := Network.Connections.Null_Connection;
-   end Closed;
+   end Input_Closed;
+
+   -------------------
+   -- Output_Closed --
+   -------------------
+
+   overriding procedure Output_Closed
+     (Self  : in out Listener;
+      Error : League.Strings.Universal_String)
+   is
+   begin
+      Ada.Text_IO.Put_Line ("Output_Closed: " & Error.To_UTF_8_String);
+      Self.Done := True;
+      Self.Remote := Network.Connections.Null_Connection;
+   end Output_Closed;
 
    ---------------
    -- Can_Write --

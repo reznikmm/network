@@ -35,7 +35,12 @@ package Network.Managers.TCP_V4_Out is
 
    overriding procedure Reference (Self : in out Out_Socket);
    overriding function Dereference (Self : in out Out_Socket) return Boolean;
-   overriding function Is_Closed (Self : Out_Socket) return Boolean;
+
+   overriding function Is_Input_Closed (Self : Out_Socket) return Boolean is
+     (Self.Is_Closed);
+
+   overriding function Is_Output_Closed (Self : Out_Socket) return Boolean is
+     (Self.Is_Closed);
 
    overriding procedure Set_Input_Listener
      (Self  : in out Out_Socket;
@@ -62,7 +67,8 @@ package Network.Managers.TCP_V4_Out is
       Data : Ada.Streams.Stream_Element_Array;
       Last : out Ada.Streams.Stream_Element_Offset);
 
-   overriding procedure Close (Self : in out Out_Socket);
+   overriding procedure Close_Input (Self : in out Out_Socket);
+   overriding procedure Close_Output (Self : in out Out_Socket);
 
    overriding function Remote (Self : Out_Socket)
      return Network.Addresses.Address is (Self.Remote);

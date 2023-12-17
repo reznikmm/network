@@ -18,7 +18,7 @@ private
      (Parent : not null access HTTP_Chunked_Input_Stream) is
        limited new Network.Streams.Input_Listener with null record;
 
-   overriding procedure Closed
+   overriding procedure Input_Closed
      (Self  : in out HTTP_Chunked_Input_Listener;
       Error : League.Strings.Universal_String);
 
@@ -51,7 +51,7 @@ private
    overriding function Has_Input_Listener
      (Self : HTTP_Chunked_Input_Stream) return Boolean is (Self.Down /= null);
 
-   overriding function Is_Closed
+   overriding function Is_Input_Closed
      (Self : HTTP_Chunked_Input_Stream) return Boolean is (Self.Is_Closed);
 
    overriding procedure Set_Input_Listener
@@ -63,6 +63,6 @@ private
       Data : out Ada.Streams.Stream_Element_Array;
       Last : out Ada.Streams.Stream_Element_Offset);
 
-   overriding procedure Close (Self : in out HTTP_Chunked_Input_Stream);
+   overriding procedure Close_Input (Self : in out HTTP_Chunked_Input_Stream);
 
 end Network.Streams.HTTP_Chunked;

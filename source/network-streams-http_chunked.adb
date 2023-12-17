@@ -22,17 +22,18 @@ package body Network.Streams.HTTP_Chunked is
    -- Close --
    -----------
 
-   overriding procedure Close (Self : in out HTTP_Chunked_Input_Stream) is
+   overriding procedure Close_Input
+     (Self : in out HTTP_Chunked_Input_Stream) is
    begin
       Self.Is_Closed := True;
-      Self.Up.Close;
-   end Close;
+      Self.Up.Close_Input;
+   end Close_Input;
 
    ------------
    -- Closed --
    ------------
 
-   overriding procedure Closed
+   overriding procedure Input_Closed
      (Self  : in out HTTP_Chunked_Input_Listener;
       Error : League.Strings.Universal_String) is
    begin
@@ -40,12 +41,12 @@ package body Network.Streams.HTTP_Chunked is
          Self.Parent.Is_Closed := True;
 
          if Self.Parent.Down.Assigned then
-            Self.Parent.Down.Closed
+            Self.Parent.Down.Input_Closed
               (League.Strings.To_Universal_String
                  ("Stream closed unexpectedly"));
          end if;
       end if;
-   end Closed;
+   end Input_Closed;
 
    ----------------
    -- Initialize --
@@ -254,11 +255,11 @@ package body Network.Streams.HTTP_Chunked is
 
             when End_Of_Stream =>
                Self.Is_Closed := True;
-               Self.Down.Closed (League.Strings.Empty_Universal_String);
+               Self.Down.Input_Closed (League.Strings.Empty_Universal_String);
 
             when Bad_Stream =>
                Self.Is_Closed := True;
-               Self.Down.Closed
+               Self.Down.Input_Closed
                  (League.Strings.To_Universal_String ("Bad stream format"));
 
             when others =>
@@ -278,7 +279,7 @@ package body Network.Streams.HTTP_Chunked is
       Self.Down := Listener;
 
       if Self.Is_Closed then
-         Self.Down.Closed (League.Strings.Empty_Universal_String);
+         Self.Down.Input_Closed (League.Strings.Empty_Universal_String);
       elsif Self.Can_Read then
          Self.Down.Can_Read;
       end if;

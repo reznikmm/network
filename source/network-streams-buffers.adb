@@ -14,10 +14,10 @@ package body Network.Streams.Buffers is
    -- Close --
    -----------
 
-   overriding procedure Close (Self : in out Buffer_Input_Stream) is
+   overriding procedure Close_Input (Self : in out Buffer_Input_Stream) is
    begin
       Free (Self.Data);
-   end Close;
+   end Close_Input;
 
    --------------
    -- Finalize --
@@ -65,7 +65,7 @@ package body Network.Streams.Buffers is
          Self.First := Self.First + Limit;
       else
          Free (Self.Data);
-         Self.Down.Closed (League.Strings.Empty_Universal_String);
+         Self.Down.Input_Closed (League.Strings.Empty_Universal_String);
       end if;
    end Read;
 
@@ -79,7 +79,7 @@ package body Network.Streams.Buffers is
    begin
       Self.Down := Listener;
 
-      if Listener.Assigned and then not Self.Is_Closed then
+      if Listener.Assigned and then not Self.Is_Input_Closed then
          Listener.Can_Read;
       end if;
    end Set_Input_Listener;

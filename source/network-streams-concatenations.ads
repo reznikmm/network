@@ -35,7 +35,7 @@ private
    type Concatenation_Input_Listener_Access is access
      all Concatenation_Input_Listener;
 
-   overriding procedure Closed
+   overriding procedure Input_Closed
      (Self  : in out Concatenation_Input_Listener;
       Error : League.Strings.Universal_String);
 
@@ -63,7 +63,7 @@ private
    overriding function Has_Input_Listener
      (Self : Concatenation_Input_Stream) return Boolean is (Self.Down /= null);
 
-   overriding function Is_Closed
+   overriding function Is_Input_Closed
      (Self : Concatenation_Input_Stream) return Boolean is (Self.Is_Closed);
 
    overriding procedure Set_Input_Listener
@@ -75,6 +75,6 @@ private
       Data : out Ada.Streams.Stream_Element_Array;
       Last : out Ada.Streams.Stream_Element_Offset);
 
-   overriding procedure Close (Self : in out Concatenation_Input_Stream);
+   overriding procedure Close_Input (Self : in out Concatenation_Input_Stream);
 
 end Network.Streams.Concatenations;

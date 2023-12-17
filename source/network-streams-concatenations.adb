@@ -30,22 +30,23 @@ package body Network.Streams.Concatenations is
    -- Close --
    -----------
 
-   overriding procedure Close (Self : in out Concatenation_Input_Stream) is
+   overriding procedure Close_Input
+     (Self : in out Concatenation_Input_Stream) is
    begin
       Self.Is_Closed := True;
 
       for X of Self.Pair loop
-         if not X.Stream.Is_Closed then
-            X.Stream.Close;
+         if not X.Stream.Is_Input_Closed then
+            X.Stream.Close_Input;
          end if;
       end loop;
-   end Close;
+   end Close_Input;
 
    ------------
    -- Closed --
    ------------
 
-   overriding procedure Closed
+   overriding procedure Input_Closed
      (Self  : in out Concatenation_Input_Listener;
       Error : League.Strings.Universal_String)
    is
@@ -64,13 +65,13 @@ package body Network.Streams.Concatenations is
          Parent.Is_Closed := True;
 
          for X of Parent.Pair loop
-            if not X.Stream.Is_Closed then
-               X.Stream.Close;
+            if not X.Stream.Is_Input_Closed then
+               X.Stream.Close_Input;
             end if;
          end loop;
 
          if Parent.Down.Assigned then
-            Parent.Down.Closed (Error);
+            Parent.Down.Input_Closed (Error);
          else
             Parent.Error := Error;
          end if;
@@ -86,13 +87,13 @@ package body Network.Streams.Concatenations is
       else
          Parent.Active := Parent.Active + 1;
 
-         if Parent.Pair (Parent.Active).Stream.Is_Closed or else
+         if Parent.Pair (Parent.Active).Stream.Is_Input_Closed or else
            not Parent.Pair (Parent.Active).Error.Is_Empty
          then
             Close_All (Parent.Pair (Parent.Active).Error);
          end if;
       end if;
-   end Closed;
+   end Input_Closed;
 
    ----------------
    -- Initialize --
@@ -107,7 +108,7 @@ package body Network.Streams.Concatenations is
       Self.Pair (2).Stream := Right'Unchecked_Access;
       Self.Active := 1;
       Self.Down := null;
-      Self.Is_Closed := Left.Is_Closed and then Right.Is_Closed;
+      Self.Is_Closed := Left.Is_Input_Closed and then Right.Is_Input_Closed;
 
       for X of Self.Pair loop
          X.Parent := Self'Unchecked_Access;
@@ -155,7 +156,7 @@ package body Network.Streams.Concatenations is
       Self.Down := Listener;
 
       if Self.Is_Closed then
-         Listener.Closed (Self.Error);
+         Listener.Input_Closed (Self.Error);
       elsif Self.Pair (Self.Active).Can_Read then
          Listener.Can_Read;
       end if;

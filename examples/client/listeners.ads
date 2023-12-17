@@ -31,7 +31,11 @@ package Listeners is
       Error  : League.Strings.Universal_String;
       Remote : Network.Addresses.Address);
 
-   overriding procedure Closed
+   overriding procedure Input_Closed
+     (Self  : in out Listener;
+      Error : League.Strings.Universal_String);
+
+   overriding procedure Output_Closed
      (Self  : in out Listener;
       Error : League.Strings.Universal_String);
 

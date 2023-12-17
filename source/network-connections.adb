@@ -23,12 +23,23 @@ package body Network.Connections is
    -- Close --
    -----------
 
-   overriding procedure Close (Self : in out Connection) is
+   overriding procedure Close_Input (Self : in out Connection) is
    begin
-      if Self.Object /= null and then not Self.Object.Is_Closed then
-         Self.Object.Close;
+      if Self.Object /= null and then not Self.Object.Is_Input_Closed then
+         Self.Object.Close_Input;
       end if;
-   end Close;
+   end Close_Input;
+
+   ------------------
+   -- Close_Output --
+   ------------------
+
+   overriding procedure Close_Output (Self : in out Connection) is
+   begin
+      if Self.Object /= null and then not Self.Object.Is_Output_Closed then
+         Self.Object.Close_Output;
+      end if;
+   end Close_Output;
 
    --------------
    -- Finalize --

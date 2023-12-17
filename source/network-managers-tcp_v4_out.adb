@@ -43,14 +43,27 @@ package body Network.Managers.TCP_V4_Out is
    -- Close --
    -----------
 
-   overriding procedure Close (Self : in out Out_Socket) is
+   overriding procedure Close_Input (Self : in out Out_Socket) is
    begin
-      pragma Assert (not Self.Is_Closed);  --  Precondition
+      pragma Assert (not Self.Is_Input_Closed);  --  Precondition
       Self.Change_Watch ((others => False));
       GNAT.Sockets.Close_Socket (Self.Internal);
       Self.Manager.Delete_Connection (Self'Unchecked_Access);
       Self.Is_Closed := True;
-   end Close;
+   end Close_Input;
+
+   ------------------
+   -- Close_Output --
+   ------------------
+
+   overriding procedure Close_Output (Self : in out Out_Socket) is
+   begin
+      pragma Assert (not Self.Is_Output_Closed);  --  Precondition
+      Self.Change_Watch ((others => False));
+      GNAT.Sockets.Close_Socket (Self.Internal);
+      Self.Manager.Delete_Connection (Self'Unchecked_Access);
+      Self.Is_Closed := True;
+   end Close_Output;
 
    -----------------
    -- Dereference --
@@ -61,8 +74,12 @@ package body Network.Managers.TCP_V4_Out is
       return Result : constant Boolean :=
         System.Atomic_Counters.Decrement (Self.Counter)
       do
-         if Result and then not Self.Is_Closed then
-            Self.Close;
+         if Result and then not Self.Is_Input_Closed then
+            Self.Close_Input;
+         end if;
+
+         if Result and then not Self.Is_Output_Closed then
+            Self.Close_Output;
          end if;
       end return;
    end Dereference;
@@ -85,15 +102,6 @@ package body Network.Managers.TCP_V4_Out is
    begin
       return Self.Out_Listener.Assigned;
    end Has_Output_Listener;
-
-   ---------------
-   -- Is_Closed --
-   ---------------
-
-   overriding function Is_Closed (Self : Out_Socket) return Boolean is
-   begin
-      return Self.Is_Closed;
-   end Is_Closed;
 
    --------------
    -- On_Event --
@@ -122,7 +130,7 @@ package body Network.Managers.TCP_V4_Out is
 
          if Self.In_Listener.Assigned then
 
-            Self.In_Listener.Closed (Error);
+            Self.In_Listener.Input_Closed (Error);
 
             if Self.Out_Listener.Assigned and then
               (Self.Out_Listener.all not in
@@ -132,12 +140,12 @@ package body Network.Managers.TCP_V4_Out is
                   Self.In_Listener)
             then
 
-               Self.Out_Listener.Closed (Error);
+               Self.Out_Listener.Output_Closed (Error);
             end if;
 
          elsif Self.Out_Listener.Assigned then
 
-            Self.Out_Listener.Closed (Error);
+            Self.Out_Listener.Output_Closed (Error);
          end if;
       end Disconnect;
 
@@ -348,7 +356,7 @@ package body Network.Managers.TCP_V4_Out is
             raise Program_Error with "Not implemented";
          end if;
       else
-         Self.In_Listener.Closed (Self.Error);
+         Self.In_Listener.Input_Closed (Self.Error);
       end if;
    end Set_Input_Listener;
 
@@ -368,7 +376,7 @@ package body Network.Managers.TCP_V4_Out is
             raise Program_Error with "Not implemented";
          end if;
       else
-         Self.Out_Listener.Closed (Self.Error);
+         Self.Out_Listener.Output_Closed (Self.Error);
       end if;
    end Set_Output_Listener;
 
