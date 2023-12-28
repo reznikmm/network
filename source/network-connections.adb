@@ -6,6 +6,8 @@
 with Ada.Unchecked_Deallocation;
 with System.Storage_Elements;
 
+with League.Strings;
+
 package body Network.Connections is
 
    ------------
@@ -53,6 +55,8 @@ package body Network.Connections is
 
    begin
       if Self.Object /= null and then Self.Object.Dereference then
+         Self.Close_Input;
+         Self.Close_Output;
          Free (Self.Object);
       end if;
 
@@ -106,6 +110,8 @@ package body Network.Connections is
    begin
       if Self.Object /= null then
          Self.Object.Set_Input_Listener (Listener);
+      elsif Listener.Assigned then
+         Listener.Input_Closed (League.Strings.Empty_Universal_String);
       end if;
    end Set_Input_Listener;
 
@@ -134,6 +140,8 @@ package body Network.Connections is
    begin
       if Self.Object /= null then
          Self.Object.Set_Output_Listener (Listener);
+      elsif Listener.Assigned then
+         Listener.Output_Closed (League.Strings.Empty_Universal_String);
       end if;
    end Set_Output_Listener;
 

@@ -131,12 +131,16 @@ package body Network.Managers is
 
    procedure Wait
      (Self    : in out Manager'Class;
-      Timeout : Duration) is
+      Timeout : Duration)
+   is
+      Deleted : Connection_Vectors.Vector;
    begin
       Self.Poll.Wait (Timeout);
 
+      Deleted.Move (Source => Self.Deleted);
+
       --  Clean up closed connections
-      for J of Self.Deleted loop
+      for J of Deleted loop
          declare
             Connection : Network.Connections.Connection :=
               Network.Connections.Internal.Cast (J);
@@ -147,8 +151,6 @@ package body Network.Managers is
             --  Now Connection will be destroyed if there are no references
          end;
       end loop;
-
-      Self.Deleted.Clear;
    end Wait;
 
 end Network.Managers;

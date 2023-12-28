@@ -88,10 +88,9 @@ package body Network.Managers.TCP_V4_Out is
    -- Has_Input_Listener --
    ------------------------
 
-   overriding function Has_Input_Listener (Self : Out_Socket) return Boolean is
-   begin
-      return Self.In_Listener.Assigned;
-   end Has_Input_Listener;
+   overriding function Has_Input_Listener
+     (Self : Out_Socket) return Boolean is
+       (Self.In_Listener.Assigned);
 
    -------------------------
    -- Has_Output_Listener --
@@ -99,9 +98,7 @@ package body Network.Managers.TCP_V4_Out is
 
    overriding function Has_Output_Listener
      (Self : Out_Socket) return Boolean is
-   begin
-      return Self.Out_Listener.Assigned;
-   end Has_Output_Listener;
+       (Self.Out_Listener.Assigned);
 
    --------------
    -- On_Event --
