@@ -148,7 +148,19 @@ package body Network.Managers.TCP_V4_Out is
 
    procedure Check_Both_Closed (Self : in out Out_Socket) is
    begin
+      --  When called from inside On_Event the end-of-On_Event block
+      --  handles Closed and deletion; avoid double-queuing here.
+      if Self.In_Event then
+         return;
+      end if;
+
       if Self.In_Closed and Self.Out_Closed and Self.Internal /= -1 then
+         if Self.Listener /= null then
+            Self.Listener.Closed
+              (Ada.Strings.Wide_Wide_Unbounded.To_Wide_Wide_String
+                 (Self.Error)); -- notify listener when both directions closed
+         end if;
+
          --  Remove from epoll before queuing for deferred deletion
          Change_Watch (Self, (others => False));
          Self.Manager.Delete_Connection (Self'Unchecked_Access);
@@ -186,6 +198,7 @@ package body Network.Managers.TCP_V4_Out is
            (Self.Internal,
             SOSC.SHUT_WR);
 
+         Self.Can_Write := False; -- no further writing after shutdown
          Notify_Output_Closed (Self, "");
          Check_Both_Closed (Self);
       end if;

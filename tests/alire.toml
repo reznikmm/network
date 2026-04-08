@@ -9,7 +9,7 @@ licenses = "MIT"
 website = ""
 tags = []
 
-executables = ["tests"]
+executables = ["tests-run"]
 
 [build-switches]
 development.optimization = ["-O0"]
