@@ -6,3 +6,5 @@
 /.lib/
 /alire/
 /config/
+.claude/*.local.md
+.worktrees/
