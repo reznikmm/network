@@ -5,6 +5,7 @@
 with Network.Address_Tests;
 with Test_Errors;
 with Test_Init;
+with Test_Loopback_Peers;
 with Trendy_Test.Reports;
 
 procedure Testsuite is
@@ -12,7 +13,13 @@ procedure Testsuite is
      [Test_Init.Test_Basic_Init'Access,
       Test_Errors.Test_Description'Access,
       Network.Address_Tests.Test_Valid'Access,
-      Network.Address_Tests.Test_Invalid'Access];
+      Network.Address_Tests.Test_Invalid'Access,
+      Test_Loopback_Peers.Test_Echo'Access,
+      Test_Loopback_Peers.Test_Reset'Access,
+      Test_Loopback_Peers.Test_Refused'Access,
+      Test_Loopback_Peers.Test_Slow_Reader'Access,
+      Test_Loopback_Peers.Test_Sink'Access,
+      Test_Loopback_Peers.Test_Descriptor_Count'Access];
 begin
    Trendy_Test.Register (Tests);
    Trendy_Test.Reports.Print_Basic_Report (Trendy_Test.Run);

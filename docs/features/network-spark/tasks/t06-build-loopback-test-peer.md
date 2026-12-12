@@ -9,8 +9,8 @@ files_hint: ["testsuite/src/loopback_peers.ads", "testsuite/src/loopback_peers.a
 owner: "Max Reznik"
 estimate: "M"
 context_budget: "S"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 <!-- The governing rule of this file: **inline the slice the task actually needs, name where it came

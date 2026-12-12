@@ -114,7 +114,7 @@
         "testsuite/src/descriptor_counters.adb"
       ],
       "file": "docs/features/network-spark/tasks/t06-build-loopback-test-peer.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T7",

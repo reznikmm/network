@@ -13,7 +13,7 @@
 | T3 | Declare the Stream limited interface in Network.Streams | domain | Max Reznik | S | — | done | COMMIT |
 | T4 | Bind the socket calls with trusted contracts and map errno to Error kinds in Network.Linux | infra | Max Reznik | M | T1, T2 | todo | — |
 | T5 | Bind the epoll calls with trusted contracts in Network.Linux | infra | Max Reznik | S | T4 | todo | — |
-| T6 | Build the loopback test peer and the open-descriptor counter in the testsuite | tests | Max Reznik | M | — | todo | — |
+| T6 | Build the loopback test peer and the open-descriptor counter in the testsuite | tests | Max Reznik | M | — | done | COMMIT |
 | T7 | Wrap the epoll set in Network.Polls: create, register, wait with a timeout, close | infra | Max Reznik | M | T5 | todo | — |
 | T8 | Open and abandon a non-blocking TCP connection in Network.Connections | infra | Max Reznik | S | T4, T6 | todo | — |
 | T9 | Turn kernel edges into readiness and pending events per connection, in end-event order | infra | Max Reznik | M | T7, T8 | todo | — |
