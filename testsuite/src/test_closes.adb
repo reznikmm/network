@@ -1,0 +1,573 @@
+--  SPDX-FileCopyrightText: 2026 Max Reznik <reznikmm@gmail.com>
+--
+--  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+with Ada.Streams;
+
+with GNAT.Sockets;
+
+with Descriptor_Counters;
+with Loopback_Peers;
+with Network.Errors;
+with Network.Generic_Managers;
+with Network.Streams;
+
+package body Test_Closes is
+
+   use type Ada.Streams.Stream_Element_Array;
+   use type Ada.Streams.Stream_Element_Offset;
+
+   type Callback_Kind is
+     (None,
+      Connected,
+      Rejected,
+      Can_Read,
+      Can_Write,
+      Input_Closed,
+      Output_Closed,
+      Closed);
+
+   type Callback_Counts is array (Callback_Kind) of Natural;
+
+   type Callback_Log is array (1 .. 64) of Callback_Kind;
+
+   Reply : constant Ada.Streams.Stream_Element_Array (1 .. 8) :=
+     [11, 12, 13, 14, 15, 16, 17, 18];
+
+   type Scenario_Kind is
+     (Close_Output_On_Input_Closed,
+      Close_Input_After_Partial_Read,
+      Close_Input_And_Idle,
+      Close_Output_On_First_Write,
+      Close_On_First_Read);
+
+   type Test_Context is record
+      Counts          : Callback_Counts := [others => 0];
+      Log             : Callback_Log := [others => None];
+      Log_Length      : Natural := 0;
+      Input_Error     : Network.Errors.Optional_Error;
+      Output_Error    : Network.Errors.Optional_Error;
+      Received        : Ada.Streams.Stream_Element_Array (1 .. 64);
+      Received_Length : Ada.Streams.Stream_Element_Count := 0;
+      Done_Once       : Boolean := False;
+      --  The scenario action has been done
+      Flags_Wrong     : Boolean := False;
+      --  Is_Input_Closed or Is_Output_Closed had an unexpected value
+      Misplaced       : Boolean := False;
+      --  A callback came after closed, or can read after input closed, or
+      --  can write after output closed
+   end record;
+
+   package Managers is new Network.Generic_Managers (Test_Context);
+
+   type Recording_Listener is new Managers.Listener with record
+      Scenario : Scenario_Kind;
+   end record;
+
+   procedure Enter (Context : in out Test_Context; Kind : Callback_Kind);
+   --  Record a callback
+
+   procedure Read_Some
+     (Stream  : in out Network.Streams.Stream'Class;
+      Context : in out Test_Context;
+      Limit   : Ada.Streams.Stream_Element_Count);
+   --  Read at most Limit bytes once and keep them
+
+   procedure Read_Until_Zero
+     (Stream  : in out Network.Streams.Stream'Class;
+      Context : in out Test_Context);
+   --  Read until a read returns zero bytes
+
+   overriding
+   procedure Connected
+     (Self    : in out Recording_Listener;
+      Stream  : in out Network.Streams.Stream'Class;
+      Context : in out Test_Context);
+
+   overriding
+   procedure Rejected
+     (Self    : in out Recording_Listener;
+      Error   : Network.Errors.Error;
+      Context : in out Test_Context);
+
+   overriding
+   procedure Can_Read
+     (Self    : in out Recording_Listener;
+      Stream  : in out Network.Streams.Stream'Class;
+      Context : in out Test_Context);
+
+   overriding
+   procedure Can_Write
+     (Self    : in out Recording_Listener;
+      Stream  : in out Network.Streams.Stream'Class;
+      Context : in out Test_Context);
+
+   overriding
+   procedure Input_Closed
+     (Self    : in out Recording_Listener;
+      Stream  : in out Network.Streams.Stream'Class;
+      Error   : Network.Errors.Optional_Error;
+      Context : in out Test_Context);
+
+   overriding
+   procedure Output_Closed
+     (Self    : in out Recording_Listener;
+      Stream  : in out Network.Streams.Stream'Class;
+      Error   : Network.Errors.Optional_Error;
+      Context : in out Test_Context);
+
+   overriding
+   procedure Closed
+     (Self : in out Recording_Listener; Context : in out Test_Context);
+
+   function Text (Port : GNAT.Sockets.Port_Type) return String;
+   --  "127.0.0.1:Port"
+
+   procedure Process_Until
+     (Op      : in out Trendy_Test.Operation'Class;
+      Manager : in out Managers.Manager;
+      Context : in out Test_Context;
+      Kind    : Callback_Kind);
+   --  Process events until a Kind callback is called, at most 5 seconds
+
+   procedure Run_Scenario
+     (Op       : in out Trendy_Test.Operation'Class;
+      Scenario : Scenario_Kind;
+      Context  : in out Test_Context);
+   --  Connect to an Echo_Then_End peer that sends Reply at once and ends
+   --  its output, run the Scenario until closed and check the common rules
+
+   --------------
+   -- Can_Read --
+   --------------
+
+   overriding
+   procedure Can_Read
+     (Self    : in out Recording_Listener;
+      Stream  : in out Network.Streams.Stream'Class;
+      Context : in out Test_Context) is
+   begin
+      Enter (Context, Can_Read);
+
+      case Self.Scenario is
+         when Close_Output_On_Input_Closed | Close_Output_On_First_Write =>
+            Read_Until_Zero (Stream, Context);
+
+         when Close_Input_And_Idle                                       =>
+            --  Neither read nor close
+            Context.Done_Once := True;
+
+         when Close_Input_After_Partial_Read                             =>
+            if Context.Done_Once then
+               Read_Until_Zero (Stream, Context);
+            else
+               Read_Some (Stream, Context, 2);
+               Stream.Close_Input;
+               Context.Done_Once := True;
+
+               if Stream.Is_Input_Closed then
+                  Context.Flags_Wrong := True;
+               end if;
+            end if;
+
+         when Close_On_First_Read                                        =>
+            if not Context.Done_Once then
+               Stream.Close;
+               Context.Done_Once := True;
+
+               if not Stream.Is_Input_Closed or not Stream.Is_Output_Closed
+               then
+                  Context.Flags_Wrong := True;
+               end if;
+            end if;
+      end case;
+   end Can_Read;
+
+   ---------------
+   -- Can_Write --
+   ---------------
+
+   overriding
+   procedure Can_Write
+     (Self    : in out Recording_Listener;
+      Stream  : in out Network.Streams.Stream'Class;
+      Context : in out Test_Context) is
+   begin
+      Enter (Context, Can_Write);
+
+      if not Context.Done_Once then
+         case Self.Scenario is
+            when Close_Output_On_First_Write =>
+               Stream.Close_Output;
+               Context.Done_Once := True;
+
+               if not Stream.Is_Output_Closed or Stream.Is_Input_Closed then
+                  Context.Flags_Wrong := True;
+               end if;
+
+            when Close_Input_And_Idle        =>
+               Stream.Close_Input;
+               Context.Done_Once := True;
+
+               if Stream.Is_Input_Closed then
+                  Context.Flags_Wrong := True;
+               end if;
+
+            when others                      =>
+               null;
+         end case;
+      end if;
+   end Can_Write;
+
+   ------------
+   -- Closed --
+   ------------
+
+   overriding
+   procedure Closed
+     (Self : in out Recording_Listener; Context : in out Test_Context)
+   is
+      pragma Unreferenced (Self);
+
+   begin
+      Enter (Context, Closed);
+   end Closed;
+
+   ---------------
+   -- Connected --
+   ---------------
+
+   overriding
+   procedure Connected
+     (Self    : in out Recording_Listener;
+      Stream  : in out Network.Streams.Stream'Class;
+      Context : in out Test_Context)
+   is
+      pragma Unreferenced (Self);
+
+   begin
+      Enter (Context, Connected);
+   end Connected;
+
+   -----------
+   -- Enter --
+   -----------
+
+   procedure Enter (Context : in out Test_Context; Kind : Callback_Kind) is
+   begin
+      if Context.Counts (Closed) > 0
+        or (Kind = Can_Read and Context.Counts (Input_Closed) > 0)
+        or (Kind = Can_Write and Context.Counts (Output_Closed) > 0)
+      then
+         Context.Misplaced := True;
+      end if;
+
+      Context.Counts (Kind) := Context.Counts (Kind) + 1;
+
+      if Context.Log_Length < Context.Log'Last then
+         Context.Log_Length := Context.Log_Length + 1;
+         Context.Log (Context.Log_Length) := Kind;
+      end if;
+   end Enter;
+
+   ------------------
+   -- Input_Closed --
+   ------------------
+
+   overriding
+   procedure Input_Closed
+     (Self    : in out Recording_Listener;
+      Stream  : in out Network.Streams.Stream'Class;
+      Error   : Network.Errors.Optional_Error;
+      Context : in out Test_Context) is
+   begin
+      Enter (Context, Input_Closed);
+      Context.Input_Error := Error;
+
+      if not Stream.Is_Input_Closed then
+         Context.Flags_Wrong := True;
+      end if;
+
+      if Self.Scenario = Close_Output_On_Input_Closed
+        or Self.Scenario = Close_Input_After_Partial_Read
+      then
+         Stream.Close_Output;
+
+         if not Stream.Is_Output_Closed then
+            Context.Flags_Wrong := True;
+         end if;
+      end if;
+   end Input_Closed;
+
+   -------------------
+   -- Output_Closed --
+   -------------------
+
+   overriding
+   procedure Output_Closed
+     (Self    : in out Recording_Listener;
+      Stream  : in out Network.Streams.Stream'Class;
+      Error   : Network.Errors.Optional_Error;
+      Context : in out Test_Context)
+   is
+      pragma Unreferenced (Self);
+
+   begin
+      Enter (Context, Output_Closed);
+      Context.Output_Error := Error;
+
+      if not Stream.Is_Output_Closed then
+         Context.Flags_Wrong := True;
+      end if;
+   end Output_Closed;
+
+   -------------------
+   -- Process_Until --
+   -------------------
+
+   procedure Process_Until
+     (Op      : in out Trendy_Test.Operation'Class;
+      Manager : in out Managers.Manager;
+      Context : in out Test_Context;
+      Kind    : Callback_Kind) is
+   begin
+      for Attempt in 1 .. 50 loop
+         Managers.Process_Events (Manager, Context, 0.1);
+
+         exit when Context.Counts (Kind) > 0;
+      end loop;
+
+      Op.Assert (Context.Counts (Kind) > 0);
+   end Process_Until;
+
+   ---------------------
+   -- Read_Some --
+   ---------------------
+
+   procedure Read_Some
+     (Stream  : in out Network.Streams.Stream'Class;
+      Context : in out Test_Context;
+      Limit   : Ada.Streams.Stream_Element_Count)
+   is
+      Buffer : Ada.Streams.Stream_Element_Array (1 .. Limit);
+      Last   : Ada.Streams.Stream_Element_Offset;
+   begin
+      Stream.Read (Buffer, Last);
+
+      for Index in Buffer'First .. Last loop
+         Context.Received_Length := Context.Received_Length + 1;
+         Context.Received (Context.Received_Length) := Buffer (Index);
+      end loop;
+   end Read_Some;
+
+   ---------------------
+   -- Read_Until_Zero --
+   ---------------------
+
+   procedure Read_Until_Zero
+     (Stream  : in out Network.Streams.Stream'Class;
+      Context : in out Test_Context)
+   is
+      Buffer : Ada.Streams.Stream_Element_Array (1 .. 3);
+      Last   : Ada.Streams.Stream_Element_Offset;
+   begin
+      loop
+         Stream.Read (Buffer, Last);
+
+         exit when Last < Buffer'First;
+
+         for Index in Buffer'First .. Last loop
+            Context.Received_Length := Context.Received_Length + 1;
+            Context.Received (Context.Received_Length) := Buffer (Index);
+         end loop;
+      end loop;
+   end Read_Until_Zero;
+
+   --------------
+   -- Rejected --
+   --------------
+
+   overriding
+   procedure Rejected
+     (Self    : in out Recording_Listener;
+      Error   : Network.Errors.Error;
+      Context : in out Test_Context)
+   is
+      pragma Unreferenced (Self);
+
+   begin
+      Enter (Context, Rejected);
+   end Rejected;
+
+   ------------------
+   -- Run_Scenario --
+   ------------------
+
+   procedure Run_Scenario
+     (Op       : in out Trendy_Test.Operation'Class;
+      Scenario : Scenario_Kind;
+      Context  : in out Test_Context)
+   is
+      Before   : constant Natural := Descriptor_Counters.Count;
+      Peer     : Loopback_Peers.Peer;
+      Manager  : Managers.Manager (Capacity => 2);
+      Listener : Managers.Listener_Access :=
+        new Recording_Listener'(Managers.Listener with Scenario => Scenario);
+      Error    : Network.Errors.Optional_Error;
+   begin
+      Loopback_Peers.Start
+        (Peer, Loopback_Peers.Echo_Then_End, Expected => 0, Reply => Reply);
+      Managers.Initialize (Manager, Error);
+      Op.Assert (not Error.Is_Error);
+
+      Managers.Connect
+        (Manager, Text (Loopback_Peers.Port (Peer)), Listener, Error);
+      Op.Assert (not Error.Is_Error);
+
+      if Scenario = Close_Input_And_Idle then
+         Process_Until (Op, Manager, Context, Can_Write);
+
+         --  Without a read nor a close there is no closed
+         for Attempt in 1 .. 3 loop
+            Managers.Process_Events (Manager, Context, 0.1);
+         end loop;
+
+         Op.Assert (Context.Counts (Closed) = 0);
+         Op.Assert (Context.Counts (Input_Closed) = 0);
+         Op.Assert (Managers.Holds_Listeners (Manager));
+         Op.Assert (Context.Counts (Can_Read) > 0);
+      else
+         Process_Until (Op, Manager, Context, Closed);
+
+         --  Nothing more arrives
+         Managers.Process_Events (Manager, Context, 0.2);
+      end if;
+
+      Managers.Shutdown (Manager, Context);
+      Loopback_Peers.Stop (Peer);
+
+      Op.Assert (not Loopback_Peers.Has_Failed (Peer));
+      Op.Assert (Context.Counts (Connected) = 1);
+      Op.Assert (Context.Counts (Rejected) = 0);
+      Op.Assert (Context.Counts (Input_Closed) = 1);
+      Op.Assert (Context.Counts (Output_Closed) = 1);
+      Op.Assert (Context.Counts (Closed) = 1);
+      Op.Assert (Context.Log (Context.Log_Length) = Closed);
+      Op.Assert (not Context.Misplaced);
+      Op.Assert (not Context.Flags_Wrong);
+      Op.Assert (not Managers.Holds_Listeners (Manager));
+      Op.Assert (Descriptor_Counters.Count = Before);
+   end Run_Scenario;
+
+   -----------------------
+   -- Test_Close --
+   -----------------------
+
+   procedure Test_Close (Op : in out Trendy_Test.Operation'Class) is
+      Context : Test_Context;
+   begin
+      Op.Register (Parallelize => False);
+
+      Run_Scenario (Op, Close_On_First_Read, Context);
+
+      Op.Assert (Context.Counts (Can_Read) = 1);
+      Op.Assert (Context.Received_Length = 0);
+      Op.Assert (not Context.Input_Error.Is_Error);
+      Op.Assert (not Context.Output_Error.Is_Error);
+   end Test_Close;
+
+   -------------------
+   -- Test_Close_Input --
+   -------------------
+
+   procedure Test_Close_Input (Op : in out Trendy_Test.Operation'Class) is
+      Context : Test_Context;
+   begin
+      Op.Register (Parallelize => False);
+
+      Run_Scenario (Op, Close_Input_After_Partial_Read, Context);
+
+      --  The first can read, then at least one more after Close_Input
+      Op.Assert (Context.Counts (Can_Read) >= 2);
+      Op.Assert (Context.Received (1 .. Context.Received_Length) = Reply);
+      Op.Assert (not Context.Input_Error.Is_Error);
+      Op.Assert (not Context.Output_Error.Is_Error);
+   end Test_Close_Input;
+
+   --------------------------------
+   -- Test_Close_Input_Abandoned --
+   --------------------------------
+
+   procedure Test_Close_Input_Abandoned
+     (Op : in out Trendy_Test.Operation'Class)
+   is
+      Context : Test_Context;
+   begin
+      Op.Register (Parallelize => False);
+
+      Run_Scenario (Op, Close_Input_And_Idle, Context);
+
+      --  Shutdown delivered the end events and closed
+      Op.Assert (Context.Received_Length = 0);
+   end Test_Close_Input_Abandoned;
+
+   -----------------------
+   -- Test_Close_Output --
+   -----------------------
+
+   procedure Test_Close_Output (Op : in out Trendy_Test.Operation'Class) is
+      Context : Test_Context;
+   begin
+      Op.Register (Parallelize => False);
+
+      Run_Scenario (Op, Close_Output_On_First_Write, Context);
+
+      Op.Assert (not Context.Output_Error.Is_Error);
+      Op.Assert (not Context.Input_Error.Is_Error);
+      Op.Assert (Context.Received (1 .. Context.Received_Length) = Reply);
+   end Test_Close_Output;
+
+   -------------------
+   -- Test_Graceful --
+   -------------------
+
+   procedure Test_Graceful (Op : in out Trendy_Test.Operation'Class) is
+      Context : Test_Context;
+   begin
+      Op.Register (Parallelize => False);
+
+      Run_Scenario (Op, Close_Output_On_Input_Closed, Context);
+
+      Op.Assert (Context.Received (1 .. Context.Received_Length) = Reply);
+      Op.Assert (not Context.Input_Error.Is_Error);
+      Op.Assert (not Context.Output_Error.Is_Error);
+
+      declare
+         Input_At  : Natural := 0;
+         Output_At : Natural := 0;
+      begin
+         for Index in 1 .. Context.Log_Length loop
+            if Context.Log (Index) = Input_Closed then
+               Input_At := Index;
+            elsif Context.Log (Index) = Output_Closed then
+               Output_At := Index;
+            end if;
+         end loop;
+
+         Op.Assert (Input_At > 0);
+         Op.Assert (Output_At > Input_At);
+         Op.Assert (Context.Log_Length = Output_At + 1);
+      end;
+   end Test_Graceful;
+
+   ----------
+   -- Text --
+   ----------
+
+   function Text (Port : GNAT.Sockets.Port_Type) return String is
+      Image : constant String := GNAT.Sockets.Port_Type'Image (Port);
+   begin
+      return "127.0.0.1:" & Image (Image'First + 1 .. Image'Last);
+   end Text;
+
+end Test_Closes;

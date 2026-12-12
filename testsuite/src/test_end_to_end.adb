@@ -22,6 +22,9 @@ package body Test_End_To_End is
      [for Index in 1 .. Reply_Length =>
         Ada.Streams.Stream_Element (Index mod 253)];
 
+   function Text (Port : GNAT.Sockets.Port_Type) return String;
+   --  "127.0.0.1:Port"
+
    ----------
    -- Text --
    ----------

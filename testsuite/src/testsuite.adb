@@ -6,6 +6,7 @@ with Network.Address_Tests;
 with Network.Connection_Tests;
 with Network.Linux_Tests;
 with Network.Poll_Tests;
+with Test_Closes;
 with Test_End_To_End;
 with Test_Errors;
 with Test_Failures;
@@ -57,7 +58,12 @@ procedure Testsuite is
       Test_Managers.Test_Shutdown'Access,
       Test_End_To_End.Test_Echo_Then_End'Access,
       Test_Failures.Test_Refused'Access,
-      Test_Failures.Test_Reset'Access];
+      Test_Failures.Test_Reset'Access,
+      Test_Closes.Test_Graceful'Access,
+      Test_Closes.Test_Close_Input'Access,
+      Test_Closes.Test_Close_Input_Abandoned'Access,
+      Test_Closes.Test_Close_Output'Access,
+      Test_Closes.Test_Close'Access];
 begin
    Trendy_Test.Register (Tests);
    Trendy_Test.Reports.Print_Basic_Report (Trendy_Test.Run);

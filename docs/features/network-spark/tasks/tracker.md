@@ -23,7 +23,7 @@
 | T13 | Implement Shutdown: end every connection, free every Listener, close the epoll set | app | Max Reznik | S | T12 | done | COMMIT |
 | T14 | Write the example client proved at Silver and the connect-write-read-close scenario on loopback | tests | Max Reznik | M | T6, T13 | done | COMMIT |
 | T15 | Add loopback scenarios for a refused connect and a peer reset | tests | Max Reznik | S | T6, T13 | done | COMMIT |
-| T16 | Add loopback scenarios for graceful close and the three close operations | tests | Max Reznik | M | T6, T13 | todo | — |
+| T16 | Add loopback scenarios for graceful close and the three close operations | tests | Max Reznik | M | T6, T13 | done | COMMIT |
 | T17 | Add the 1000-cycle descriptor-leak scenario and the 1 MiB partial-write scenario | tests | Max Reznik | M | T6, T13 | todo | — |
 | T18 | Add the GitHub Actions workflow: build, proofs, analysis scans, testsuite and 100 end-to-end runs | wiring | Max Reznik | M | T14, T15, T16, T17 | todo | — |
 

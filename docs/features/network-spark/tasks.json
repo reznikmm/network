@@ -334,7 +334,7 @@
         "testsuite/src/test_closes.adb"
       ],
       "file": "docs/features/network-spark/tasks/t16-close-operation-scenarios.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T17",
