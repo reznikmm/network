@@ -7,7 +7,7 @@ feature_size: "S"
 ticket: "network-spark"
 ---
 
-# 0007 — Shut down reading on close input and peek for remaining input after the callback
+# 0007 — Shut down reading on close input and deliver can read until a read returns zero
 
 - **Status:** Accepted
 - **Date:** 2026-12-12
@@ -15,51 +15,52 @@ ticket: "network-spark"
 
 ## Context
 
-Specify (2026-12-12) resolved OQ-3 of `contracts/public-api.md` by changing spec AC-08a: close input no longer discards input. The input direction stays open until input closed is delivered; data the library has received stays readable, including data that arrives after the call; the first read returning zero bytes ends the input; and if no data remains when the callback that called close input returns, input closed follows right after that callback. Can read and can write come at least once per transition to ready and may also come when nothing is ready (spec US-02, AC-05, relaxed by design on 2026-12-12). The library therefore has to decide, right after that callback, whether input remains, and has to choose whether close input calls the kernel's read shutdown at all. A loopback check by design on Linux with edge-triggered `epoll` (2026-12-12) found: after `shutdown` for reading, `recv` on an empty buffer returns zero, and data that arrives later is still accepted and readable; the read shutdown itself makes `epoll` report input ready (`EPOLLIN | EPOLLRDHUP`) once, also when unread data remains; without a read shutdown, `recv` with `MSG_PEEK` on an empty buffer returns "try again".
+Specify (2026-12-12) resolved OQ-3 of `contracts/public-api.md` by changing spec AC-08a: close input no longer discards input. The input direction stays open until input closed is delivered. Data the library has received stays readable, including data that arrives after the call, and the first read returning zero bytes ends the input. Design then relaxed spec US-02, AC-04 and AC-05 (2026-12-12): can read and can write come at least once per transition to ready and may also come when nothing is ready. The library has to choose whether close input calls the kernel's read shutdown, and how input closed is reached when the callback that called close input returns before a read returned zero. A loopback check by design on Linux with edge-triggered `epoll` (2026-12-12) found three things. After `shutdown` for reading, `recv` on an empty buffer returns zero (end of file), and data that arrives later is still accepted and readable. The read shutdown itself makes `epoll` report input ready (`EPOLLIN | EPOLLRDHUP`) once, also when unread data remains. Without a read shutdown, `recv` on an empty buffer returns "try again".
 
 ## Decision drivers
 
-- Spec AC-08a (close operations), AC-05 (read outcomes), AC-06 (end events), AC-16 (no re-entrant events).
+- Spec AC-08a (close operations), US-02 and AC-05 (read outcomes, relaxed readiness), AC-06 (end events), AC-16 (no re-entrant events).
 - SAD §1 QG-3 faithful event delivery: no data lost after close input, which is what OQ-3 removed.
-- SAD §1 QG-1 honest proof: every new kernel call adds a trusted contract to the `Network.Linux` list (spec AC-14, N2; ADR-0003).
+- SAD §1 QG-1 honest proof: every kernel call adds a trusted contract to the `Network.Linux` list (spec AC-14, N2; ADR-0003), and the proof must not rest on behaviour the manual pages do not document.
 - SAD §1 QG-2: every connection still reaches exactly one terminal event.
 
 ## Considered options
 
-1. **Read shutdown at the call, peek after the callback**: close input calls `shutdown` for reading at once and marks the slot "input close requested"; after the callback returns, the library peeks one byte (`recv` with `MSG_PEEK`) to learn whether input remains.
-2. **No read shutdown, peek after the callback**: close input only marks the slot; the first zero-byte read after the call ("try again" included) ends the input; the same peek runs after the callback; the kernel reports no extra readiness.
-3. **No new kernel call**: decide from the slot's readiness flag alone. If a read has answered "try again" since the last edge, treat the input as empty.
+1. **Read shutdown at the call, peek after the callback**: close input calls `shutdown` for reading. After the callback, the library peeks one byte (`recv` with `MSG_PEEK`), and if nothing remains it delivers input closed right after the callback.
+2. **No read shutdown, peek after the callback**: close input only marks the slot. The first zero-byte read after the call ("try again" included) ends the input, and the same peek runs after the callback.
+3. **Read shutdown at the call, can read set by the library after the callback**: close input calls `shutdown` for reading. If the callback returns before a read returned zero, the library sets pending can read itself, without a kernel call, and the Listener ends the input with a read that returns zero.
 
 ## Decision outcome
 
-**Chosen:** Option 1 (owner's choice, 2026-12-12). The owner's reason is recorded below the rules. The slot's rules are:
+**Chosen:** Option 3 (owner's choice, 2026-12-12). The slot's rules are:
 
 - Close input calls `shutdown` for reading and sets "input close requested". `Is_Input_Closed` stays false until the Manager delivers input closed, as for every other end event (SAD §6 rule).
-- After close input, the first zero-byte read of any cause (nothing remains, end of input, "try again", failure) sets pending input closed. The library does not rely on the kernel returning zero instead of "try again". The event carries no error, or the Error kind and code for a failure.
-- After the callback that called close input returns, if no input closed is pending yet, `Network.Connections` peeks one byte into a local variable. Zero or "try again" means nothing remains: pending input closed without error. A byte means data remains: no event. A failure sets the pending end events with its Error kind.
-- Once input closed is pending, no can read is delivered (AC-06), so the readiness that the read shutdown causes is ignored. If data remains, that readiness produces one can read, which spec US-02 and AC-05 allow.
+- After close input, the first zero-byte read of any cause (end of file, "try again", failure) sets pending input closed. The event carries no error, or the Error kind and code for a failure.
+- If the callback that called close input returns with no input closed pending, the Manager sets pending can read for that slot. The readiness that the read shutdown causes, and every later arrival of data, also set it. Once input closed is pending, no can read is delivered (AC-06).
 - Close (both directions) still discards unread data, as before.
 
-Option 2 avoids the extra readiness and was the recommended option; the owner chose option 1 with that consequence known. Owner's reason: after the read shutdown the kernel itself reports drained input as end of file (`recv` returns 0, not "try again"), so the library reads until end of file exactly as after the peer's end of output, and the peek after the callback reads end of file the same way. The rule that any zero-byte read after close input ends the input stays only as a safeguard: `recv(2)` and `shutdown(2)` do not document this behaviour, it was observed on loopback (2026-12-12), and no trusted contract relies on it. Option 3 needs no new trusted contract but loses data that has reached the kernel and has not yet been reported by `epoll` when the callback returns, which spec AC-08a forbids.
+Owner's reason for the read shutdown: after it, the kernel itself reports drained input as end of file (`recv` returns 0, not "try again"). The library therefore reads until end of file exactly as after the peer's end of output. The rule that any zero-byte read after close input ends the input stays only as a safeguard: `recv(2)` and `shutdown(2)` do not document this behaviour, it was observed on loopback (2026-12-12), and no trusted contract relies on it.
+
+Owner's reason for setting can read instead of peeking: a read inside the Listener already tells the library whether input remains, so a separate peek repeats it. Further reasons, from the recommendation the owner accepted: the relaxed spec US-02 allows a can read with nothing ready. Without the peek, `Network.Linux` needs no new trusted subprogram, and the library does not depend on the kernel reporting readiness after the read shutdown. Options 1 and 2 deliver input closed one callback earlier, but each needs the peek. Option 2 also avoids the extra readiness caused by the read shutdown, which the relaxed spec now allows anyway.
 
 ## Consequences
 
 **Positive**
 - No input is lost after close input; spec AC-08a holds for a Listener that reads until a read returns zero.
-- The input end is visible in the kernel too: after the read shutdown, reads on an empty buffer report zero instead of "try again".
-- Ending input on any zero-byte read after close input keeps the state machine independent of how the kernel answers.
+- No new kernel call and no new trusted contract (QG-1); `Network.Linux` keeps the calls it already had, since `shutdown` is needed for close output too.
+- Reaching input closed does not depend on undocumented kernel behaviour: the library sets can read itself, and any zero-byte read ends the input.
 
 **Negative**
-- One more trusted subprogram in `Network.Linux`: a non-blocking one-byte peek (`C_Recv` with `MSG_PEEK`), reviewed against `recv(2)` like the others (ADR-0003, spec AC-14).
-- One extra system call after each callback that called close input without reading until zero.
+- Input closed comes one callback later than with a peek: the Listener has to read once more, and that read returns zero.
+- A Listener that, after close input, does not read when it receives can read never receives input closed or closed; its connection is released only by Shutdown (spec AC-08a, AC-18; SAD §11 accepted debt).
 
 **Neutral**
-- A Listener that calls close input and stops before a read returns zero, while data remains, gets one more can read without new data, caused by the read shutdown's readiness; the relaxed spec US-02 and AC-05 allow it, and a read then returns the remaining data or zero.
-- Switching to option 2 later removes one `shutdown` call and touches only `Network.Connections`; the peek stays.
+- A Listener can receive two can read events in a row without new data: the one set by the library and the one caused by the read shutdown's readiness. The relaxed spec US-02 and AC-05 allow this, and a read then returns zero, which ends the input.
+- Dropping the read shutdown later (option 2 without the peek) touches only `Network.Connections`.
 - The public contract of `Close_Input` in `contracts/public-api.md` must change: its postcondition no longer states `Is_Input_Closed` (the `api` stage).
 
 ## Links
 
 - Spec: [[../spec.md]] US-02, AC-05, AC-06, AC-08a, AC-14, §1 ¶4 (OQ-3), §8
-- SAD: [[../sad.md]] §6 flow 5, §8, §11
+- SAD: [[../sad.md]] §6 flow 5, §8, §11, §12
 - Related ADR: [[0003-bind-the-kernel-through-one-trusted-package-on-gnat-sockets-thin]], [[0004-deliver-edge-triggered-readiness-through-pending-flags-per-slot]]
