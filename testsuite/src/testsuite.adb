@@ -4,6 +4,7 @@
 
 with Network.Address_Tests;
 with Network.Linux_Tests;
+with Network.Poll_Tests;
 with Test_Errors;
 with Test_Init;
 with Test_Loopback_Peers;
@@ -28,7 +29,11 @@ procedure Testsuite is
       Network.Linux_Tests.Test_Send_After_Reset'Access,
       Network.Linux_Tests.Test_Poll_Create_Close'Access,
       Network.Linux_Tests.Test_Poll_Ready'Access,
-      Network.Linux_Tests.Test_Poll_Refused'Access];
+      Network.Linux_Tests.Test_Poll_Refused'Access,
+      Network.Poll_Tests.Test_Create_Close'Access,
+      Network.Poll_Tests.Test_Timeout_Conversion'Access,
+      Network.Poll_Tests.Test_Wait_Timeout'Access,
+      Network.Poll_Tests.Test_Output_Edge'Access];
 begin
    Trendy_Test.Register (Tests);
    Trendy_Test.Reports.Print_Basic_Report (Trendy_Test.Run);

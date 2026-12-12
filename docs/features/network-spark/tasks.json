@@ -134,7 +134,7 @@
         "testsuite/src/network-poll_tests.adb"
       ],
       "file": "docs/features/network-spark/tasks/t07-wrap-epoll-set-in-polls.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T8",
