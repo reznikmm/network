@@ -16,6 +16,11 @@ This is an asynchronous network library in Ada.
 - Don't suppress exception with `null;` exception handler
 - Don't introduce extra (sub-)type conversions, like Integer to Natural.
 - Preserve existing style and naming conventions in nearby code. Don't use abbreviations.
+- Separate declarations with one blank line: between subprograms, types, packages,
+  pragmas and the declarations that follow them, and around any object or constant
+  declaration that spans more than one line. One-line objects and constants of the
+  same kind may stay grouped without blank lines. `gnatformat` does not insert these
+  lines, so write them yourself; this also applies to Ada code in documents.
 
 ## Build And Test Commands
 
