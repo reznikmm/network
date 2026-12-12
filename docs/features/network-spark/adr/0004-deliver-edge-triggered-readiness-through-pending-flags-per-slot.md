@@ -52,4 +52,4 @@ The spec requires at least one readiness event per transition to ready (extra on
 
 - Spec: [[../spec.md]] US-02, AC-04, AC-05, AC-06, AC-16, AC-17, N5
 - SAD: [[../sad.md]] §4, §6
-- Related ADR: [[0001-move-listeners-into-a-bounded-slot-array]], [[0003-bind-the-kernel-through-one-trusted-package-on-gnat-sockets-thin]], [[0007-shut-down-reading-on-close-input-and-deliver-can-read-until-a-read-returns-zero]]
+- Related ADR: [[0001-move-listeners-into-a-bounded-slot-array]], [[0003-bind-the-kernel-through-one-trusted-package-with-direct-libc-imports]], [[0007-shut-down-reading-on-close-input-and-deliver-can-read-until-a-read-returns-zero]]
