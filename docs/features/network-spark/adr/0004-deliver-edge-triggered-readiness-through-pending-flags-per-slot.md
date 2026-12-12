@@ -13,10 +13,11 @@ ticket: "network-spark"
 - **Date:** 2026-12-11
 - **Deciders:** Max Reznik (Library maintainer), with Claude during the design walk
 - **Amended:** 2026-12-12 — after clarify a read or write reports only a byte count (spec AC-04, AC-05); the readiness flag is cleared on the kernel's "try again"; event processing per spec AC-17; no wake-up in v1 (ADR-0005 deprecated).
+- **Amended:** 2026-12-12 — spec US-02, AC-04 and AC-05 now promise can read and can write at least once per transition to ready and allow extra ones with no upper bound; after close input, any zero-byte read sets pending input closed and the library peeks for remaining input after the callback (ADR-0007).
 
 ## Context
 
-The spec requires one readiness event per transition to ready, with the Listener reading until a read returns zero bytes (US-02, AC-05); no callback while another is running, with pending events delivered afterwards (AC-16); and a strict order of end events, with closed last and exactly once (AC-06). The devil's-advocate review of the prototype found one-shot readiness notifications that stall a Listener and events delivered during or after the closing callback (spec §1). The Manager's internal state and its use of `epoll` follow from how events are detected and queued.
+The spec requires at least one readiness event per transition to ready (extra ones are allowed), with the Listener reading until a read returns zero bytes (US-02, AC-05); no callback while another is running, with pending events delivered afterwards (AC-16); and a strict order of end events, with closed last and exactly once (AC-06). The devil's-advocate review of the prototype found one-shot readiness notifications that stall a Listener and events delivered during or after the closing callback (spec §1). The Manager's internal state and its use of `epoll` follow from how events are detected and queued.
 
 ## Decision drivers
 
@@ -31,7 +32,7 @@ The spec requires one readiness event per transition to ready, with the Listener
 
 ## Decision outcome
 
-**Chosen:** Option 1. It matches the spec's semantics directly, needs no extra system call per transition (and so no extra trusted contract), and its bounded per-slot flags cannot overflow. Operations called inside a callback (write, read, close a direction) only change the slot's state and flags; the Manager delivers pending events after the callback returns, in the order the connection state machine allows (connected or rejected; can read / can write; input closed; output closed; closed). Event processing (spec AC-17) waits once, with a zero timeout if any slot already has pending events, and then delivers pending events until none remain, including those caused by operations inside callbacks. The cause of a zero-byte read or write ("try again", end of input, failure) stays in the slot: "try again" clears the readiness flag, the other two set pending end events.
+**Chosen:** Option 1. It matches the spec's semantics directly, needs no extra system call per transition (and so no extra trusted contract), and its bounded per-slot flags cannot overflow. Operations called inside a callback (write, read, close a direction) only change the slot's state and flags; the Manager delivers pending events after the callback returns, in the order the connection state machine allows (connected or rejected; can read / can write; input closed; output closed; closed). Event processing (spec AC-17) waits once, with a zero timeout if any slot already has pending events, and then delivers pending events until none remain, including those caused by operations inside callbacks. The cause of a zero-byte read or write ("try again", end of input, failure) stays in the slot: "try again" clears the readiness flag, the other two set pending end events; after close input every zero-byte read sets pending input closed (ADR-0007).
 
 ## Consequences
 
@@ -42,7 +43,7 @@ The spec requires one readiness event per transition to ready, with the Listener
 
 **Negative**
 - A bookkeeping bug in the readiness flags stalls a Listener silently (the kernel will not repeat an edge); AC-05, AC-15 and the 100-run stability check (N5) are the guard.
-- A Listener that stops reading before a read returns zero bytes gets no further can read until new data arrives, and one that returns from can write without writing gets no further can write until the next transition to writable; v1 has no way to wake it (ADR-0005 deprecated, SAD §11 accepted debt).
+- A Listener that stops reading before a read returns zero bytes is not promised a further can read until new data arrives, and one that returns from can write without writing is not promised a further can write until the next transition to writable; v1 has no way to wake it (ADR-0005 deprecated, SAD §11 accepted debt).
 
 **Neutral**
 - Switching to level-triggered mode later is local to the Manager body and `Network.Linux`.
@@ -51,4 +52,4 @@ The spec requires one readiness event per transition to ready, with the Listener
 
 - Spec: [[../spec.md]] US-02, AC-04, AC-05, AC-06, AC-16, AC-17, N5
 - SAD: [[../sad.md]] §4, §6
-- Related ADR: [[0001-move-listeners-into-a-bounded-slot-array]], [[0003-bind-the-kernel-through-one-trusted-package-on-gnat-sockets-thin]]
+- Related ADR: [[0001-move-listeners-into-a-bounded-slot-array]], [[0003-bind-the-kernel-through-one-trusted-package-on-gnat-sockets-thin]], [[0007-shut-down-reading-on-close-input-and-peek-for-remaining-input]]
