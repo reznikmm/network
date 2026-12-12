@@ -73,6 +73,7 @@ One row per public declaration element. Confidence: **high** = named or fixed by
 | `Shutdown (Self, Context)` + `Post` | spec AC-18; ADR-0006; sad.md §6 flow 7 | high |
 | `Global => null` on Manager operations | ADR-0003; spec US-05 | high |
 | private children `Addresses`, `Linux`, `Polls`, `Connections` | sad.md §5; visibility chosen by the owner, `api` stage 2026-12-12 | high |
+| `pragma Pure` (`Network`, `Errors`, `Streams`), `pragma Preelaborate` (every other unit), `Manager` `Preelaborable_Initialization` | owner, `api` stage 2026-12-12; ADR-0003 (amended: direct libc imports); sad.md §5 categorization; sketch compiled and proved | high |
 
 ### `Network.Proof_Instantiation`
 
@@ -138,6 +139,7 @@ Every public operation maps to a user story and at least one AC; every AC is cov
 | R10 | `Network.Streams` depends only on `Ada.Streams` | Fix the contract: `pragma Pure` (owner, 2026-12-12; sketch compiles and proves) |
 | R11 | Discriminant check of `Error : out Optional_Error` in `Initialize` and `Connect` unproved when the actual is constrained (sketch, 2026-12-12) | Fix the contract: `not Error'Constrained` in both `Pre` (owner, 2026-12-12) |
 | R12 | `type Context;` (formal incomplete): GNAT rejects untagged; `is tagged` works but forces a tagged Context, a separate Listener package, `Pre'Class` in client code, and weakens ADR-0006 | Accept: keep `type Context (<>) is limited private` (owner, 2026-12-12) |
+| R13 | `Preelaborate` for `Generic_Managers` and `Preelaborable_Initialization` for `Manager` are illegal while `Network.Linux` uses `GNAT.Sockets.Thin` (not preelaborated; a copy does not compile without most of `GNAT.Sockets`) | Fix upstream (owner): ADR-0003 amended to direct libc imports, sad.md §4, §5, §9, §11; then the contract: categorization in §2, §5, §6 |
 | R6 | Flow warning «set but not used» on the final `Shutdown` of a local Manager, against spec AC-13/N1 | Accept: usage rule in contract §5 (keep the Manager in an outer scope); the example in §9 proves with no warning |
 
 Core points 1–3: ✓. No unresolved core finding.
@@ -145,6 +147,7 @@ Core points 1–3: ✓. No unresolved core finding.
 ## Notes for `tasks`
 
 - `Network.Linux` must also carry a trusted contract for `epoll_wait` that allows failure (spec AC-14); `Process_Events` maps that failure to «no kernel events».
+- `Network.Linux` body: libc imports with `Import`, `Convention => C`; `errno` through `GNAT.OS_Lib.Errno`; a `sockaddr_in` record with a representation clause whose size is checked against `System.OS_Constants.SIZEOF_sockaddr_in` (ADR-0003). Its body must also obey preelaboration (no library-level variable with non-static initialisation).
 - `Close_Input` needs no new kernel call (ADR-0007): `shutdown` is already bound for `Close_Output`. `Network.Connections` keeps «input close requested» in the slot; the Manager sets pending `Can_Read` after the callback that called `Close_Input` when no `Input_Closed` is pending.
 - The legality sketch (contract §1) caught three things that the implementation must keep:
   - `Free` is declared after every Listener primitive;
