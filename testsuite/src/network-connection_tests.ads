@@ -44,4 +44,15 @@ package Network.Connection_Tests is
    --  A write after a peer reset returns zero bytes and the end events carry
    --  Reset (AC-04, AC-07)
 
+   procedure Test_Reset_After_Close_Input
+     (Op : in out Trendy_Test.Operation'Class);
+   --  A read that fails with a reset after close input ends both directions
+   --  with Reset, then closed, without any write (AC-07, AC-08a)
+
+   procedure Test_Close_Input_After_Peer_End
+     (Op : in out Trendy_Test.Operation'Class);
+   --  Close input after close output and the peer's end of output, with the
+   --  reply still unread: the reply stays readable and input closed comes
+   --  without error (AC-08a)
+
 end Network.Connection_Tests;

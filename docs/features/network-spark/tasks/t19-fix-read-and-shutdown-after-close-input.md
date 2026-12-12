@@ -9,8 +9,8 @@ files_hint: ["source/network-connections.ads", "source/network-connections.adb",
 owner: "Max Reznik"
 estimate: "S"
 context_budget: "S"
-status: "todo"
-step: "—"
+status: "done"
+step: "COMMIT"
 ---
 
 # T19 — Fix a failed read after Close_Input and ENOTCONN from shutdown, drop the unused readiness flags
@@ -34,12 +34,12 @@ Review 2026-12-12 returned CHANGES REQUESTED; the owner chose "Fix now" for F1, 
 
 ## Checklist
 
-- [ ] RED: connection-level test — Close_Input, the peer resets (linger 0), the read fails: both end events carry `Reset` with a non-zero code and closed follows without any write — `testsuite/src/network-connection_tests.adb`
-- [ ] RED: connection-level test — Close_Output, the peer sends data and ends its output, the client calls Close_Input before reading: input closed comes without error after the data is read to zero
-- [ ] GREEN: F1 and F7 in `network-connections.adb`; F10 and F23 in `network-connections.ads/.adb`
-- [ ] `alr exec -- gnatprove -P network.gpr` proves everything (Silver)
+- [x] RED: connection-level test — Close_Input, the peer resets (linger 0), the read fails: both end events carry `Reset` with a non-zero code and closed follows without any write — `testsuite/src/network-connection_tests.adb`
+- [x] RED: connection-level test — Close_Output, the peer sends data and ends its output, the client calls Close_Input before reading: input closed comes without error after the data is read to zero
+- [x] GREEN: F1 and F7 in `network-connections.adb`; F10 and F23 in `network-connections.ads/.adb`
+- [x] `alr exec -- gnatprove -P network.gpr` proves everything (Silver)
 
 ## Definition of Done
 
-- [ ] both new tests fail before the change and pass after; library proof is clean; testsuite green
-- [ ] no `null;` exception handler; `gnatformat` leaves no diff
+- [x] both new tests fail before the change and pass after; library proof is clean; testsuite green
+- [x] no `null;` exception handler; `gnatformat` leaves no diff

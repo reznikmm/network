@@ -48,9 +48,6 @@ is
 
    type Connection is new Network.Streams.Stream with private
    with Preelaborable_Initialization;
-   --  Default values are aggregates, not constants: a constant of a
-   --  composite type as a default value prevents preelaborable
-   --  initialization
    --  Closed by default. A connection that is not Connected reports both
    --  directions closed, so no Stream operation can be applied to it.
 
@@ -185,10 +182,11 @@ is
       Data : in out Ada.Streams.Stream_Element_Array;
       Last : out Ada.Streams.Stream_Element_Offset)
    with Global => null;
-   --  recv(2) into Data. Zero bytes: "try again" clears the input readiness;
-   --  the end of input makes input closed due without error; a failure makes
-   --  every outstanding end event due with its Error kind. After Close_Input,
-   --  every zero-byte read makes input closed due (ADR-0007).
+   --  recv(2) into Data. Zero bytes: "try again" changes nothing; the end of
+   --  input makes input closed due without error; a failure makes every
+   --  outstanding end event due with its Error kind. After Close_Input, the
+   --  end of input and "try again" make input closed due without error
+   --  (ADR-0007), and a failure still ends both directions (spec AC-07).
 
    overriding
    procedure Write
@@ -196,9 +194,9 @@ is
       Data : Ada.Streams.Stream_Element_Array;
       Last : out Ada.Streams.Stream_Element_Offset)
    with Global => null;
-   --  send(2) with MSG_NOSIGNAL of Data. Zero bytes: "try again" clears the
-   --  output readiness; a failure makes every outstanding end event due with
-   --  its Error kind.
+   --  send(2) with MSG_NOSIGNAL of Data. Zero bytes: "try again" changes
+   --  nothing; a failure makes every outstanding end event due with its
+   --  Error kind.
 
    overriding
    procedure Close_Input (Self : in out Connection)
@@ -250,12 +248,14 @@ private
 
    type Pending_Events is array (Pending_Event) of Boolean;
 
+   --  Default values are aggregates, not constants: a constant of a
+   --  composite type as a default value prevents preelaborable
+   --  initialization
+
    type Connection_Data is record
       State                 : Connection_State := Closed;
       Socket                : Network.Linux.Descriptor :=
         Network.Linux.No_Descriptor;
-      Input_Ready           : Boolean := False;
-      Output_Ready          : Boolean := False;
       Input_Is_Closed       : Boolean := False;
       --  The Listener sees the input closed
       Output_Is_Closed      : Boolean := False;

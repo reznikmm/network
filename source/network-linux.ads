@@ -54,6 +54,10 @@ is
    Try_Again : constant := System.OS_Constants.EAGAIN;
    --  A non-blocking call has nothing to do for now (EWOULDBLOCK too)
 
+   Not_Connected : constant := System.OS_Constants.ENOTCONN;
+   --  The socket is not connected, for example shutdown(2) after the kernel
+   --  has closed a connection that both ends have ended
+
    ENFILE : constant := 23;
    --  Too many open files in the system (Linux errno.h); not defined in
    --  System.OS_Constants

@@ -70,7 +70,8 @@ is
            = Self.Data.Input_Close_Requested'Old;
    --  shutdown(2) of the held descriptor. If it fails (ENOTCONN after a
    --  reset, for example) the connection fails with its pending socket
-   --  error, or with the code of shutdown(2) if none is pending.
+   --  error, or with the code of shutdown(2) if none is pending, except
+   --  ENOTCONN with no socket error, which changes nothing.
 
    -------------
    -- Abandon --
@@ -114,8 +115,6 @@ is
          Self.Data :=
            (Self.Data
             with delta
-              Input_Ready      => False,
-              Output_Ready     => False,
               Input_Is_Closed  => True,
               Output_Is_Closed => True,
               Input_End_Due    => True,
@@ -173,7 +172,6 @@ is
          Self.Data :=
            (Self.Data
             with delta
-              Output_Ready     => False,
               Output_Is_Closed => True,
               Output_End_Due   => True,
               Output_End       => Output_End,
@@ -199,7 +197,6 @@ is
          Self.Data :=
            (Self.Data
             with delta
-              Input_Ready   => False,
               Input_End_Due => True,
               Input_End     => Cause,
               Pending       =>
@@ -244,8 +241,6 @@ is
       Self.Data :=
         (Self.Data
          with delta
-           Input_Ready    => False,
-           Output_Ready   => False,
            Input_End_Due  => True,
            Output_End_Due => True,
            Input_End      => Input_End,
@@ -291,10 +286,8 @@ is
                   Self.Data :=
                     (Self.Data
                      with delta
-                       State        => Connected,
-                       Input_Ready  => Edge.Input,
-                       Output_Ready => True,
-                       Pending      =>
+                       State   => Connected,
+                       Pending =>
                          [Connected => True,
                           Can_Read  => Edge.Input,
                           Can_Write => True,
@@ -308,8 +301,7 @@ is
                Self.Data :=
                  (Self.Data
                   with delta
-                    Input_Ready => True,
-                    Pending     =>
+                    Pending =>
                       (Self.Data.Pending with delta Can_Read => True));
             end if;
 
@@ -317,8 +309,7 @@ is
                Self.Data :=
                  (Self.Data
                   with delta
-                    Output_Ready => True,
-                    Pending      =>
+                    Pending =>
                       (Self.Data.Pending with delta Can_Write => True));
             end if;
 
@@ -356,8 +347,6 @@ is
             Self.Data :=
               (State                 => Connecting,
                Socket                => Socket,
-               Input_Ready           => False,
-               Output_Ready          => False,
                Input_Is_Closed       => False,
                Output_Is_Closed      => False,
                Input_End_Due         => False,
@@ -394,17 +383,13 @@ is
 
       if Code = 0 and Last >= Data'First then
          null;
-      elsif Code = 0 or Self.Data.Input_Close_Requested then
-         --  The end of input, or any zero-byte read after Close_Input
+      elsif Code = 0
+        or (Code = Network.Linux.Try_Again and Self.Data.Input_Close_Requested)
+      then
+         --  The end of input, or any "try again" after Close_Input
 
-         End_Input
-           (Self,
-            (if Code in 0 | Network.Linux.Try_Again
-             then Network.Errors.No_Error
-             else (Is_Error => True, Value => Network.Linux.To_Error (Code))));
-      elsif Code = Network.Linux.Try_Again then
-         Self.Data.Input_Ready := False;
-      else
+         End_Input (Self, Network.Errors.No_Error);
+      elsif Code /= Network.Linux.Try_Again then
          Fail (Self, Network.Linux.To_Error (Code));
       end if;
    end Read;
@@ -432,8 +417,6 @@ is
          with delta
            State            => Released,
            Socket           => Socket,
-           Input_Ready      => False,
-           Output_Ready     => False,
            Input_Is_Closed  => Input,
            Output_Is_Closed => Output,
            Pending          =>
@@ -455,10 +438,16 @@ is
 
       if Code /= 0 then
          Network.Linux.Get_Pending_Error (Self.Data.Socket, Pending, Status);
-         Fail
-           (Self,
-            Network.Linux.To_Error
-              (if Status = 0 and Pending /= 0 then Pending else Code));
+
+         --  ENOTCONN with no socket error: both ends of the connection have
+         --  ended and the kernel has closed the socket. The direction is down
+         --  already; queued input stays readable and a read then returns zero.
+
+         if Status = 0 and Pending /= 0 then
+            Fail (Self, Network.Linux.To_Error (Pending));
+         elsif Status /= 0 or Code /= Network.Linux.Not_Connected then
+            Fail (Self, Network.Linux.To_Error (Code));
+         end if;
       end if;
    end Shut_Down;
 
@@ -499,7 +488,6 @@ is
                  (Self.Data
                   with delta
                     Input_Is_Closed => True,
-                    Input_Ready     => False,
                     Pending         =>
                       (Self.Data.Pending
                        with delta Can_Read => False, Input_Closed => False));
@@ -516,7 +504,6 @@ is
                  (Self.Data
                   with delta
                     Output_Is_Closed => True,
-                    Output_Ready     => False,
                     Pending          =>
                       (Self.Data.Pending
                        with delta Can_Write => False, Output_Closed => False));
@@ -542,11 +529,7 @@ is
    begin
       Network.Linux.Send (Self.Data.Socket, Data, Last, Code);
 
-      if Code = 0 then
-         null;
-      elsif Code = Network.Linux.Try_Again then
-         Self.Data.Output_Ready := False;
-      else
+      if Code not in 0 | Network.Linux.Try_Again then
          Fail (Self, Network.Linux.To_Error (Code));
       end if;
    end Write;

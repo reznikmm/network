@@ -538,6 +538,128 @@ package body Network.Connection_Tests is
       Op.Assert (Descriptor_Counters.Count = Before);
    end Test_Read_Until_End;
 
+   -----------------------------------
+   -- Test_Close_Input_After_Peer_End --
+   -----------------------------------
+
+   procedure Test_Close_Input_After_Peer_End
+     (Op : in out Trendy_Test.Operation'Class)
+   is
+      Before     : constant Natural := Descriptor_Counters.Count;
+      Peer       : Loopback_Peers.Peer;
+      Connection : Network.Connections.Connection;
+      Set        : Network.Polls.Poll_Set;
+      Reply      : Ada.Streams.Stream_Element_Array (1 .. 16) := [others => 0];
+      Received   : Ada.Streams.Stream_Element_Offset := 0;
+      Last       : Ada.Streams.Stream_Element_Offset;
+      Event      : Network.Connections.Event_Kind;
+      Error      : Network.Errors.Optional_Error;
+   begin
+      Op.Register (Parallelize => False);
+
+      Loopback_Peers.Start
+        (Peer,
+         Loopback_Peers.Echo_Then_End,
+         Expected => 0,
+         Reply    => [7, 8, 9]);
+      Open_Watched
+        (Op,
+         Connection,
+         Set,
+         Network.Addresses.Port_Number (Loopback_Peers.Port (Peer)));
+      Expect (Op, Connection, Set, Network.Connections.Connected);
+
+      Connection.Close_Output;
+      Expect (Op, Connection, Set, Network.Connections.Output_Closed);
+
+      --  Let the reply and the peer's end of output arrive and our end of
+      --  output be acknowledged, so that the kernel closes the socket while
+      --  the reply is still unread
+
+      Loopback_Peers.Wait (Peer);
+      delay 0.2;
+
+      Connection.Close_Input;
+      Op.Assert (not Connection.Is_Input_Closed);
+
+      loop
+         Next_Event (Connection, Set, Event, Error);
+
+         exit when Event /= Network.Connections.Can_Read;
+
+         loop
+            Connection.Read (Reply (Received + 1 .. Reply'Last), Last);
+
+            exit when Last = Received;
+
+            Received := Last;
+         end loop;
+      end loop;
+
+      Op.Assert (Event = Network.Connections.Input_Closed);
+      Op.Assert (not Error.Is_Error);
+      Op.Assert (Reply (1 .. Received) = [7, 8, 9]);
+      Expect (Op, Connection, Set, Network.Connections.Closed);
+
+      Network.Polls.Close (Set);
+      Op.Assert (Descriptor_Counters.Count = Before);
+   end Test_Close_Input_After_Peer_End;
+
+   ----------------------------------
+   -- Test_Reset_After_Close_Input --
+   ----------------------------------
+
+   procedure Test_Reset_After_Close_Input
+     (Op : in out Trendy_Test.Operation'Class)
+   is
+      Before     : constant Natural := Descriptor_Counters.Count;
+      Peer       : Loopback_Peers.Peer;
+      Connection : Network.Connections.Connection;
+      Set        : Network.Polls.Poll_Set;
+      Data       : Ada.Streams.Stream_Element_Array (1 .. 16) := [others => 0];
+      Last       : Ada.Streams.Stream_Element_Offset;
+   begin
+      Op.Register (Parallelize => False);
+
+      Loopback_Peers.Start (Peer, Loopback_Peers.Reset);
+      Open_Watched
+        (Op,
+         Connection,
+         Set,
+         Network.Addresses.Port_Number (Loopback_Peers.Port (Peer)));
+      Expect (Op, Connection, Set, Network.Connections.Connected);
+
+      Connection.Close_Input;
+      Loopback_Peers.Release (Peer);
+      Loopback_Peers.Wait (Peer);
+      delay 0.2;
+
+      --  The reset has arrived, but no edge has been handled: the read finds
+      --  it first and clears the socket error
+
+      Connection.Read (Data, Last);
+      Op.Assert (Last = Data'First - 1);
+
+      Expect
+        (Op,
+         Connection,
+         Set,
+         Network.Connections.Input_Closed,
+         Network.Errors.Reset,
+         Is_Error => True);
+      Expect
+        (Op,
+         Connection,
+         Set,
+         Network.Connections.Output_Closed,
+         Network.Errors.Reset,
+         Is_Error => True);
+      Expect (Op, Connection, Set, Network.Connections.Closed);
+
+      Network.Polls.Close (Set);
+      Op.Assert (Descriptor_Counters.Count = Before);
+   end Test_Reset_After_Close_Input;
+
    ----------------------------
    -- Test_Write_After_Reset --
    ----------------------------

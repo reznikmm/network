@@ -395,7 +395,7 @@
         "testsuite/src/network-connection_tests.ads"
       ],
       "file": "docs/features/network-spark/tasks/t19-fix-read-and-shutdown-after-close-input.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T20",
