@@ -14,4 +14,15 @@ package Network.Connection_Tests is
    --  Open to an unused port is connecting or refused at once (AC-03); no
    --  descriptor stays held after a failure
 
+   procedure Test_Rejected (Op : in out Trendy_Test.Operation'Class);
+   --  A later refusal gives rejected with Refused and its code, and then no
+   --  event (AC-03)
+
+   procedure Test_Connected (Op : in out Trendy_Test.Operation'Class);
+   --  A connect to a listening peer gives connected first, then can write
+
+   procedure Test_Reset (Op : in out Trendy_Test.Operation'Class);
+   --  A peer reset gives input closed and output closed with Reset, then
+   --  closed last, once each, and releases the descriptor (AC-06, AC-07)
+
 end Network.Connection_Tests;

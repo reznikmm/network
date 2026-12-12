@@ -419,6 +419,7 @@ package body Network.Linux_Tests is
         (Op,
          Socket,
          Network.Addresses.Port_Number (Loopback_Peers.Port (Peer)));
+      Loopback_Peers.Release (Peer);
       Loopback_Peers.Wait (Peer);
 
       for Attempt in 1 .. Attempts loop

@@ -3,20 +3,39 @@
 --  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 ------------------------------------------------------------------
 
---  One outgoing TCP connection and its state machine (sad.md §5).
+--  One outgoing TCP connection and its state machine (sad.md §5): kernel
+--  edges become readiness and pending events, delivered one at a time in
+--  the order of ADR-0004 and public-api.md §7.
 
 with Network.Addresses;
 with Network.Errors;
 with Network.Linux;
+with Network.Polls;
 
 private package Network.Connections
   with SPARK_Mode
 is
    pragma Preelaborate;
 
-   type Connection_State is (Closed, Connecting);
-   --  Closed: no descriptor is held. Connecting: the kernel's connect is in
-   --  progress (or already done) on a held descriptor.
+   type Connection_State is (Closed, Connecting, Connected, Released);
+   --  Closed: no descriptor is held and no event is due. Connecting: the
+   --  kernel's connect is in progress (or already done) on a held
+   --  descriptor. Connected: the connected event is due or delivered.
+   --  Released: the descriptor is closed and the terminal event (rejected
+   --  or closed) is due.
+
+   type Event_Kind is
+     (No_Event,
+      Connected,
+      Rejected,
+      Can_Read,
+      Can_Write,
+      Input_Closed,
+      Output_Closed,
+      Closed);
+   --  The events of a connection in their delivery order (ADR-0004)
+
+   subtype Pending_Event is Event_Kind range Connected .. Closed;
 
    type Connection is private;
    --  Closed by default
@@ -24,7 +43,35 @@ is
    function State (Self : Connection) return Connection_State;
 
    function Socket (Self : Connection) return Network.Linux.Descriptor;
-   --  The held descriptor, No_Descriptor when Closed
+   --  The held descriptor, No_Descriptor when Closed or Released
+
+   function Is_Input_Closed (Self : Connection) return Boolean;
+   --  Input closed has been delivered
+
+   function Is_Output_Closed (Self : Connection) return Boolean;
+   --  Output closed has been delivered
+
+   function Is_Pending
+     (Self : Connection; Event : Pending_Event) return Boolean;
+   --  Event is due for delivery
+
+   function Next_Event (Self : Connection) return Event_Kind
+   is (if Is_Pending (Self, Connected)
+       then Connected
+       elsif Is_Pending (Self, Rejected)
+       then Rejected
+       elsif Is_Pending (Self, Can_Read)
+       then Can_Read
+       elsif Is_Pending (Self, Can_Write)
+       then Can_Write
+       elsif Is_Pending (Self, Input_Closed)
+       then Input_Closed
+       elsif Is_Pending (Self, Output_Closed)
+       then Output_Closed
+       elsif Is_Pending (Self, Closed)
+       then Closed
+       else No_Event);
+   --  The first pending event in delivery order
 
    procedure Open
      (Self    : in out Connection;
@@ -36,11 +83,56 @@ is
      Post   =>
        (if Error.Is_Error
         then State (Self) = Closed
-        else State (Self) = Connecting);
+        else State (Self) = Connecting)
+       and Next_Event (Self) = No_Event;
    --  Open a non-blocking socket and start the connect. A failure reported
    --  at once (no free descriptor, refused, unreachable, ...) closes the
    --  socket, if one was created, and returns the Error kind with the
    --  kernel's code; no descriptor is held then.
+
+   procedure Handle_Edge
+     (Self : in out Connection; Edge : Network.Polls.Poll_Event)
+   with Global => null;
+   --  Turn an edge event of the kernel into readiness and pending events.
+   --  While connecting, an output, error or hang-up edge reads the socket
+   --  error: none means connected and can write; a failure closes the
+   --  descriptor and makes rejected due with its Error kind. While
+   --  connected, input and output edges make can read and can write due
+   --  for a direction not closed; an error or hang-up edge with a socket
+   --  error makes the outstanding end events due with its Error kind.
+
+   procedure Take_Event
+     (Self  : in out Connection;
+      Event : out Event_Kind;
+      Error : out Network.Errors.Optional_Error)
+   with
+     Global => null,
+     Pre    => not Error'Constrained,
+     Post   =>
+       Event = Next_Event (Self'Old)
+       and (if Event /= No_Event then not Is_Pending (Self, Event))
+       and (if Event = Can_Read then not Is_Input_Closed (Self))
+       and (if Event = Can_Write then not Is_Output_Closed (Self))
+       and (if Event = Input_Closed
+            then not Is_Input_Closed (Self'Old) and Is_Input_Closed (Self))
+       and (if Event = Output_Closed
+            then not Is_Output_Closed (Self'Old) and Is_Output_Closed (Self))
+       and (if Event = Closed
+            then
+              Is_Input_Closed (Self'Old)
+              and Is_Output_Closed (Self'Old)
+              and State (Self) = Closed)
+       and (if Event = Rejected then State (Self) = Closed)
+       and (if Event = Rejected then Error.Is_Error)
+       and (if Is_Input_Closed (Self'Old) then Is_Input_Closed (Self))
+       and (if Is_Output_Closed (Self'Old) then Is_Output_Closed (Self))
+       and (if State (Self) = Closed then Next_Event (Self) = No_Event);
+   --  Take the next pending event for delivery (No_Event if none) with the
+   --  error it carries: always one for rejected; for input closed and output
+   --  closed the failure that ended the direction, if any. The closed flag
+   --  of a direction is set here, right before its end event is delivered;
+   --  once both are set the descriptor is closed and closed becomes due as
+   --  the last event (spec AC-06).
 
    procedure Abandon (Self : in out Connection)
    with Global => null, Post => State (Self) = Closed;
@@ -50,19 +142,73 @@ private
 
    use type Network.Linux.Descriptor;
 
+   type Pending_Events is array (Pending_Event) of Boolean;
+
    type Connection is record
-      State  : Connection_State := Closed;
-      Socket : Network.Linux.Descriptor := Network.Linux.No_Descriptor;
+      State            : Connection_State := Closed;
+      Socket           : Network.Linux.Descriptor :=
+        Network.Linux.No_Descriptor;
+      Input_Ready      : Boolean := False;
+      Output_Ready     : Boolean := False;
+      Input_Is_Closed  : Boolean := False;
+      Output_Is_Closed : Boolean := False;
+      Pending          : Pending_Events := [others => False];
+      Rejection        : Network.Errors.Error :=
+        (Kind => Network.Errors.Other, Code => 0);
+      Input_End        : Network.Errors.Optional_Error :=
+        Network.Errors.No_Error;
+      Output_End       : Network.Errors.Optional_Error :=
+        Network.Errors.No_Error;
    end record
    with
      Predicate =>
-       (Connection.State = Closed)
-       = (Connection.Socket = Network.Linux.No_Descriptor);
+       (Connection.Socket = Network.Linux.No_Descriptor)
+       = (Connection.State in Closed | Released)
+       and (if Connection.State in Closed | Connecting
+            then
+              (for all Event in Pending_Event =>
+                 not Connection.Pending (Event)))
+       and (if Connection.Pending (Connected)
+              or Connection.Pending (Can_Read)
+              or Connection.Pending (Can_Write)
+              or Connection.Pending (Input_Closed)
+              or Connection.Pending (Output_Closed)
+            then Connection.State = Connected)
+       and (if Connection.Pending (Can_Read)
+              or Connection.Pending (Input_Closed)
+            then not Connection.Input_Is_Closed)
+       and (if Connection.Pending (Can_Write)
+              or Connection.Pending (Output_Closed)
+            then not Connection.Output_Is_Closed)
+       and (if Connection.State = Connecting
+            then
+              not Connection.Input_Is_Closed
+              and not Connection.Output_Is_Closed)
+       and (if Connection.State = Connected
+            then
+              not (Connection.Input_Is_Closed and Connection.Output_Is_Closed))
+       and (if Connection.State = Released
+            then Connection.Pending (Rejected) /= Connection.Pending (Closed))
+       and (if Connection.Pending (Rejected) or Connection.Pending (Closed)
+            then Connection.State = Released)
+       and (if Connection.Pending (Closed)
+            then Connection.Input_Is_Closed and Connection.Output_Is_Closed);
+   --  The invariants of spec AC-06 that every connection keeps
 
    function State (Self : Connection) return Connection_State
    is (Self.State);
 
    function Socket (Self : Connection) return Network.Linux.Descriptor
    is (Self.Socket);
+
+   function Is_Input_Closed (Self : Connection) return Boolean
+   is (Self.Input_Is_Closed);
+
+   function Is_Output_Closed (Self : Connection) return Boolean
+   is (Self.Output_Is_Closed);
+
+   function Is_Pending
+     (Self : Connection; Event : Pending_Event) return Boolean
+   is (Self.Pending (Event));
 
 end Network.Connections;

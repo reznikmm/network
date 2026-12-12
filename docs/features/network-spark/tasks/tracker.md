@@ -16,7 +16,7 @@
 | T6 | Build the loopback test peer and the open-descriptor counter in the testsuite | tests | Max Reznik | M | — | done | COMMIT |
 | T7 | Wrap the epoll set in Network.Polls: create, register, wait with a timeout, close | infra | Max Reznik | M | T5 | done | COMMIT |
 | T8 | Open and abandon a non-blocking TCP connection in Network.Connections | infra | Max Reznik | S | T4, T6 | done | COMMIT |
-| T9 | Turn kernel edges into readiness and pending events per connection, in end-event order | infra | Max Reznik | M | T7, T8 | todo | — |
+| T9 | Turn kernel edges into readiness and pending events per connection, in end-event order | infra | Max Reznik | M | T7, T8 | done | COMMIT |
 | T10 | Implement Stream on the connection: read, write and the three close operations | infra | Max Reznik | M | T3, T9 | todo | — |
 | T11 | Declare the Listener interface and the Manager with Initialize and Connect, plus the proof instantiation | app | Max Reznik | M | T1, T2, T7, T8 | todo | — |
 | T12 | Implement Process_Events: one bounded wait, then deliver pending events one callback at a time | app | Max Reznik | M | T10, T11 | todo | — |

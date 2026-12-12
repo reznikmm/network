@@ -14,8 +14,8 @@ package Loopback_Peers is
    --  How the peer serves its connection:
    --  * Echo_Then_End - receive Expected bytes, send Reply fully, shut down
    --    writing, read until the client ends, then close;
-   --  * Reset - accept, set SO_LINGER to zero seconds and close, so the
-   --    client sees a connection reset;
+   --  * Reset - accept, wait for Release, then set SO_LINGER to zero seconds
+   --    and close, so the client sees a connection reset;
    --  * Slow_Reader - small receive buffer, read nothing until Release, then
    --    read and keep everything until the end of input;
    --  * Sink - read and keep everything until the end of input.
@@ -37,7 +37,7 @@ package Loopback_Peers is
    function Port (Self : Peer) return GNAT.Sockets.Port_Type;
 
    procedure Release (Self : in out Peer);
-   --  Let a Slow_Reader peer start reading
+   --  Let a Slow_Reader peer start reading, or a Reset peer reset
 
    procedure Wait (Self : in out Peer);
    --  Wait until the peer has finished serving by itself

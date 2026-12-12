@@ -179,7 +179,7 @@
         "testsuite/src/network-connection_tests.adb"
       ],
       "file": "docs/features/network-spark/tasks/t09-connection-state-machine.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T10",

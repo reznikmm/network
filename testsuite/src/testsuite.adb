@@ -36,7 +36,10 @@ procedure Testsuite is
       Network.Poll_Tests.Test_Wait_Timeout'Access,
       Network.Poll_Tests.Test_Output_Edge'Access,
       Network.Connection_Tests.Test_Open_Abandon'Access,
-      Network.Connection_Tests.Test_Open_Refused'Access];
+      Network.Connection_Tests.Test_Open_Refused'Access,
+      Network.Connection_Tests.Test_Rejected'Access,
+      Network.Connection_Tests.Test_Connected'Access,
+      Network.Connection_Tests.Test_Reset'Access];
 begin
    Trendy_Test.Register (Tests);
    Trendy_Test.Reports.Print_Basic_Report (Trendy_Test.Run);

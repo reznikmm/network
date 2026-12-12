@@ -215,6 +215,7 @@ package body Test_Loopback_Peers is
 
       Loopback_Peers.Start (Peer, Loopback_Peers.Reset);
       Connect (Client, Loopback_Peers.Port (Peer));
+      Loopback_Peers.Release (Peer);
 
       begin
          Receive_To_End (Client, Reply, Last);

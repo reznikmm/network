@@ -206,6 +206,9 @@ package body Loopback_Peers is
       procedure Serve;
       --  Serve the single connection according to Mode
 
+      procedure Wait_Released;
+      --  Wait for Release, a stop request or the deadline
+
       -------------------
       -- Wait_Readable --
       -------------------
@@ -264,6 +267,20 @@ package body Loopback_Peers is
          end loop;
       end Receive_Until_End;
 
+      -------------------
+      -- Wait_Released --
+      -------------------
+
+      procedure Wait_Released is
+      begin
+         while not State.Is_Released loop
+            exit when
+              State.Stop_Requested or else Ada.Real_Time.Clock >= Deadline;
+
+            delay 0.01;
+         end loop;
+      end Wait_Released;
+
       -----------
       -- Serve --
       -----------
@@ -279,6 +296,7 @@ package body Loopback_Peers is
 
          case Mode is
             when Reset         =>
+               Wait_Released;
                GNAT.Sockets.Set_Socket_Option
                  (Server,
                   GNAT.Sockets.Socket_Level,
@@ -290,14 +308,7 @@ package body Loopback_Peers is
                Receive_Until_End;
 
             when Slow_Reader   =>
-               while not State.Is_Released loop
-                  exit when
-                    State.Stop_Requested
-                    or else Ada.Real_Time.Clock >= Deadline;
-
-                  delay 0.01;
-               end loop;
-
+               Wait_Released;
                Receive_Until_End;
 
             when Echo_Then_End =>
