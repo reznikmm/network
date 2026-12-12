@@ -18,7 +18,7 @@
         "testsuite/src/test_errors.adb"
       ],
       "file": "docs/features/network-spark/tasks/t01-define-error-kinds-and-proof-settings.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T2",

@@ -8,7 +8,7 @@
 
 | # | Task | Layer | Owner | Estimate | Blocked by | Status | Step |
 |---|---|---|---|---|---|---|---|
-| T1 | Define Error kinds and their descriptions in Network.Errors and store the proof settings in network.gpr | domain | Max Reznik | S | — | todo | — |
+| T1 | Define Error kinds and their descriptions in Network.Errors and store the proof settings in network.gpr | domain | Max Reznik | S | — | done | COMMIT |
 | T2 | Parse the "a.b.c.d:port" address text in Network.Addresses | domain | Max Reznik | S | — | todo | — |
 | T3 | Declare the Stream limited interface in Network.Streams | domain | Max Reznik | S | — | todo | — |
 | T4 | Bind the socket calls with trusted contracts and map errno to Error kinds in Network.Linux | infra | Max Reznik | M | T1, T2 | todo | — |
