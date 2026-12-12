@@ -314,7 +314,7 @@
         "testsuite/src/test_failures.adb"
       ],
       "file": "docs/features/network-spark/tasks/t15-refused-and-reset-scenarios.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T16",
