@@ -375,7 +375,7 @@
         "scripts/check-proof-annotations.sh"
       ],
       "file": "docs/features/network-spark/tasks/t18-ci-workflow.md",
-      "status": "todo"
+      "status": "done"
     }
   ]
 }

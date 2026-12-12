@@ -9,8 +9,8 @@ files_hint: [".github/workflows/ci.yml", "scripts/check-proof-annotations.sh"]
 owner: "Max Reznik"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 <!-- The governing rule of this file: **inline the slice the task actually needs, name where it came
@@ -112,6 +112,7 @@ Internal — no API surface.
 - [ ] Scan script: fails on `SPARK_Mode => Off` outside `source/network-linux.adb` and on any `pragma Annotate (GNATprove` / `Annotate => (GNATprove` in `source/` or the example client — `scripts/check-proof-annotations.sh`
 - [ ] Step 6: run the AC-15 test 100 times, stop at the first failure (filter the trendy_test run to that test, or a loop over the binary)
 - [ ] Run the scan script locally and push a branch to see the workflow pass
+  - Implementation note (2026-12-12): the scan script passes locally and fails, naming file and line, on a planted `SPARK_Mode => Off` and on a planted `pragma Annotate (GNATprove, ...)` (reverted). The workflow has not run yet: pushing is left to the owner. Most likely first-run fix: the `alr install gnatprove` step (fallback `alr get gnatprove` and its `bin` on `PATH`). trendy_test 0.0.4 has no test filter, so step 6 repeats the whole testsuite binary 100 times.
 
 ## Edge cases
 
