@@ -10,11 +10,13 @@ contract: public-api.md
 
 Contract form: `contracts/public-api.md` (surface `library-sdk`, read from `sad.md` frontmatter `target_surfaces`). No OpenAPI and no `events.md`: the feature has no HTTP surface and no asynchronous messages between processes; Listener callbacks are part of the Ada API (§7 of the contract).
 
-**Inputs read:** `spec.md` (found), `sad.md` §4/§5/§6/§8 (found, seven flows), ADR-0001…0007 (ADR-0005 Deprecated, not used), `CONTEXT.md` (repo root; terms used verbatim: Listener, Manager, Stream, Context, Error kind). `data-model.md`: absent. That is a **legal skip**: the library has no data store, `sad.md` §6 notes say «nothing for `data-model` to index», there are no staged migrations and the spec introduces no persistent entity. There is no existing schema either, so every origin below points to the spec, the SAD or an ADR.
+**Inputs read:** `spec.md` (found), `sad.md` §4/§5/§6/§8 (found, eight flows), ADR-0001…0007 (ADR-0005 Deprecated, not used), `CONTEXT.md` (repo root; terms used verbatim: Listener, Manager, Stream, Context, Error kind). `data-model.md`: absent. That is a **legal skip**: the library has no data store, `sad.md` §6 notes say «nothing for `data-model` to index», there are no staged migrations and the spec introduces no persistent entity. There is no existing schema either, so every origin below points to the spec, the SAD or an ADR.
 
 **Size + route:** S + quick (from `.size` / `.route`).
 
 **Reconcile 2026-12-12.** Upstream changed after the first pass: spec US-02, AC-04, AC-05 (readiness at least once per transition, extra ones allowed) and AC-08a (close input without discard), sad.md §1, §6 flows 2 and 5, §8, §11, §12, ADR-0004 (amended) and the new ADR-0007. Re-derived: `Close_Input` `Post'Class` (no longer `Is_Input_Closed`), contract §4 rules, §7 readiness rule, new «After `Close_Input`» rule, `Input_Closed` error table. The old `Close_Input` row disagreed with the new model; that was the drift OQ-3 had saved, now resolved (R7). `contract_version` not bumped.
+
+**Reconcile 2026-12-12 (flow 8).** Upstream changed after R13: sad.md §6 gained flow 8 (Initialize opens the Manager or fails), which resolves OQ-2; flow 6 changed only in punctuation. No field disagrees with the new flow: its precondition (closed, no Listener) is `Initialize.Pre`, its postcondition (open iff no error, no Listener held) is `Initialize.Post`, and «the client may call Initialize again» follows from `Post` satisfying `Pre` after a failure. Re-derived: `Initialize` comment (no descriptor left open after a failure), contract §8 rows and sources, OQ-2 closed (R14). `contract_version` not bumped.
 
 ## A. Field origins
 
@@ -66,7 +68,7 @@ One row per public declaration element. Confidence: **high** = named or fixed by
 | `Open_Manager` subtype (`Dynamic_Predicate => Is_Open`) | ADR-0006 rule «Connect, event processing and Shutdown require `Is_Open`»; form chosen by the owner, `api` stage 2026-12-12, to avoid repeating `Is_Open` in `Pre`/`Post` (sketch: 33 of 33 proved) | high |
 | `Holds_Listeners` | ADR-0001 negative consequence (proof tool reports a possible leak without an explicit release); needed for the client leak proof (sketch, 2026-12-12) | medium |
 | `Maximum_Timeout` | sad.md §8 «Event processing» (name and precondition); value derived from `epoll_wait`'s `int` milliseconds | medium |
-| `Initialize (Self, Error)` + `Pre`/`Post` | ADR-0006 option 1 | high |
+| `Initialize (Self, Error)` + `Pre`/`Post` | ADR-0006 option 1; sad.md §6 flow 8 (pre- and postcondition notes) | high |
 | `Connect (Self, Address, Listener, Error)` | spec US-01, AC-01, AC-02, AC-02b, AC-03; sad.md §4 choice 1, §6 flow 3 | high |
 | `Connect.Post` (Listener `null` iff no error; Invalid_Address ⇒ code 0) | ADR-0001; spec AC-02 | high |
 | `Process_Events (Self, Context, Timeout)` + `Pre` | spec AC-17; sad.md §8 «Event processing» | high |
@@ -94,9 +96,9 @@ No **low** rows.
    - No conflicts, so the stricter-value rule was not needed.
 4. **Contract ↔ sequence** *(supporting)* — two sequence gaps, both saved as Open Questions with `sequences` as owner:
    - **OQ-1:** a failed `epoll_wait` in `Process_Events` has no branch in flow 6. The owner chose to treat it as «no kernel events» (contract §5, §8). Resolved 2026-12-12: flow 6 has the `EINTR` branch (R9).
-   - **OQ-2:** a failed `Initialize` has no branch (flow 1 shows only success; ADR-0006 and sad.md §8 describe the outcome).
+   - **OQ-2:** a failed `Initialize` has no branch (flow 1 shows only success; ADR-0006 and sad.md §8 describe the outcome). Resolved 2026-12-12: flow 8 (R14).
 
-   Every `alt` branch of flows 2, 3, 4, 5, 6 and 7 has a row in contract §7 or §8. No orphan sequence. Flow 5 after the reconcile: close input → §4 rule + «After `Close_Input`» rule; its inner `alt` (a read returned zero bytes / the Listener stopped early) → the same rule; close output and close → §4 rules and the end-event rule.
+   Every `alt` branch of flows 2, 3, 4, 5, 6, 7 and 8 has a row in contract §7 or §8. No orphan sequence. Flow 5 after the reconcile: close input → §4 rule + «After `Close_Input`» rule; its inner `alt` (a read returned zero bytes / the Listener stopped early) → the same rule; close output and close → §4 rules and the end-event rule.
 
 ### Back-feed (coverage cross-check)
 
@@ -132,7 +134,7 @@ Every public operation maps to a user story and at least one AC; every AC is cov
 | R2 | Failed `epoll_wait` has no outcome (no error output, no §6 branch) | Fix the contract (treat as no events) + Save-as-OQ OQ-1, owner `sequences` |
 | R3 | Visibility of internal units | Fix the contract: private children (owner, 2026-12-12) |
 | R4 | GNAT rejects inherited null callbacks with `Pre'Class` from an interface | Fix the contract: `limited interface` kept, all seven callbacks abstract (owner, 2026-12-12); ADR-0001 unchanged |
-| R5 | Failed `Initialize` has no §6 branch | Save-as-OQ OQ-2, owner `sequences` |
+| R5 | Failed `Initialize` has no §6 branch | Save-as-OQ OQ-2, owner `sequences`. **Resolved upstream** (sad.md flow 8, R14) |
 | R7 | `Close_Input` drops input that has already arrived; the owner prefers `Input_Closed` after all input data is read (2026-12-12) | Save-as-OQ OQ-3, owner `specify` (AC-08a), then `design` (§8) and `sequences` (flow 5). **Resolved upstream** (spec AC-08a, ADR-0007); the contract followed in the reconcile of 2026-12-12 (R8) |
 | R8 | Reconcile: `Close_Input` `Post'Class` stated `Is_Input_Closed`, which ADR-0007 contradicts; the readiness rule said «one per transition» | Fix the contract: `Close_Input` keeps both closed states; readiness «at least once», extra allowed; new «After `Close_Input`» rule |
 | R9 | OQ-1: is a failed `epoll_wait` an abnormal case? Only `EINTR` can happen while the Manager is open, and it is ordinary (signals, stop and continue) | Fix upstream (owner): `EINTR` branch in sad.md flow 6 and §8; contract §5 rule, §8 row, `Process_Events` comment («may return before `Timeout`») |
@@ -140,6 +142,7 @@ Every public operation maps to a user story and at least one AC; every AC is cov
 | R11 | Discriminant check of `Error : out Optional_Error` in `Initialize` and `Connect` unproved when the actual is constrained (sketch, 2026-12-12) | Fix the contract: `not Error'Constrained` in both `Pre` (owner, 2026-12-12) |
 | R12 | `type Context;` (formal incomplete): GNAT rejects untagged; `is tagged` works but forces a tagged Context, a separate Listener package, `Pre'Class` in client code, and weakens ADR-0006 | Accept: keep `type Context (<>) is limited private` (owner, 2026-12-12) |
 | R13 | `Preelaborate` for `Generic_Managers` and `Preelaborable_Initialization` for `Manager` are illegal while `Network.Linux` uses `GNAT.Sockets.Thin` (not preelaborated; a copy does not compile without most of `GNAT.Sockets`) | Fix upstream (owner): ADR-0003 amended to direct libc imports, sad.md §4, §5, §9, §11; then the contract: categorization in §2, §5, §6 |
+| R14 | Reconcile: sad.md flow 8 adds the failing `Initialize` | Fix the contract: OQ-2 closed, §8 `Initialize` rows cite flow 8 and state that no descriptor stays open, `Initialize` comment; `Pre`/`Post` unchanged |
 | R6 | Flow warning «set but not used» on the final `Shutdown` of a local Manager, against spec AC-13/N1 | Accept: usage rule in contract §5 (keep the Manager in an outer scope); the example in §9 proves with no warning |
 
 Core points 1–3: ✓. No unresolved core finding.
