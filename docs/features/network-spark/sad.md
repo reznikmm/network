@@ -250,8 +250,10 @@ sequenceDiagram
     Connections->>Linux: non-blocking socket and connect
     Linux-->>Connections: connect in progress
     Note over Connections,Linux: on a failure reported at once the socket is closed, no slot is taken, Connect returns the Error kind and the caller keeps the Listener
+    Managers->>Polls: register the descriptor of the free slot for edge events
+    Polls->>Linux: epoll add
+    Note over Managers,Polls: the Listener is moved in only after every step that can fail has succeeded (flow 3)
     Managers->>Managers: take the slot, move the Listener in
-    Managers->>Polls: register the slot for edge events
     Managers-->>Client: no error, Listener access is now null
     Client->>Managers: process events with the Context and a timeout
     Managers->>Polls: wait no longer than the timeout
@@ -333,7 +335,217 @@ sequenceDiagram
     Managers->>Managers: free the Listener and the slot
 ```
 
-The `sequences` stage adds flows for every remaining acceptance criterion (invalid address, resources exhausted, a connect failure Connect returns at once, rejected connect, close operations, event processing with a timeout, Shutdown with open connections, re-entrancy).
+**Critical flow 3: Connect returns a failure at once (spec AC-02, AC-02b, AC-03, AC-17)**
+
+```mermaid
+sequenceDiagram
+    actor Client as Application developer code
+    participant Managers as Network.Generic_Managers
+    participant Addresses as Network.Addresses
+    participant Connections as Network.Connections
+    participant Polls as Network.Polls
+    participant Linux as Network.Linux
+    Note over Client,Managers: Precondition: the Manager is open, the caller holds an owned Listener
+    Client->>Managers: Connect with the address text and an owned Listener
+    Managers->>Addresses: parse the address text
+    alt text is not four octets, a colon and a port
+        Addresses-->>Managers: not a valid address
+        Managers-->>Client: invalid address with code 0
+    else no free slot
+        Addresses-->>Managers: IPv4 address and port
+        Managers->>Managers: check that a slot is free, none is
+        Managers-->>Client: resources exhausted with code 0
+    else the kernel has no free descriptor
+        Managers->>Connections: open a non-blocking connection
+        Connections->>Linux: non-blocking socket
+        Linux-->>Connections: failure with its code
+        Connections-->>Managers: resources exhausted with the code
+        Managers-->>Client: resources exhausted with the code
+    else the kernel reports the connect failure at once
+        Managers->>Connections: open a non-blocking connection
+        Connections->>Linux: non-blocking socket and connect
+        Linux-->>Connections: refused or unreachable with its code
+        Connections->>Linux: close the descriptor
+        Connections-->>Managers: Error kind and code
+        Managers-->>Client: refused or unreachable with the code
+    else the epoll watch limit is reached
+        Managers->>Connections: open a non-blocking connection
+        Connections->>Linux: non-blocking socket and connect
+        Linux-->>Connections: connect in progress
+        Managers->>Polls: register the descriptor for edge events
+        Polls->>Linux: epoll add
+        Linux-->>Polls: failure with its code
+        Polls-->>Managers: resources exhausted with the code
+        Managers->>Connections: abandon the connection
+        Connections->>Linux: close the descriptor
+        Managers-->>Client: resources exhausted with the code
+    end
+    Note over Client,Linux: Postcondition: the caller still holds the Listener, no slot is taken, no descriptor stays open, no callback was called inside Connect
+```
+
+**Critical flow 4: the kernel rejects the connection later (spec AC-03, AC-06, AC-17)**
+
+```mermaid
+sequenceDiagram
+    actor Client as Application developer code
+    participant Managers as Network.Generic_Managers
+    participant Listener
+    participant Connections as Network.Connections
+    participant Polls as Network.Polls
+    participant Linux as Network.Linux
+    Note over Client,Managers: Precondition: Connect returned no error, the Listener is in a slot, the connect is in progress
+    Client->>Managers: process events with the Context and a timeout
+    Managers->>Polls: wait no longer than the timeout
+    Polls->>Linux: epoll wait
+    Linux-->>Polls: error and output ready for the slot
+    Managers->>Connections: output edge
+    Connections->>Linux: read the socket error status
+    Linux-->>Connections: refused, unreachable or timed out with its code
+    Connections->>Linux: remove from epoll, close the descriptor
+    Connections-->>Managers: pending rejected with the Error kind and the code
+    Managers->>Listener: rejected with the Error kind, the code and the Context
+    Note over Managers,Listener: no connected, no Stream and no closed for this connection, rejected is its terminal event
+    Managers->>Managers: free the Listener and the slot
+    Managers-->>Client: no pending events left, return
+```
+
+**Critical flow 5: the Listener closes its Stream inside a callback (spec AC-06, AC-08a, AC-16)**
+
+```mermaid
+sequenceDiagram
+    participant Managers as Network.Generic_Managers
+    participant Listener
+    participant Connections as Network.Connections
+    participant Linux as Network.Linux
+    Note over Managers,Connections: Precondition: a connected Stream, one of its callbacks (for example can read) is running
+    Managers->>Listener: can read with the Stream and the Context
+    alt close input
+        Listener->>Connections: close input
+        Connections->>Linux: shutdown for reading
+        Connections->>Connections: mark input closed, discard unread data, set pending input closed
+    else close output
+        Listener->>Connections: close output
+        Connections->>Linux: shutdown for writing
+        Connections->>Connections: mark output closed, set pending output closed
+    else close both directions
+        Listener->>Connections: close
+        Connections->>Linux: shutdown for reading and writing
+        Connections->>Connections: mark both closed, discard unread data, set both pending end events
+    end
+    Connections-->>Listener: returns at once, without waiting for the peer
+    Note over Listener,Connections: the Stream reports the closed direction at once (the postcondition of the operation), no callback runs inside it
+    Listener-->>Managers: callback returns
+    Managers->>Listener: input closed and or output closed, each at most once, without error
+    opt both directions are now closed
+        Connections->>Linux: discard received data, remove from epoll, close the descriptor
+        Managers->>Listener: closed, the last event
+        Managers->>Managers: free the Listener and the slot
+    end
+    Note over Managers,Listener: Postcondition: no can read after input closed, no can write after output closed, closed comes whether or not the peer has ended its output
+```
+
+**Critical flow 6: event processing with a timeout, without re-entrant callbacks (spec AC-11, AC-16, AC-17)**
+
+```mermaid
+sequenceDiagram
+    actor Client as Application developer code
+    participant Managers as Network.Generic_Managers
+    participant Listener as Listener of any slot
+    participant Connections as Network.Connections
+    participant Polls as Network.Polls
+    participant Linux as Network.Linux
+    Note over Client,Managers: Precondition: the Manager is open, the call is made outside any callback, Timeout is in 0.0 .. Maximum_Timeout
+    Client->>Managers: process events with the Context and Timeout
+    alt some slot already has pending events
+        Managers->>Polls: wait with a zero timeout
+    else no pending events
+        Managers->>Polls: wait no longer than Timeout, zero means do not wait
+    end
+    Polls->>Linux: one epoll wait
+    Linux-->>Polls: edge events for some slots, or none when the timeout expires
+    Managers->>Connections: turn the edges into readiness and pending flags per slot
+    loop while any slot has pending events
+        Managers->>Listener: next pending event of one slot, with its Stream and the Context
+        Listener->>Connections: read, write or close
+        Connections-->>Listener: returns at once
+        Note over Listener,Connections: the operation only changes state and sets pending flags, no other callback runs until this one returns
+        Listener-->>Managers: callback returns, its changes to the Context kept
+    end
+    Managers-->>Client: no pending events left, return
+    Note over Client,Managers: Postcondition: the Context carries every change made by the callbacks, kernel events that arrived during the callbacks wait for the next call
+```
+
+**Critical flow 7: Shutdown with connecting and connected connections (spec AC-06, AC-18, N3)**
+
+```mermaid
+sequenceDiagram
+    actor Client as Application developer code
+    participant Managers as Network.Generic_Managers
+    participant Listener as Listener of each slot
+    participant Connections as Network.Connections
+    participant Polls as Network.Polls
+    participant Linux as Network.Linux
+    Note over Client,Managers: Precondition: the Manager is open, Shutdown is called outside any callback
+    Client->>Managers: Shutdown with the Context
+    loop for each used slot
+        alt the connection is still connecting
+            Managers->>Connections: abandon the connect
+            Connections->>Linux: remove from epoll, close the descriptor
+            Managers->>Listener: rejected with Error kind other and code 0
+        else the connection is connected
+            Managers->>Connections: close both directions
+            Connections->>Linux: discard received data, remove from epoll, close the descriptor
+            Managers->>Listener: input closed without error, unless already delivered
+            Managers->>Listener: output closed without error, unless already delivered
+            Managers->>Listener: closed, the last event
+        end
+        Note over Managers,Listener: pending readiness events of the slot are not delivered, operations inside these callbacks only set flags
+        Managers->>Managers: free the Listener and the slot
+    end
+    Managers->>Polls: close the epoll set
+    Polls->>Linux: close the epoll descriptor
+    Managers-->>Client: the Manager is closed and may be opened again
+    Note over Client,Linux: Postcondition: every Listener released, no descriptor of this Manager open, including the epoll descriptor
+```
+
+**Coverage of spec user stories and acceptance criteria:**
+
+| Spec item | Shown in |
+|---|---|
+| US-01 | flows 1, 3, 4 |
+| US-02 | flows 1, 5, 6 |
+| US-03 | flows 1, 2, 5, 7 |
+| US-04 | flows 2, 3, 4 (Error kinds with codes); AC-09, AC-10 below |
+| US-05 | flow 6 (every flow passes the Context to callbacks) |
+| US-06 | N/A, not a runtime flow: proof of the example client (AC-13) |
+| US-07 | N/A, not a runtime flow: proof of the library (AC-14) |
+| US-08 | flow 1 is the AC-15 scenario |
+| AC-01 | flow 1 |
+| AC-02 | flow 3, branch «text is not four octets, a colon and a port» |
+| AC-02b | flow 3, branches «no free slot», «no free descriptor», «connect failure at once» (unreachable), «epoll watch limit» |
+| AC-03 | flow 3, branch «connect failure at once» (refused), and flow 4 (rejected) |
+| AC-04 | flow 1 (partial write), flow 2 (zero bytes on a reset) |
+| AC-05 | flow 1 (read loop until zero bytes) |
+| AC-06 | flows 2, 5, 7 |
+| AC-07 | flow 2 |
+| AC-08 | flow 1 |
+| AC-08a | flow 5 |
+| AC-09 | N/A, not a runtime flow: shown by the proof report; the code to Error kind mapping, «other» included, is an expression function (§8) |
+| AC-10 | N/A, not a runtime flow: `Description` is a pure function (§8) |
+| AC-11 | flow 6 |
+| AC-13 | N/A, not a runtime flow: proof report of the example client |
+| AC-14 | N/A, not a runtime flow: proof report of the library and review of the trusted-contract list |
+| AC-15 | flow 1 |
+| AC-16 | flows 5, 6 |
+| AC-17 | flows 3, 6 (and 1) |
+| AC-18 | flow 7 |
+
+**Notes from the `sequences` stage (2026-12-12), flagged for later stages:**
+
+- Participants are the §5 module names, as in flows 1 and 2, instead of the generic participant vocabulary of the `sequences` template — owner decision, because a library's runtime view is about which module does what.
+- Order inside Connect (owner decision): find a free slot, open the socket and start the connect, register the descriptor in `epoll`, and only then move the Listener into the slot. Every step that can fail comes before the move, so a failing Connect never has to hand the Listener back (spec AC-02b). Flow 1 was redrawn to this order. Candidate for the §8 «Error handling» row.
+- Shutdown delivers only terminal and end events: pending can read and can write are dropped and unread data is discarded (flow 7, owner-accepted). A client that wants every byte waits for input closed before calling Shutdown. Candidate for the §8 «Manager lifecycle» row.
+- No flow persists data: the library has no data store, so there is nothing for `data-model` to index.
 
 ## 7. Deployment view
 
