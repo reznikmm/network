@@ -497,7 +497,7 @@ sequenceDiagram
         Managers->>Connections: turn the edges into readiness and pending flags per slot
     else a signal interrupts the wait (EINTR)
         Linux-->>Polls: failure with EINTR, before any event or the timeout
-        Note over Managers,Linux: treated as a wait with no kernel events, the call may return before Timeout; EBADF, EINVAL and EFAULT cannot occur while the Manager is open, the trusted contract still allows them and they take this branch too
+        Note over Managers,Linux: treated as a wait with no kernel events, the call may return before Timeout. EBADF, EINVAL and EFAULT cannot occur while the Manager is open, the trusted contract still allows them and they take this branch too
     end
     loop while any slot has pending events
         Managers->>Listener: next pending event of one slot, with its Stream and the Context
@@ -543,6 +543,32 @@ sequenceDiagram
     Note over Client,Linux: Postcondition: every Listener released, no descriptor of this Manager open, including the epoll descriptor
 ```
 
+**Critical flow 8: Initialize opens the Manager or fails (ADR-0006, spec AC-17, N3)**
+
+```mermaid
+sequenceDiagram
+    actor Client as Application developer code
+    participant Managers as Network.Generic_Managers
+    participant Polls as Network.Polls
+    participant Linux as Network.Linux
+    Note over Client,Managers: Precondition: the Manager is closed (new, or after Shutdown) and holds no Listener
+    Client->>Managers: Initialize
+    Managers->>Polls: create the epoll set
+    Polls->>Linux: epoll create
+    alt the kernel creates the epoll set
+        Linux-->>Polls: the epoll descriptor
+        Polls-->>Managers: no error
+        Managers->>Managers: mark every slot free, the Manager is open
+        Managers-->>Client: no error, Is_Open is true
+    else the kernel refuses (descriptor limit of the process or the system, or no memory)
+        Linux-->>Polls: failure with its code
+        Polls-->>Managers: Error kind of the code, resources exhausted for those codes
+        Managers-->>Client: that Error kind with the code, Is_Open is false
+        Note over Client,Managers: Connect, event processing and Shutdown require an open Manager, so client code that calls them after this failure does not prove, the client may call Initialize again
+    end
+    Note over Client,Linux: Postcondition: no Listener is held and no callback was called, after a failure no descriptor of this Manager is open
+```
+
 **Coverage of spec user stories and acceptance criteria:**
 
 | Spec item | Shown in |
@@ -574,12 +600,14 @@ sequenceDiagram
 | AC-16 | flows 5, 6 |
 | AC-17 | flows 3, 6 (and 1) |
 | AC-18 | flow 7 |
+| Initialize failure (ADR-0006; `contracts/public-api.md` OQ-2) | flow 8 |
 
 **Notes from the `sequences` stage (2026-12-12), flagged for later stages:**
 
 - Participants are the §5 module names, as in flows 1 and 2, instead of the generic participant vocabulary of the `sequences` template — owner decision, because a library's runtime view is about which module does what.
 - Order inside Connect (owner decision): find a free slot, open the socket and start the connect, register the descriptor in `epoll`, and only then move the Listener into the slot. Every step that can fail comes before the move, so a failing Connect never has to hand the Listener back (spec AC-02b). Flow 1 was redrawn to this order. Candidate for the §8 «Error handling» row.
 - Shutdown delivers only terminal and end events: pending can read and can write are dropped and unread data is discarded (flow 7, owner-accepted). A client that wants every byte waits for input closed before calling Shutdown. Candidate for the §8 «Manager lifecycle» row.
+- Flow 8 (2026-12-12, owner-accepted) adds the failing Initialize that ADR-0006 describes; it resolves OQ-2 of `contracts/public-api.md`. Flow 6 had a `;` in a note that broke Mermaid parsing; it was replaced by a full stop, the text is otherwise unchanged.
 - No flow persists data: the library has no data store, so there is nothing for `data-model` to index.
 
 ## 7. Deployment view
