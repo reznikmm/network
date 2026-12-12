@@ -3,6 +3,7 @@
 --  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 with Network.Address_Tests;
+with Network.Connection_Tests;
 with Network.Linux_Tests;
 with Network.Poll_Tests;
 with Test_Errors;
@@ -33,7 +34,9 @@ procedure Testsuite is
       Network.Poll_Tests.Test_Create_Close'Access,
       Network.Poll_Tests.Test_Timeout_Conversion'Access,
       Network.Poll_Tests.Test_Wait_Timeout'Access,
-      Network.Poll_Tests.Test_Output_Edge'Access];
+      Network.Poll_Tests.Test_Output_Edge'Access,
+      Network.Connection_Tests.Test_Open_Abandon'Access,
+      Network.Connection_Tests.Test_Open_Refused'Access];
 begin
    Trendy_Test.Register (Tests);
    Trendy_Test.Reports.Print_Basic_Report (Trendy_Test.Run);

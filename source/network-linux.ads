@@ -87,6 +87,14 @@ is
    --  The operating-system codes to Error kinds table of sad.md §8 (spec
    --  AC-09): an unrecognised code becomes Other, and the code is kept.
 
+   function To_Optional_Error
+     (Code : Network.Errors.Operating_System_Code)
+      return Network.Errors.Optional_Error
+   is (if Code = 0
+       then Network.Errors.No_Error
+       else (Is_Error => True, Value => To_Error (Code)));
+   --  The result of a call that returned Code: no error for 0
+
    procedure Open_Socket
      (Socket : out Descriptor; Code : out Network.Errors.Operating_System_Code)
    with

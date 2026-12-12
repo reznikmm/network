@@ -10,14 +10,6 @@ is
    use type Network.Errors.Operating_System_Code;
    use type Network.Linux.Event_Flags;
 
-   function Error_Of
-     (Code : Network.Errors.Operating_System_Code)
-      return Network.Errors.Optional_Error
-   is (if Code = 0
-       then Network.Errors.No_Error
-       else (Is_Error => True, Value => Network.Linux.To_Error (Code)));
-   --  The result of a kernel call that returned Code
-
    function Has
      (Flags : Network.Linux.Event_Flags; Flag : Network.Linux.Event_Flags)
       return Boolean
@@ -44,7 +36,7 @@ is
       Code : Network.Errors.Operating_System_Code;
    begin
       Network.Linux.Create_Poll (Set.Poll, Code);
-      Error := Error_Of (Code);
+      Error := Network.Linux.To_Optional_Error (Code);
    end Create;
 
    --------------
@@ -61,7 +53,7 @@ is
    begin
       Network.Linux.Add_Watch
         (Set.Poll, Socket, Network.Linux.Event_Key (Slot), Code);
-      Error := Error_Of (Code);
+      Error := Network.Linux.To_Optional_Error (Code);
    end Register;
 
    ------------
@@ -76,7 +68,7 @@ is
       Code : Network.Errors.Operating_System_Code;
    begin
       Network.Linux.Remove_Watch (Set.Poll, Socket, Code);
-      Error := Error_Of (Code);
+      Error := Network.Linux.To_Optional_Error (Code);
    end Remove;
 
    ---------------------

@@ -156,7 +156,7 @@
         "testsuite/src/network-connection_tests.adb"
       ],
       "file": "docs/features/network-spark/tasks/t08-open-and-abandon-connection.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T9",
