@@ -227,7 +227,7 @@
         "testsuite/src/test_managers.adb"
       ],
       "file": "docs/features/network-spark/tasks/t11-manager-initialize-and-connect.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T12",

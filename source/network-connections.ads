@@ -24,6 +24,8 @@ is
    --  Required by SPARK elaboration rules: the record aggregate in the body
    --  freezes the tagged type Connection after the body of a primitive
 
+   use type Network.Errors.Error_Kind;
+
    type Connection_State is (Closed, Connecting, Connected, Released);
    --  Closed: no descriptor is held and no event is due. Connecting: the
    --  kernel's connect is in progress (or already done) on a held
@@ -44,11 +46,17 @@ is
 
    subtype Pending_Event is Event_Kind range Connected .. Closed;
 
-   type Connection is new Network.Streams.Stream with private;
+   type Connection is new Network.Streams.Stream with private
+   with Preelaborable_Initialization;
+   --  Default values are aggregates, not constants: a constant of a
+   --  composite type as a default value prevents preelaborable
+   --  initialization
    --  Closed by default. A connection that is not Connected reports both
    --  directions closed, so no Stream operation can be applied to it.
 
-   function State (Self : Connection) return Connection_State;
+   function State (Self : Connection'Class) return Connection_State;
+   --  Class-wide, so that it is not a primitive and may appear in the
+   --  default initial condition
 
    function Socket (Self : Connection) return Network.Linux.Descriptor;
    --  The held descriptor, No_Descriptor when Closed or Released
@@ -103,8 +111,12 @@ is
      Post      =>
        (if Error.Is_Error
         then State (Self) = Closed
-        else State (Self) = Connecting)
-       and Next_Event (Self) = No_Event;
+        else
+          State (Self) = Connecting
+          and Socket (Self) in Network.Linux.Open_Descriptor)
+       and Next_Event (Self) = No_Event
+       and (if Error.Is_Error
+            then Error.Value.Kind /= Network.Errors.Invalid_Address);
    --  Open a non-blocking socket and start the connect. A failure reported
    --  at once (no free descriptor, refused, unreachable, ...) closes the
    --  socket, if one was created, and returns the Error kind with the
@@ -237,9 +249,9 @@ private
       Rejection             : Network.Errors.Error :=
         (Kind => Network.Errors.Other, Code => 0);
       Input_End             : Network.Errors.Optional_Error :=
-        Network.Errors.No_Error;
+        (Is_Error => False);
       Output_End            : Network.Errors.Optional_Error :=
-        Network.Errors.No_Error;
+        (Is_Error => False);
    end record
    with
      Predicate =>
@@ -280,7 +292,7 @@ private
             then Connection.Input_End_Due and Connection.Output_End_Due);
    --  The invariants of spec AC-06 that every connection keeps
 
-   function State (Self : Connection) return Connection_State
+   function State (Self : Connection'Class) return Connection_State
    is (Self.State);
 
    function Socket (Self : Connection) return Network.Linux.Descriptor

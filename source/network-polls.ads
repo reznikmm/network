@@ -14,6 +14,7 @@ private package Network.Polls
 is
    pragma Preelaborate;
 
+   use type Network.Errors.Error_Kind;
    use type Network.Linux.Descriptor;
    use type Network.Linux.Milliseconds;
 
@@ -38,7 +39,10 @@ is
 
    type Poll_Event_Array is array (Positive range <>) of Poll_Event;
 
-   type Poll_Set is private;
+   type Poll_Set is private
+   with
+     Preelaborable_Initialization,
+     Default_Initial_Condition => not Is_Open (Poll_Set);
    --  An epoll set, closed by default
 
    function Is_Open (Set : Poll_Set) return Boolean;
@@ -69,7 +73,12 @@ is
       Socket : Network.Linux.Open_Descriptor;
       Slot   : Slot_Number;
       Error  : out Network.Errors.Optional_Error)
-   with Global => null, Pre => Is_Open (Set) and not Error'Constrained;
+   with
+     Global => null,
+     Pre    => Is_Open (Set) and not Error'Constrained,
+     Post   =>
+       (if Error.Is_Error
+        then Error.Value.Kind /= Network.Errors.Invalid_Address);
    --  Watch Socket for edge events reported with Slot. On failure Error
    --  carries the Error kind of the kernel's code (Resources_Exhausted for
    --  ENOSPC, the watch limit).

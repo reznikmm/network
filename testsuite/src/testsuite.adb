@@ -9,6 +9,7 @@ with Network.Poll_Tests;
 with Test_Errors;
 with Test_Init;
 with Test_Loopback_Peers;
+with Test_Managers;
 with Trendy_Test.Reports;
 
 procedure Testsuite is
@@ -44,7 +45,10 @@ procedure Testsuite is
       Network.Connection_Tests.Test_Read_Until_End'Access,
       Network.Connection_Tests.Test_Close_Input'Access,
       Network.Connection_Tests.Test_Close'Access,
-      Network.Connection_Tests.Test_Write_After_Reset'Access];
+      Network.Connection_Tests.Test_Write_After_Reset'Access,
+      Test_Managers.Test_Initialize'Access,
+      Test_Managers.Test_Invalid_Address'Access,
+      Test_Managers.Test_No_Free_Slot'Access];
 begin
    Trendy_Test.Register (Tests);
    Trendy_Test.Reports.Print_Basic_Report (Trendy_Test.Run);

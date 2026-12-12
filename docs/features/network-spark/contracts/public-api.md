@@ -329,7 +329,7 @@ package Network.Generic_Managers with SPARK_Mode is
        and not Holds_Listeners (Self)
        and not Error'Constrained,
      Post   =>
-       Is_Open (Self) = not Error.Is_Error and not Holds_Listeners (Self);
+       (Is_Open (Self) = not Error.Is_Error) and not Holds_Listeners (Self);
    --  Creates the epoll set (ADR-0006). On failure no descriptor of this
    --  Manager stays open and Initialize may be called again (sad.md flow 8).
 
