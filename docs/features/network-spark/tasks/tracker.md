@@ -26,5 +26,11 @@
 | T16 | Add loopback scenarios for graceful close and the three close operations | tests | Max Reznik | M | T6, T13 | done | COMMIT |
 | T17 | Add the 1000-cycle descriptor-leak scenario and the 1 MiB partial-write scenario | tests | Max Reznik | M | T6, T13 | done | COMMIT |
 | T18 | Add the GitHub Actions workflow: build, proofs, analysis scans, testsuite and 100 end-to-end runs | wiring | Max Reznik | M | T14, T15, T16, T17 | done | COMMIT |
+| T19 | Fix a failed read after Close_Input and ENOTCONN from shutdown, drop the unused readiness flags | infra | Max Reznik | S | — | todo | — |
+| T20 | Open sockets close-on-exec, remove from epoll and drain before close, guard the epoll_event layout | infra | Max Reznik | M | T19 | todo | — |
+| T21 | Tighten the proof-annotation scan and pin the CI toolchain | wiring | Max Reznik | S | — | todo | — |
+| T22 | Test Close_Input against data sent after the call and make the echo peer tolerate a client reset | tests | Max Reznik | S | T19, T20 | todo | — |
+| T23 | Assert end events before Shutdown, same-call delivery, reset on write and tighter leak checks | tests | Max Reznik | M | T20 | todo | — |
+| T24 | Sync sad.md and T17 with the 16 MiB upload of N4 and with the release behaviour | docs | Max Reznik | S | T20 | todo | — |
 
-**Total:** 18 tasks, ~14.5 person-days (S = ½ day, M = 1 day).
+**Total:** 24 tasks (T19–T24: review 2026-12-12 follow-up), ~18 person-days (S = ½ day, M = 1 day).

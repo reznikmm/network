@@ -376,6 +376,143 @@
       ],
       "file": "docs/features/network-spark/tasks/t18-ci-workflow.md",
       "status": "done"
+    },
+    {
+      "id": "T19",
+      "title": "Fix a failed read after Close_Input and ENOTCONN from shutdown, drop the unused readiness flags",
+      "layer": "infra",
+      "deps": [],
+      "acs": [
+        "AC-05",
+        "AC-07",
+        "AC-08a"
+      ],
+      "dod": "both new tests fail before the change and pass after; library proof is clean; testsuite green",
+      "files_hint": [
+        "source/network-connections.ads",
+        "source/network-connections.adb",
+        "testsuite/src/network-connection_tests.adb",
+        "testsuite/src/network-connection_tests.ads"
+      ],
+      "file": "docs/features/network-spark/tasks/t19-fix-read-and-shutdown-after-close-input.md",
+      "status": "todo"
+    },
+    {
+      "id": "T20",
+      "title": "Open sockets close-on-exec, remove from epoll and drain before close, guard the epoll_event layout",
+      "layer": "infra",
+      "deps": [
+        "T19"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-03",
+        "AC-07",
+        "AC-08",
+        "AC-14"
+      ],
+      "dod": "new tests fail before and pass after; library proof clean; testsuite green; `gnatformat` leaves no diff",
+      "files_hint": [
+        "source/network-linux.ads",
+        "source/network-linux.adb",
+        "source/network-polls.ads",
+        "source/network-polls.adb",
+        "source/network-connections.ads",
+        "source/network-connections.adb",
+        "source/network-generic_managers.adb",
+        "source/network-proof_instantiation.ads",
+        "testsuite/src/network-linux_tests.adb",
+        "testsuite/src/test_closes.adb"
+      ],
+      "file": "docs/features/network-spark/tasks/t20-release-removes-from-epoll.md",
+      "status": "todo"
+    },
+    {
+      "id": "T21",
+      "title": "Tighten the proof-annotation scan and pin the CI toolchain",
+      "layer": "wiring",
+      "deps": [],
+      "acs": [
+        "AC-13",
+        "AC-14"
+      ],
+      "dod": "scan passes on the tree and fails on each planted sample; library and client proofs clean locally",
+      "files_hint": [
+        "scripts/check-proof-annotations.sh",
+        ".github/workflows/ci.yml",
+        "source/network.ads"
+      ],
+      "file": "docs/features/network-spark/tasks/t21-tighten-proof-scan-and-ci.md",
+      "status": "todo"
+    },
+    {
+      "id": "T22",
+      "title": "Test Close_Input against data sent after the call and make the echo peer tolerate a client reset",
+      "layer": "tests",
+      "deps": [
+        "T19",
+        "T20"
+      ],
+      "acs": [
+        "AC-08a"
+      ],
+      "dod": "test_closes green 20 consecutive runs; the strengthened test fails against a no-op Close_Input",
+      "files_hint": [
+        "testsuite/src/loopback_peers.ads",
+        "testsuite/src/loopback_peers.adb",
+        "testsuite/src/test_closes.adb",
+        "testsuite/src/test_closes.ads"
+      ],
+      "file": "docs/features/network-spark/tasks/t22-close-input-and-peer-reset-scenarios.md",
+      "status": "todo"
+    },
+    {
+      "id": "T23",
+      "title": "Assert end events before Shutdown, same-call delivery, reset on write and tighter leak checks",
+      "layer": "tests",
+      "deps": [
+        "T20"
+      ],
+      "acs": [
+        "AC-02",
+        "AC-07",
+        "AC-15",
+        "AC-17"
+      ],
+      "dod": "testsuite green 20 consecutive runs; example client proof clean; `gnatformat` leaves no diff",
+      "files_hint": [
+        "testsuite/src/example_clients.ads",
+        "testsuite/src/example_clients.adb",
+        "testsuite/src/test_end_to_end.adb",
+        "testsuite/src/test_stress.adb",
+        "testsuite/src/test_managers.adb",
+        "testsuite/src/test_failures.adb",
+        "testsuite/src/test_loopback_peers.adb",
+        "testsuite/src/network-linux_tests.adb",
+        "testsuite/src/test_closes.adb"
+      ],
+      "file": "docs/features/network-spark/tasks/t23-strengthen-manager-and-stress-assertions.md",
+      "status": "todo"
+    },
+    {
+      "id": "T24",
+      "title": "Sync sad.md and T17 with the 16 MiB upload of N4 and with the release behaviour",
+      "layer": "docs",
+      "deps": [
+        "T20"
+      ],
+      "acs": [
+        "AC-04"
+      ],
+      "dod": "no \"1 MiB\" left for N4 in the feature documents",
+      "files_hint": [
+        "docs/features/network-spark/sad.md",
+        "docs/features/network-spark/tasks.json",
+        "docs/features/network-spark/tasks/tracker.md",
+        "docs/features/network-spark/tasks/t17-descriptor-leak-and-large-payload-scenarios.md"
+      ],
+      "file": "docs/features/network-spark/tasks/t24-sync-sad-with-n4-and-release.md",
+      "status": "todo"
     }
   ]
 }
