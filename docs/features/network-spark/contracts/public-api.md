@@ -9,7 +9,7 @@ contract_version: "0.1.0-dev"
 derived_from:
   - spec.md (US-01..US-08, AC-01..AC-18, N1..N6)
   - sad.md (§4, §5, §6 flows 1-7, §8)
-  - adr/0001, adr/0002, adr/0003, adr/0004, adr/0006
+  - adr/0001, adr/0002, adr/0003, adr/0004, adr/0006, adr/0007
 ---
 
 # Public API contract — network-spark
@@ -25,7 +25,7 @@ Ada code that talks to the network through the socket package shipped with the c
 
 The contract is the set of public library units below, their declarations and their SPARK contracts (`Pre`, `Post`, `Pre'Class`, `Post'Class`, `Global`). Everything else is internal and may change without notice.
 
-**Legality check.** A sketch of the three public specifications in §3–§5, with stub bodies, a private `Network.Connections` reached through `private with`, the proof instantiation (§6) and the example client of §9 (all seven callbacks overridden), was run through `gnatprove` FSF 16.2.0 (Why3 1.8.2) at `--level=2` on 2026-12-12: 31 of 31 checks proved, no flow warning (33 of 33 after `Open_Manager` was introduced), including the absence of a memory leak for the owning Listener access in client code. The sketch is not part of the repository.
+**Legality check.** A sketch of the three public specifications in §3–§5, with stub bodies, a private `Network.Connections` reached through `private with`, the proof instantiation (§6) and the example client of §9 (all seven callbacks overridden), was run through `gnatprove` FSF 16.2.0 (Why3 1.8.2) at `--level=2` on 2026-12-12: 31 of 31 checks proved, no flow warning (33 of 33 after `Open_Manager` was introduced), including the absence of a memory leak for the owning Listener access in client code. After the `Close_Input` change (ADR-0007), `Network.Streams` and a client that calls `Close_Input` and then reads until a read returns zero bytes were proved again at `--level=2` (8 of 8 checks; the rest of the sketch is unchanged by it). The sketch is not part of the repository.
 
 ## 2. Units
 
@@ -133,7 +133,8 @@ package Network.Streams with SPARK_Mode is
    --  Copies the bytes already available into Data (Data'First .. Last)
    --  and returns at once. Last = Data'First - 1 (zero bytes) means no data
    --  for now, end of input, or a failed connection; the cause arrives later
-   --  with input closed (spec AC-05).
+   --  with input closed (spec AC-05). After Close_Input, the first read that
+   --  returns zero bytes ends the input (spec AC-08a, ADR-0007).
 
    procedure Write
      (Self : in out Stream;
@@ -158,10 +159,11 @@ package Network.Streams with SPARK_Mode is
    with
      Global     => null,
      Post'Class =>
-       Self.Is_Input_Closed
+       Self.Is_Input_Closed = Self.Is_Input_Closed'Old
        and Self.Is_Output_Closed = Self.Is_Output_Closed'Old;
-   --  Stops reading and discards unread data (spec AC-08a; under review,
-   --  see OQ-3).
+   --  Shuts down reading and discards nothing: the input stays open and
+   --  readable until the Manager delivers input closed, which follows the
+   --  first read that returns zero bytes (spec AC-08a, ADR-0007).
 
    procedure Close_Output (Self : in out Stream) is abstract
    with
@@ -180,11 +182,14 @@ end Network.Streams;
 
 Rules:
 
-- **State stability (sad.md §6, §8).** `Read` and `Write` never change the closed state of either direction: an external cause (end of input, reset, error) changes it only between callbacks, right before the matching end event. A `Pre'Class` checked at the start of a callback therefore holds for the whole callback; the only change during a callback is the Listener's own close, which the close operations' `Post'Class` states.
+- **State stability (sad.md §6, §8).** `Read` and `Write` never change the closed state of either direction: an external cause (end of input, reset, error) changes it only between callbacks, right before the matching end event. A `Pre'Class` checked at the start of a callback therefore holds for the whole callback; the only change during a callback is the Listener's own `Close_Output` or `Close`, which their `Post'Class` states. `Close_Input` changes no closed state: `Is_Input_Closed` stays false until the Manager delivers `Input_Closed` (ADR-0007).
 - **Byte count only.** `Last` encodes the number of bytes (`Last - Data'First + 1`); the operation does not say why it moved zero bytes (spec AC-04, AC-05). Readiness for that direction is cleared when the kernel answers "try again" (ADR-0004).
 - **`Data` of `Read` is `in out`**, not `out`: SPARK requires an `out` array to be fully initialised on return, while a read fills only `Data'First .. Last`.
 - **`Post'Class` is written without `Data'First - 1`**: a class-wide postcondition must be well-defined without its `Pre'Class` (an overriding may weaken the precondition), and the subtraction cannot be proved free of overflow there.
 - **Close operations return at once** without waiting for the peer; the end events follow after the running callback returns (spec AC-08a, sad.md flow 5). Calling a close operation on an already closed direction is allowed and changes nothing.
+  - `Close_Input` shuts down reading and sets «input close requested» (sad.md §12). It discards nothing: data already received and data that arrives after the call stay readable, also inside the callback that called it. The first `Read` after the call that returns zero bytes, for any cause, ends the input: `Input_Closed` follows instead of a later `Can_Read`, with `No_Error`, or with the Error kind of a failure. Calling `Close_Input` again before that changes nothing (ADR-0007).
+  - `Close_Output` shuts down writing; input still being read is not discarded; `Output_Closed` follows with `No_Error`.
+  - `Close` shuts down both directions and discards unread data; `Input_Closed` and `Output_Closed` follow with `No_Error` and no further `Can_Read`.
 - Memory: the library never buffers more than `Data` (spec §6.1).
 
 ## 5. `Network.Generic_Managers`
@@ -407,7 +412,8 @@ with these constraints (spec AC-01, AC-03, AC-05, AC-06, AC-07, AC-16, AC-18):
 | Terminal | Exactly one of `Rejected` or `Closed` arrives, never both; nothing follows it; the Listener is freed after it returns. |
 | Connected | At most once, before any other Stream event; never after `Rejected`. |
 | End events | `Input_Closed` and `Output_Closed` arrive at most once each; `Closed` arrives exactly once, after both. |
-| Readiness | No `Can_Read` after `Input_Closed`, no `Can_Write` after `Output_Closed`; one readiness event per transition to ready (edge-triggered). |
+| Readiness | No `Can_Read` after `Input_Closed`, no `Can_Write` after `Output_Closed`. `Can_Read` and `Can_Write` come at least once per transition to ready (edge-triggered) and may also come when nothing is ready, with no upper bound on their number; a `Read` or `Write` then returns zero bytes (spec US-02, AC-04, AC-05; ADR-0004). |
+| After `Close_Input` | If the callback that called `Close_Input` returns before a `Read` returned zero bytes, `Can_Read` follows even without new data (set by the Manager). Further `Can_Read` come from the readiness the read shutdown reports and from later arrivals of data. Once a `Read` returns zero bytes, `Input_Closed` follows instead. A Listener that neither reads until zero nor calls `Close` may receive no `Input_Closed` and no `Closed` until `Shutdown` (spec AC-08a, AC-18; ADR-0007; sad.md §11). |
 | No re-entrancy | No callback starts while another is running, for any connection; events caused by operations inside a callback are delivered after it returns, in the same `Process_Events` call. |
 | Context | Every callback receives the Context passed to the `Process_Events` or `Shutdown` call that delivers it; its changes are visible to the caller when the call returns (spec AC-11). |
 
@@ -416,8 +422,8 @@ Error carried by each event:
 | Event | `Error` | Cause |
 |---|---|---|
 | `Rejected` | `Error` (always set) | the kernel's later connect failure: `Refused`, `Unreachable`, `Timed_Out`, or another kind with its code (sad.md flow 4); `Other` with code 0 when `Shutdown` ends a connecting connection (sad.md flow 7) |
-| `Input_Closed` | `No_Error` | graceful end of input from the peer, `Close_Input`/`Close` by the Listener, or `Shutdown` |
-| `Input_Closed` | `Is_Error` | a failure, for example `Reset` with the kernel's code (spec AC-07) |
+| `Input_Closed` | `No_Error` | graceful end of input from the peer; after `Close_Input`, a `Read` that returned zero bytes without a failure; `Close` by the Listener; or `Shutdown` |
+| `Input_Closed` | `Is_Error` | a failure, for example `Reset` with the kernel's code (spec AC-07), also after `Close_Input` |
 | `Output_Closed` | `No_Error` | `Close_Output`/`Close` by the Listener, or `Shutdown` |
 | `Output_Closed` | `Is_Error` | a failure, for example `Reset` with the kernel's code (spec AC-07) |
 
@@ -476,7 +482,7 @@ begin
 end Run;
 ```
 
-A `Can_Read` that reads until zero bytes keeps `not Stream.Is_Input_Closed` as a loop invariant, which `Read`'s `Post'Class` re-establishes on every iteration.
+A `Can_Read` that reads until zero bytes keeps `not Stream.Is_Input_Closed` as a loop invariant, which `Read`'s `Post'Class` re-establishes on every iteration; the same loop works after `Close_Input` in the same callback, whose `Post'Class` keeps the input open.
 
 ## 10. Open questions and deviations
 
@@ -484,6 +490,6 @@ A `Can_Read` that reads until zero bytes keeps `not Stream.Is_Input_Closed` as a
 |---|---|---|---|
 | OQ-1 | sad.md §6 flow 6 has no branch for a failed `epoll_wait`; this contract treats it as a wait with no kernel events (§5). Add the branch to flow 6, or change the decision. | `sequences` | before the contract is finalized |
 | OQ-2 | sad.md §6 flow 1 shows only a successful `Initialize`; the failure (ADR-0006) has no branch. | `sequences` | before the contract is finalized |
-| OQ-3 | When `Close_Input` is called, the library drops input that has already arrived (spec AC-08a, sad.md §8 «Close operations», flow 5), and `Input_Closed` follows right after the callback. The owner finds this artificial (2026-12-12). Proposed direction: `Input_Closed` arrives only after all input data has been read. Still to decide: (a) what `Close_Input` then means (remove it, or keep it without the discard); (b) whether `Close` and `Shutdown` keep discarding (flows 1, 5, 7, sad.md §6 notes); (c) the reset risk in sad.md §11, which depends on the discard before the descriptor is closed. Changes AC-08a, then sad.md §8 and flow 5, then `Close_Input` here. | `specify` (then `design`, `sequences`) | before the contract is finalized |
+| ~~OQ-3~~ | Resolved 2026-12-12: spec AC-08a and ADR-0007 keep `Close_Input` without the discard; `Input_Closed` follows the first zero-byte read after it; `Close` and `Shutdown` still discard (sad.md §8 «Close operations», flow 5). Applied here: `Close_Input` `Post'Class`, §4 rules, §7 rules and error table. | `specify`, `design` | done |
 
 Deviations from defaults: none by ADR. The HTTP defaults of the `api` stage (OpenAPI, error envelope, pagination, authentication) do not apply to a `library-sdk` surface; the Error kind value plus code replaces the error envelope.
