@@ -95,6 +95,7 @@ Rules:
 
 - `Error_Kind` has exactly the seven kinds of spec AC-09; "no error" is not a kind, it is `Optional_Error` with `Is_Error = False` (owner decision, `api` stage, 2026-12-12).
 - An unrecognised operating-system code becomes `Other` with the code preserved (spec AC-09).
+- **`Error'Constrained`.** `Initialize` and `Connect` require `not Error'Constrained`: an `Optional_Error` object declared with an explicit discriminant could not take the other variant, and the discriminant check of the assignment in the body could not be proved. Client code declares `Error : Network.Errors.Optional_Error;` without a discriminant, as in §9 (owner decision, `api` stage, 2026-12-12; sketch proved).
 - `Description` never raises; it is proved at Silver like every other subprogram (spec AC-10). Proposed texts (informative, not part of the contract): "invalid address", "connection refused", "network or host unreachable", "connection timed out", "connection reset by peer", "resources exhausted", "other operating-system error".
 
 ## 4. `Network.Streams`
@@ -315,7 +316,10 @@ package Network.Generic_Managers with SPARK_Mode is
       Error : out Network.Errors.Optional_Error)
    with
      Global => null,
-     Pre    => not Is_Open (Self) and not Holds_Listeners (Self),
+     Pre    =>
+       not Is_Open (Self)
+       and not Holds_Listeners (Self)
+       and not Error'Constrained,
      Post   =>
        Is_Open (Self) = not Error.Is_Error and not Holds_Listeners (Self);
    --  Creates the epoll set (ADR-0006).
@@ -327,7 +331,7 @@ package Network.Generic_Managers with SPARK_Mode is
       Error    : out Network.Errors.Optional_Error)
    with
      Global => null,
-     Pre    => Listener /= null,
+     Pre    => Listener /= null and not Error'Constrained,
      Post   =>
        (if Error.Is_Error then Listener /= null else Listener = null)
        and (if Error.Is_Error
