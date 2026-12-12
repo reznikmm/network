@@ -126,6 +126,7 @@ Every public operation maps to a user story and at least one AC; every AC is cov
 | R3 | Visibility of internal units | Fix the contract: private children (owner, 2026-12-12) |
 | R4 | GNAT rejects inherited null callbacks with `Pre'Class` from an interface | Fix the contract: `limited interface` kept, all seven callbacks abstract (owner, 2026-12-12); ADR-0001 unchanged |
 | R5 | Failed `Initialize` has no §6 branch | Save-as-OQ OQ-2, owner `sequences` |
+| R7 | `Close_Input` drops input that has already arrived; the owner prefers `Input_Closed` after all input data is read (2026-12-12) | Save-as-OQ OQ-3, owner `specify` (AC-08a), then `design` (§8) and `sequences` (flow 5); `Close_Input` stays as specified until then |
 | R6 | Flow warning «set but not used» on the final `Shutdown` of a local Manager, against spec AC-13/N1 | Accept: usage rule in contract §5 (keep the Manager in an outer scope); the example in §9 proves with no warning |
 
 Core points 1–3: ✓. No unresolved core finding.
