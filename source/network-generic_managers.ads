@@ -150,6 +150,16 @@ package Network.Generic_Managers with SPARK_Mode is
    --  the Listener, no slot is taken, no descriptor stays open, and the
    --  Listener receives no event (spec AC-02, AC-02b, AC-03).
 
+   procedure Process_Events
+     (Self    : in out Open_Manager;
+      Context : in out Generic_Managers.Context;
+      Timeout : Duration)
+   with Global => null, Pre => Timeout in 0.0 .. Maximum_Timeout;
+   --  Waits once for kernel events, no longer than Timeout (zero: does not
+   --  wait; also zero when an event is already pending), then delivers
+   --  pending events one at a time until none remain (spec AC-17). May
+   --  return before Timeout when a signal interrupts the wait.
+
 private
 
    use type Network.Connections.Connection_State;

@@ -12,23 +12,24 @@ is
 
    procedure Fail (Self : in out Connection; Error : Network.Errors.Error)
    with
-     Pre  => Self.State = Connected,
+     Pre  => Self.Data.State = Connected,
      Post =>
-       Self.State = Connected
-       and Self.Input_Is_Closed = Self.Input_Is_Closed'Old
-       and Self.Output_Is_Closed = Self.Output_Is_Closed'Old
-       and Self.Input_Close_Requested = Self.Input_Close_Requested'Old;
+       Self.Data.State = Connected
+       and Self.Data.Input_Is_Closed = Self.Data.Input_Is_Closed'Old
+       and Self.Data.Output_Is_Closed = Self.Data.Output_Is_Closed'Old
+       and Self.Data.Input_Close_Requested
+           = Self.Data.Input_Close_Requested'Old;
    --  Keep Error as the cause of every end event not yet due and make them
    --  due; no readiness event is due after a failure
 
    procedure End_Input
      (Self : in out Connection; Cause : Network.Errors.Optional_Error)
    with
-     Pre  => Self.State = Connected,
+     Pre  => Self.Data.State = Connected,
      Post =>
-       Self.State = Connected
-       and Self.Input_Is_Closed = Self.Input_Is_Closed'Old
-       and Self.Output_Is_Closed = Self.Output_Is_Closed'Old;
+       Self.Data.State = Connected
+       and Self.Data.Input_Is_Closed = Self.Data.Input_Is_Closed'Old
+       and Self.Data.Output_Is_Closed = Self.Data.Output_Is_Closed'Old;
    --  Make input closed due with Cause, unless it is due already; no can
    --  read is due after it
 
@@ -36,20 +37,22 @@ is
      (Self : in out Connection; Input_Ended : Boolean; Output_Ended : Boolean)
    with
      Pre  =>
-       Self.State in Connecting | Connected
-       and (if Self.State = Connected
-            then Self.Input_End_Due and Self.Output_End_Due
+       Self.Data.State in Connecting | Connected
+       and (if Self.Data.State = Connected
+            then Self.Data.Input_End_Due and Self.Data.Output_End_Due
             else not Input_Ended and not Output_Ended),
      Post =>
-       Self.State = Released
-       and Self.Input_Is_Closed = (Self.Input_Is_Closed'Old or Input_Ended)
-       and Self.Output_Is_Closed = (Self.Output_Is_Closed'Old or Output_Ended)
-       and Self.Input_End_Due = Self.Input_End_Due'Old
-       and Self.Output_End_Due = Self.Output_End_Due'Old
-       and Self.Pending (Closed) = (Self.State'Old = Connected)
-       and Self.Pending (Rejected) = (Self.State'Old = Connecting)
-       and not Self.Pending (Input_Closed)
-       and not Self.Pending (Output_Closed);
+       Self.Data.State = Released
+       and Self.Data.Input_Is_Closed
+           = (Self.Data.Input_Is_Closed'Old or Input_Ended)
+       and Self.Data.Output_Is_Closed
+           = (Self.Data.Output_Is_Closed'Old or Output_Ended)
+       and Self.Data.Input_End_Due = Self.Data.Input_End_Due'Old
+       and Self.Data.Output_End_Due = Self.Data.Output_End_Due'Old
+       and Self.Data.Pending (Closed) = (Self.Data.State'Old = Connected)
+       and Self.Data.Pending (Rejected) = (Self.Data.State'Old = Connecting)
+       and not Self.Data.Pending (Input_Closed)
+       and not Self.Data.Pending (Output_Closed);
    --  Close the held descriptor (the kernel then removes it from the epoll
    --  set), set the closed flags of the ended directions, and make the
    --  terminal event due: closed for a Connected connection, whose both end
@@ -58,12 +61,13 @@ is
    procedure Shut_Down
      (Self : in out Connection; Direction : Network.Linux.Shutdown_Direction)
    with
-     Pre  => Self.State = Connected,
+     Pre  => Self.Data.State = Connected,
      Post =>
-       Self.State = Connected
-       and Self.Input_Is_Closed = Self.Input_Is_Closed'Old
-       and Self.Output_Is_Closed = Self.Output_Is_Closed'Old
-       and Self.Input_Close_Requested = Self.Input_Close_Requested'Old;
+       Self.Data.State = Connected
+       and Self.Data.Input_Is_Closed = Self.Data.Input_Is_Closed'Old
+       and Self.Data.Output_Is_Closed = Self.Data.Output_Is_Closed'Old
+       and Self.Data.Input_Close_Requested
+           = Self.Data.Input_Close_Requested'Old;
    --  shutdown(2) of the held descriptor. If it fails (ENOTCONN after a
    --  reset, for example) the connection fails with its pending socket
    --  error, or with the code of shutdown(2) if none is pending.
@@ -73,7 +77,7 @@ is
    -------------
 
    procedure Abandon (Self : in out Connection) is
-      Socket : Network.Linux.Descriptor := Self.Socket;
+      Socket : Network.Linux.Descriptor := Self.Data.Socket;
       Code   : Network.Errors.Operating_System_Code;
    begin
       if Socket /= Network.Linux.No_Descriptor then
@@ -81,27 +85,13 @@ is
          pragma Unreferenced (Code);
       end if;
 
-      Self :=
-        (Self
+      Self.Data :=
+        (Self.Data
          with delta
            State   => Closed,
            Socket  => Socket,
            Pending => [others => False]);
    end Abandon;
-
-   --------------------
-   -- After_Callback --
-   --------------------
-
-   procedure After_Callback (Self : in out Connection) is
-   begin
-      if Self.State = Connected
-        and then Self.Input_Close_Requested
-        and then not Self.Input_End_Due
-      then
-         Self.Pending (Can_Read) := True;
-      end if;
-   end After_Callback;
 
    -----------
    -- Close --
@@ -109,20 +99,20 @@ is
 
    procedure Close (Self : in out Connection) is
       Input_End : constant Network.Errors.Optional_Error :=
-        (if Self.Input_End_Due
-         then Self.Input_End
+        (if Self.Data.Input_End_Due
+         then Self.Data.Input_End
          else Network.Errors.No_Error);
 
       Output_End : constant Network.Errors.Optional_Error :=
-        (if Self.Output_End_Due
-         then Self.Output_End
+        (if Self.Data.Output_End_Due
+         then Self.Data.Output_End
          else Network.Errors.No_Error);
    begin
-      if Self.State = Connected then
+      if Self.Data.State = Connected then
          Shut_Down (Self, Network.Linux.Both);
 
-         Self :=
-           (Self
+         Self.Data :=
+           (Self.Data
             with delta
               Input_Ready      => False,
               Output_Ready     => False,
@@ -133,14 +123,17 @@ is
               Input_End        => Input_End,
               Output_End       => Output_End,
               Pending          =>
-                (Self.Pending
+                (Self.Data.Pending
                  with delta
+                   Connected     => False,
                    Can_Read      => False,
                    Can_Write     => False,
                    Input_Closed  =>
-                     Self.Pending (Input_Closed) or not Self.Input_End_Due,
+                     Self.Data.Pending (Input_Closed)
+                     or not Self.Data.Input_End_Due,
                    Output_Closed =>
-                     Self.Pending (Output_Closed) or not Self.Output_End_Due));
+                     Self.Data.Pending (Output_Closed)
+                     or not Self.Data.Output_End_Due));
       end if;
    end Close;
 
@@ -150,12 +143,16 @@ is
 
    procedure Close_Input (Self : in out Connection) is
    begin
-      if Self.State = Connected
-        and then not Self.Input_Close_Requested
-        and then not Self.Input_End_Due
+      if Self.Data.State = Connected
+        and then not Self.Data.Input_Close_Requested
+        and then not Self.Data.Input_End_Due
       then
          Shut_Down (Self, Network.Linux.Reading);
-         Self.Input_Close_Requested := True;
+         Self.Data.Input_Close_Requested := True;
+
+         if not Self.Data.Input_End_Due then
+            Self.Data.Pending (Can_Read) := True;
+         end if;
       end if;
    end Close_Input;
 
@@ -165,26 +162,29 @@ is
 
    procedure Close_Output (Self : in out Connection) is
       Output_End : constant Network.Errors.Optional_Error :=
-        (if Self.Output_End_Due
-         then Self.Output_End
+        (if Self.Data.Output_End_Due
+         then Self.Data.Output_End
          else Network.Errors.No_Error);
    begin
-      if Self.State = Connected and then not Self.Output_Is_Closed then
+      if Self.Data.State = Connected and then not Self.Data.Output_Is_Closed
+      then
          Shut_Down (Self, Network.Linux.Writing);
 
-         Self :=
-           (Self
+         Self.Data :=
+           (Self.Data
             with delta
               Output_Ready     => False,
               Output_Is_Closed => True,
               Output_End_Due   => True,
               Output_End       => Output_End,
               Pending          =>
-                (Self.Pending
+                (Self.Data.Pending
                  with delta
+                   Connected     => False,
                    Can_Write     => False,
                    Output_Closed =>
-                     Self.Pending (Output_Closed) or not Self.Output_End_Due));
+                     Self.Data.Pending (Output_Closed)
+                     or not Self.Data.Output_End_Due));
       end if;
    end Close_Output;
 
@@ -195,15 +195,15 @@ is
    procedure End_Input
      (Self : in out Connection; Cause : Network.Errors.Optional_Error) is
    begin
-      if not Self.Input_End_Due then
-         Self :=
-           (Self
+      if not Self.Data.Input_End_Due then
+         Self.Data :=
+           (Self.Data
             with delta
               Input_Ready   => False,
               Input_End_Due => True,
               Input_End     => Cause,
               Pending       =>
-                (Self.Pending
+                (Self.Data.Pending
                  with delta Can_Read => False, Input_Closed => True));
       end if;
    end End_Input;
@@ -217,13 +217,13 @@ is
         (Is_Error => True, Value => Error);
 
       Input_End : constant Network.Errors.Optional_Error :=
-        (if Self.Input_End_Due then Self.Input_End else Cause);
+        (if Self.Data.Input_End_Due then Self.Data.Input_End else Cause);
 
       Output_End : constant Network.Errors.Optional_Error :=
-        (if Self.Output_End_Due then Self.Output_End else Cause);
+        (if Self.Data.Output_End_Due then Self.Data.Output_End else Cause);
    begin
-      Self :=
-        (Self
+      Self.Data :=
+        (Self.Data
          with delta
            Input_Ready    => False,
            Output_Ready   => False,
@@ -232,14 +232,16 @@ is
            Input_End      => Input_End,
            Output_End     => Output_End,
            Pending        =>
-             (Self.Pending
+             (Self.Data.Pending
               with delta
                 Can_Read      => False,
                 Can_Write     => False,
                 Input_Closed  =>
-                  Self.Pending (Input_Closed) or not Self.Input_End_Due,
+                  Self.Data.Pending (Input_Closed)
+                  or not Self.Data.Input_End_Due,
                 Output_Closed =>
-                  Self.Pending (Output_Closed) or not Self.Output_End_Due));
+                  Self.Data.Pending (Output_Closed)
+                  or not Self.Data.Output_End_Due));
    end Fail;
 
    -----------------
@@ -253,21 +255,22 @@ is
       Code    : Network.Errors.Operating_System_Code;
       Failure : Network.Errors.Operating_System_Code;
    begin
-      case Self.State is
+      case Self.Data.State is
          when Closed | Released =>
             null;
 
          when Connecting        =>
             if Edge.Output or Edge.Error or Edge.Hang_Up then
-               Network.Linux.Get_Pending_Error (Self.Socket, Pending, Code);
+               Network.Linux.Get_Pending_Error
+                 (Self.Data.Socket, Pending, Code);
                Failure := (if Code /= 0 then Code else Pending);
 
                if Failure /= 0 then
-                  Self.Rejection := Network.Linux.To_Error (Failure);
+                  Self.Data.Rejection := Network.Linux.To_Error (Failure);
                   Release (Self, Input_Ended => False, Output_Ended => False);
                elsif Edge.Output then
-                  Self :=
-                    (Self
+                  Self.Data :=
+                    (Self.Data
                      with delta
                        State        => Connected,
                        Input_Ready  => Edge.Input,
@@ -281,25 +284,28 @@ is
             end if;
 
          when Connected         =>
-            if (Edge.Input or Edge.Hang_Up) and not Self.Input_End_Due then
-               Self :=
-                 (Self
+            if (Edge.Input or Edge.Hang_Up) and not Self.Data.Input_End_Due
+            then
+               Self.Data :=
+                 (Self.Data
                   with delta
                     Input_Ready => True,
-                    Pending     => (Self.Pending with delta Can_Read => True));
+                    Pending     =>
+                      (Self.Data.Pending with delta Can_Read => True));
             end if;
 
-            if Edge.Output and not Self.Output_End_Due then
-               Self :=
-                 (Self
+            if Edge.Output and not Self.Data.Output_End_Due then
+               Self.Data :=
+                 (Self.Data
                   with delta
                     Output_Ready => True,
                     Pending      =>
-                      (Self.Pending with delta Can_Write => True));
+                      (Self.Data.Pending with delta Can_Write => True));
             end if;
 
             if Edge.Error or Edge.Hang_Up then
-               Network.Linux.Get_Pending_Error (Self.Socket, Pending, Code);
+               Network.Linux.Get_Pending_Error
+                 (Self.Data.Socket, Pending, Code);
                Failure := (if Code /= 0 then Code else Pending);
 
                if Failure /= 0 then
@@ -328,7 +334,7 @@ is
          Network.Linux.Connect (Socket, Address, Code);
 
          if Code in 0 | Network.Linux.In_Progress then
-            Self :=
+            Self.Data :=
               (State                 => Connecting,
                Socket                => Socket,
                Input_Ready           => False,
@@ -347,7 +353,7 @@ is
          else
             Network.Linux.Close (Socket, Ignore);
             pragma Unreferenced (Ignore);
-            Self := (Self with delta Socket => Socket);
+            Self.Data := (Self.Data with delta Socket => Socket);
          end if;
       end if;
 
@@ -365,11 +371,11 @@ is
    is
       Code : Network.Errors.Operating_System_Code;
    begin
-      Network.Linux.Receive (Self.Socket, Data, Last, Code);
+      Network.Linux.Receive (Self.Data.Socket, Data, Last, Code);
 
       if Code = 0 and Last >= Data'First then
          null;
-      elsif Code = 0 or Self.Input_Close_Requested then
+      elsif Code = 0 or Self.Data.Input_Close_Requested then
          --  The end of input, or any zero-byte read after Close_Input
 
          End_Input
@@ -378,7 +384,7 @@ is
              then Network.Errors.No_Error
              else (Is_Error => True, Value => Network.Linux.To_Error (Code))));
       elsif Code = Network.Linux.Try_Again then
-         Self.Input_Ready := False;
+         Self.Data.Input_Ready := False;
       else
          Fail (Self, Network.Linux.To_Error (Code));
       end if;
@@ -391,19 +397,19 @@ is
    procedure Release
      (Self : in out Connection; Input_Ended : Boolean; Output_Ended : Boolean)
    is
-      Socket : Network.Linux.Descriptor := Self.Socket;
+      Socket : Network.Linux.Descriptor := Self.Data.Socket;
       Code   : Network.Errors.Operating_System_Code;
-      Input  : constant Boolean := Self.Input_Is_Closed or Input_Ended;
-      Output : constant Boolean := Self.Output_Is_Closed or Output_Ended;
-      Both   : constant Boolean := Self.State = Connected;
+      Input  : constant Boolean := Self.Data.Input_Is_Closed or Input_Ended;
+      Output : constant Boolean := Self.Data.Output_Is_Closed or Output_Ended;
+      Both   : constant Boolean := Self.Data.State = Connected;
       --  A Connected connection is released only once both end events are
       --  delivered
    begin
       Network.Linux.Close (Socket, Code);
       pragma Unreferenced (Code);
 
-      Self :=
-        (Self
+      Self.Data :=
+        (Self.Data
          with delta
            State            => Released,
            Socket           => Socket,
@@ -426,10 +432,10 @@ is
       Pending : Network.Errors.Operating_System_Code;
       Status  : Network.Errors.Operating_System_Code;
    begin
-      Network.Linux.Shutdown (Self.Socket, Direction, Code);
+      Network.Linux.Shutdown (Self.Data.Socket, Direction, Code);
 
       if Code /= 0 then
-         Network.Linux.Get_Pending_Error (Self.Socket, Pending, Status);
+         Network.Linux.Get_Pending_Error (Self.Data.Socket, Pending, Status);
          Fail
            (Self,
             Network.Linux.To_Error
@@ -454,48 +460,53 @@ is
             null;
 
          when Connected | Can_Read | Can_Write =>
-            Self.Pending (Event) := False;
+            Self.Data.Pending (Event) := False;
 
          when Rejected                         =>
-            Error := (Is_Error => True, Value => Self.Rejection);
-            Self :=
-              (Self with delta State => Closed, Pending => [others => False]);
+            Error := (Is_Error => True, Value => Self.Data.Rejection);
+            Self.Data :=
+              (Self.Data
+               with delta State => Closed, Pending => [others => False]);
 
          when Input_Closed                     =>
-            Error := Self.Input_End;
+            Error := Self.Data.Input_End;
 
-            if Self.Output_End_Due and not Self.Pending (Output_Closed) then
+            if Self.Data.Output_End_Due
+              and not Self.Data.Pending (Output_Closed)
+            then
                Release (Self, Input_Ended => True, Output_Ended => False);
             else
-               Self :=
-                 (Self
+               Self.Data :=
+                 (Self.Data
                   with delta
                     Input_Is_Closed => True,
                     Input_Ready     => False,
                     Pending         =>
-                      (Self.Pending
+                      (Self.Data.Pending
                        with delta Can_Read => False, Input_Closed => False));
             end if;
 
          when Output_Closed                    =>
-            Error := Self.Output_End;
+            Error := Self.Data.Output_End;
 
-            if Self.Input_End_Due and not Self.Pending (Input_Closed) then
+            if Self.Data.Input_End_Due and not Self.Data.Pending (Input_Closed)
+            then
                Release (Self, Input_Ended => False, Output_Ended => True);
             else
-               Self :=
-                 (Self
+               Self.Data :=
+                 (Self.Data
                   with delta
                     Output_Is_Closed => True,
                     Output_Ready     => False,
                     Pending          =>
-                      (Self.Pending
+                      (Self.Data.Pending
                        with delta Can_Write => False, Output_Closed => False));
             end if;
 
          when Closed                           =>
-            Self :=
-              (Self with delta State => Closed, Pending => [others => False]);
+            Self.Data :=
+              (Self.Data
+               with delta State => Closed, Pending => [others => False]);
       end case;
    end Take_Event;
 
@@ -510,12 +521,12 @@ is
    is
       Code : Network.Errors.Operating_System_Code;
    begin
-      Network.Linux.Send (Self.Socket, Data, Last, Code);
+      Network.Linux.Send (Self.Data.Socket, Data, Last, Code);
 
       if Code = 0 then
          null;
       elsif Code = Network.Linux.Try_Again then
-         Self.Output_Ready := False;
+         Self.Data.Output_Ready := False;
       else
          Fail (Self, Network.Linux.To_Error (Code));
       end if;

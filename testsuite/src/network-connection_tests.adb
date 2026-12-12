@@ -371,7 +371,6 @@ package body Network.Connection_Tests is
       Connection.Close;
       Op.Assert (Connection.Is_Input_Closed);
       Op.Assert (Connection.Is_Output_Closed);
-      Network.Connections.After_Callback (Connection);
 
       Next_Event (Connection, Set, Event, Error);
 
@@ -416,18 +415,15 @@ package body Network.Connection_Tests is
 
       Connection.Close_Input;
       Op.Assert (not Connection.Is_Input_Closed);
-      Network.Connections.After_Callback (Connection);
 
       Expect (Op, Connection, Set, Network.Connections.Can_Read);
       Connection.Read (Data, Last);
       Op.Assert (Last = Data'First - 1);
       Op.Assert (not Connection.Is_Input_Closed);
-      Network.Connections.After_Callback (Connection);
       Expect (Op, Connection, Set, Network.Connections.Input_Closed);
       Op.Assert (Connection.Is_Input_Closed);
 
       Connection.Close_Output;
-      Network.Connections.After_Callback (Connection);
       Expect (Op, Connection, Set, Network.Connections.Output_Closed);
       Expect (Op, Connection, Set, Network.Connections.Closed);
 
@@ -526,8 +522,6 @@ package body Network.Connection_Tests is
                Received := Last;
             end loop;
          end if;
-
-         Network.Connections.After_Callback (Connection);
       end loop;
 
       Op.Assert (Event = Network.Connections.Input_Closed);
@@ -535,7 +529,6 @@ package body Network.Connection_Tests is
       Op.Assert (Reply (1 .. Received) = [7, 8, 9]);
 
       Connection.Close_Output;
-      Network.Connections.After_Callback (Connection);
       Expect (Op, Connection, Set, Network.Connections.Output_Closed);
       Expect (Op, Connection, Set, Network.Connections.Closed);
 
@@ -575,7 +568,6 @@ package body Network.Connection_Tests is
       Connection.Write (Data, Last);
       Op.Assert (Last = Data'First - 1);
       Op.Assert (not Connection.Is_Output_Closed);
-      Network.Connections.After_Callback (Connection);
 
       Expect
         (Op,

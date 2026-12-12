@@ -17,4 +17,18 @@ package Test_Managers is
    --  With every slot used, Connect gives Resources_Exhausted with code 0
    --  and the caller keeps the Listener (AC-02b)
 
+   procedure Test_Connected (Op : in out Trendy_Test.Operation'Class);
+   --  Connected comes once and first, then can write; no callback inside
+   --  Connect; the Context counter equals the callbacks called (AC-01,
+   --  AC-11, AC-17)
+
+   procedure Test_Close_In_Write (Op : in out Trendy_Test.Operation'Class);
+   --  A callback that writes and closes its Stream sees no nested callback;
+   --  the end events and closed follow in the same processing, and the
+   --  Listener is freed (AC-16, AC-17)
+
+   procedure Test_Timeout (Op : in out Trendy_Test.Operation'Class);
+   --  A zero timeout returns at once; 0.2 s waits at least 0.2 s and not
+   --  much longer (AC-17)
+
 end Test_Managers;

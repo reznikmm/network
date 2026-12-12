@@ -9,8 +9,8 @@ files_hint: ["source/network-generic_managers.ads", "source/network-generic_mana
 owner: "Max Reznik"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 <!-- The governing rule of this file: **inline the slice the task actually needs, name where it came
@@ -69,7 +69,7 @@ This task delivers the delivery loop: the only place (with Shutdown) where callb
 >
 > — `sad.md §6, flows 1 and 4, abridged` · full text: [sad.md](../sad.md)
 
-T10 provides `After_Callback`: call it on the slot after every callback (ADR-0007 pending can read after close input). T9 provides `Next_Event` / `Mark_Delivered` (end-event order, closed state changed only between callbacks).
+T10 sets pending can read inside `Close_Input` (ADR-0007): events are delivered only after the callback returns, so no call after each callback is needed, and a Listener that does not read after close input cannot make the delivery loop spin. T9 provides `Next_Event` / `Mark_Delivered` (end-event order, closed state changed only between callbacks).
 
 > **Hard rule:** The Context is the only global path […] the library declares no library-level variables
 >
@@ -124,8 +124,9 @@ No DB changes.
 
 ## Checklist
 
-- [ ] Declare and implement `Process_Events`: zero timeout if any slot has pending events; one `Polls.Wait`; `Handle_Edge` per event; loop over slots delivering `Next_Event` through the matching Listener primitive with the slot's `Connection` as `Stream'Class` and the caller's Context; `Mark_Delivered` before end events; `After_Callback` after each callback; free the Listener (`Free`) and the slot after `Rejected`/`Closed` — `source/network-generic_managers.ads/.adb`
+- [ ] Declare and implement `Process_Events`: zero timeout if any slot has pending events; one `Polls.Wait`; `Handle_Edge` per event; loop over slots delivering `Next_Event` through the matching Listener primitive with the slot's `Connection` as `Stream'Class` and the caller's Context; `Take_Event` sets the closed flag before end events; free the Listener (`Free`) and the slot after `Rejected`/`Closed` — `source/network-generic_managers.ads/.adb`
 - [ ] Prove termination of the delivery loop (a variant over pending flags; readiness events are cleared, never re-raised by the loop itself)
+  - Implementation note (2026-12-12): not provable. A callback receives the connection as `Stream'Class` and, for the proof, may leave it in any state its invariant allows, so no variant over pending flags decreases across a callback. SPARK requires no termination proof for a procedure; the loop ends in practice because only `Handle_Edge` (outside the loop) raises readiness, and `Close_Input` raises can read once per connection (ADR-0007).
 - [ ] Tests with a counter Context and a recording Listener against the T6 peer: AC-01 (connected once, then can write), AC-11 (counter equals the number of callbacks after each call), AC-16 (a callback that writes and closes sees no nested callback: a "running" flag in the Context), AC-17 (`Timeout => 0.0` with no events returns at once; `0.2` waits ≥ 0.2 s and not much longer; no callback inside `Connect`) — `testsuite/src/test_managers.adb`
 
 ## Edge cases

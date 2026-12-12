@@ -251,7 +251,7 @@
         "testsuite/src/test_managers.adb"
       ],
       "file": "docs/features/network-spark/tasks/t12-process-events-delivery-loop.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T13",
