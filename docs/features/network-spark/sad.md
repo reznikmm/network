@@ -2,7 +2,7 @@
 status: Draft
 owner: "Max Reznik"
 reviewers: ["Max Reznik"]
-updated_at: "2026-12-11"
+updated_at: "2026-12-12"
 feature_size: "S"
 target_surfaces: [library-sdk]  # filled in §4 — subset of: backend-service | web-frontend | mobile-app | desktop-app | cli | worker | library-sdk. Read (never re-derived) by api/sequences/tasks/plan-tests/review → _shared/surfaces.md
 ---
@@ -26,8 +26,8 @@ target_surfaces: [library-sdk]  # filled in §4 — subset of: backend-service |
 **Top-3 quality goals (1-liners; full scenarios in §10):**
 
 1. **Honest proof** — 0 unproved checks at Silver, every trusted contract listed in one place, and nothing but operating-system call bindings excluded from analysis (spec N1, N2, AC-14).
-2. **No stalled or leaked connection** — every connection reaches exactly one terminal event and releases its descriptor and Manager registration (spec AC-06, AC-07, N3).
-3. **Faithful event delivery under real I/O** — partial reads and writes, one readiness event per transition to ready, no re-entrant callbacks, stable against a real peer (spec AC-04, AC-05, AC-16, N4, N5).
+2. **Exactly one terminal event, no leak** — every connection reaches exactly one terminal event (rejected or closed) and releases its descriptor, Listener and Manager registration; progress of a connection is not guaranteed (spec §2, AC-03, AC-06, AC-07, AC-18, N3).
+3. **Faithful event delivery under real I/O** — partial reads and writes, one readiness event per transition to ready, no re-entrant callbacks, stable against a real peer (spec AC-04, AC-05, AC-16, AC-17, N4, N5).
 
 When two options conflict in later sections, the higher goal wins. Proof time (spec N6) is tracked as a fourth scenario in §10.
 
@@ -40,7 +40,9 @@ When two options conflict in later sections, the higher goal wins. Proof time (s
 
 <!-- Decision overrides (¶4) — populated by the critic resolution loop, empty otherwise. -->
 
-- Decision override: spec §1 constraint «formal containers from `sparklib` must hold the Listeners and Streams the Manager owns» is relaxed: v1 uses no `sparklib` container — each Listener and its connection (Stream) state live together in one slot record of the Manager's bounded array, and `sparklib` remains the choice for future containers whose elements contain no access values — rationale: the verification the spec asked for failed under gnatprove (see §2 Technical), and splitting the pointer-free connection state into a separate container would add a second structure to keep consistent; the owner accepts plain arrays until a container path is found (2026-12-11/12, §11 accepted debt).
+- Decision override: the `AGENTS.md` rule «use predefined Ada container packages» does not apply to this feature: v1 uses no container, and `Ada.Containers` stays excluded — rationale: the owner's constraint in spec §1 (whole library in SPARK; Listeners and connections kept in a bounded slot array) takes precedence (2026-12-12).
+
+(The earlier override on `sparklib` containers was retired on 2026-12-12: the spec itself dropped the requirement in clarify.)
 
 ## 2. Constraints
 
@@ -53,7 +55,7 @@ When two options conflict in later sections, the higher goal wins. Proof time (s
 **Technical.**
 - Ada 2022 (`alire.toml`: `Ada_Version = "Ada2022"`), built with Alire (`alr`); crate `network` 0.1.0-dev, library project `network.gpr` (static by default).
 - SPARK, proved at the Silver level with the `gnatprove` found on `PATH` (FSF 16.2 with Why3 1.8.2 and Alt-Ergo 2.6.5 on the Library maintainer's machine, 2026-12-11); the version is not pinned. There is no CI yet (only the `alr` test action in `alire.toml`); the planned GitHub Actions workflow (§7) will install its own `gnatprove` separately.
-- `sparklib` formal containers for elements that contain no access values. Verified with gnatprove on 2026-12-11 (scratch sketch): `SPARK.Containers.Formal.Vectors` instantiated with an owning access-to-class-wide element is rejected («equality on access types» is not allowed in SPARK), and a record wrapping that access with a user-defined `"="` is rejected by the container's own `Copy_Element` instantiation check («"Item" is not writable»). A plain bounded array of records holding owning `Listener'Class` access values inside the Manager proved (13 of 13 checks, generic formal Context). Owning Listener values therefore live in plain arrays until a container path is found, and the connection state shares their slot record, so v1 uses no `sparklib` container (§1 ¶4, §11).
+- No `sparklib` container in v1 (spec §1). Evidence from design, gnatprove on 2026-12-11 (scratch sketch): `SPARK.Containers.Formal.Vectors` instantiated with an owning access-to-class-wide element is rejected («equality on access types» is not allowed in SPARK), and a record wrapping that access with a user-defined `"="` is rejected by the container's own `Copy_Element` instantiation check («"Item" is not writable»). A plain bounded array of records holding owning `Listener'Class` access values inside the Manager proved (13 of 13 checks, generic formal Context). Owning Listener values and the connection state therefore live together in one slot record of a plain bounded array (ADR-0001); a `sparklib` or library-own container may come later.
 - Linux only: non-blocking BSD sockets, `epoll`, `errno`.
 - Testsuite: separate crate `testsuite/` (`trendy_test`), pinned to the library by path.
 - Architecture convention: none established yet (the crate is empty); package names from the read-only prototype (`Network.Managers`, `Network.Polls`, `Network.Streams`) are a reference, not a constraint.
@@ -64,7 +66,8 @@ When two options conflict in later sections, the higher goal wins. Proof time (s
 
 **Conventions.**
 - [`AGENTS.md`](../../../AGENTS.md): Ada 2022 syntax; no `null;` exception handlers; no extra subtype conversions; no Indefinite containers; no abbreviations in names; style enforced by `gnatformat`.
-- The `AGENTS.md` note «use predefined Ada container packages» is superseded by `sparklib` (spec §1 traceability).
+- The `AGENTS.md` note «use predefined Ada container packages» does not apply: v1 uses no container, and `Ada.Containers` and Indefinite containers stay excluded (spec §1).
+- `gnatprove` settings are stored in the project file (spec N6); no proof-justification annotations (spec N1).
 - SPDX headers `Apache-2.0 WITH LLVM-exception` (`REUSE.toml`); code ported from the MIT-licensed prototype is relicensed by its sole author when ported.
 
 **Regulatory / external.**
@@ -87,7 +90,7 @@ The library lets an Application developer open outgoing TCP connections to numer
 
 | Actor or system | Type | Interaction |
 |---|---|---|
-| Application developer | Person | Defines the Context, writes Listeners, instantiates the library, calls Connect and lets the Manager process events; runs the proof tool over own client code |
+| Application developer | Person | Defines the Context, writes Listeners, instantiates the library, opens the Manager, calls Connect, lets the Manager process events and shuts it down; runs the proof tool over own client code |
 | Library maintainer | Person | Develops the library, runs the proof and the testsuite, reviews the trusted-contract list |
 | Linux kernel | System (external) | Sockets, `epoll` and `errno` through system calls; the only trusted boundary — the proof assumes the listed trusted contracts here |
 | Remote peer | System (external) | TCP endpoint on IPv4; untrusted — may send endless data, end its output or reset the connection; in tests, a loopback peer run by the testsuite |
@@ -131,10 +134,11 @@ C4Context
 
 **Top strategic choices (the seeds for ADRs):**
 
-1. **The Manager owns every Listener by moving it in** — a Listener is a limited interface declared in the generic package over the Context, with `Global => null` primitives. The Application developer allocates a Listener and passes the owning access value `in out` to Connect, which leaves it `null`; the Manager keeps it in a slot of a bounded array (capacity is the Manager's discriminant) next to the connection state, and deallocates it after closed. A full table makes Connect return "resources exhausted". Chosen for QG-1 (shape already proved on a sketch, see §2) and QG-2 (one owner, one release point). A Listener type cannot hold owning access components (SPARK forbids them in tagged extensions), so a Listener keeps its own state by value. → [ADR-0001](adr/0001-move-listeners-into-a-bounded-slot-array.md)
+1. **The Manager owns every Listener by moving it in** — a Listener is a limited interface declared in the generic package over the Context, with `Global => null` primitives. The Application developer allocates a Listener and passes the owning access value `in out` to Connect, which leaves it `null` on success (on any Error kind returned by Connect the Application developer keeps it, spec AC-02, AC-02b, AC-03); the Manager keeps it in a slot of a bounded array (capacity is the Manager's discriminant) next to the connection state, and deallocates it after rejected or closed. A full table makes Connect return "resources exhausted". Chosen for QG-1 (shape already proved on a sketch, see §2) and QG-2 (one owner, one release point). A Listener type cannot hold owning access components (SPARK forbids them in tagged extensions), so a Listener keeps its own state by value. → [ADR-0001](adr/0001-move-listeners-into-a-bounded-slot-array.md)
 2. **Streams reach Listeners as a class-wide interface** — `Stream` is a limited interface outside the generic; the library's TCP stream is one implementation, and every callback receives `Stream : in out Stream'Class`. This lets an Application developer compose layers (for example a base64 decoder that holds the inner Listener and an in-memory stream by value) and test Listeners without sockets; a decorator sketch proved (11 of 11 checks). → [ADR-0002](adr/0002-pass-streams-to-listeners-as-a-class-wide-interface.md)
 3. **One trusted package binds the Linux kernel** — `Network.Linux` has a SPARK specification whose trusted contracts allow every failure the operating-system documentation lists, with `Global => null` and descriptors passed as parameters, so the Context stays the only global path; its body (`SPARK_Mode => Off`) is built on `GNAT.Sockets.Thin`, `GNAT.Sockets.Thin_Common` and `System.OS_Constants`, plus a direct import of `epoll_create1`, `epoll_ctl` and `epoll_wait`. The specification is the trusted-contract list (QG-1, spec N2, AC-14). → [ADR-0003](adr/0003-bind-the-kernel-through-one-trusted-package-on-gnat-sockets-thin.md)
-4. **Edge-triggered readiness, delivered through pending flags per slot** — `epoll` runs with `EPOLLET`; each slot keeps readiness flags (cleared when a read or write reports "no data for now") and a set of pending events instead of a queue, so overflow is impossible by construction. Operations called inside a callback only change state and set flags; the Manager delivers pending events one at a time after the callback returns, in an order enforced by the connection state machine (QG-3; spec AC-05, AC-06, AC-16). → [ADR-0004](adr/0004-deliver-edge-triggered-readiness-through-pending-flags-per-slot.md)
+4. **Edge-triggered readiness, delivered through pending flags per slot** — `epoll` runs with `EPOLLET`; each slot keeps readiness flags (cleared when the kernel answers a read or write with "try again", which the Listener sees as zero bytes) and a set of pending events instead of a queue, so overflow is impossible by construction. Operations called inside a callback only change state and set flags; the Manager delivers pending events one at a time after the callback returns, in an order enforced by the connection state machine (QG-3; spec AC-05, AC-06, AC-16, AC-17). → [ADR-0004](adr/0004-deliver-edge-triggered-readiness-through-pending-flags-per-slot.md)
+5. **The Manager is opened and shut down explicitly** — `Initialize` creates the `epoll` set and returns "resources exhausted" if the kernel refuses; Connect, event processing and Shutdown require an open Manager (`Is_Open`), and Shutdown releases every connection and the `epoll` set and leaves the Manager closed, so it can be opened again. Callbacks cannot reach the Manager: they receive only the Stream and the Context, and the Context type is fixed before the Manager type exists (QG-2; spec AC-17, AC-18, N3). → [ADR-0006](adr/0006-open-and-shut-down-the-manager-explicitly.md)
 
 Each tactical decision in later sections should trace to one of these seeds. Tactical decisions that *contradict* a strategic choice are red flags — surface them in §11.
 
@@ -157,16 +161,19 @@ Layered library with a thin generic top: everything that does not need the Conte
 ```
 source/
 ├── network.ads                          Network — root package (Pure)
-├── network-errors.ads/.adb              Error kind values, operating-system code, Description
+├── network-errors.ads/.adb              Error kind values (closed set of seven), operating-system code,
+│                                        Description
 ├── network-addresses.ads/.adb           parsing of "a.b.c.d:port" text into an IPv4 address and port
 ├── network-streams.ads                  Stream — limited interface (ADR-0002)
-├── network-linux.ads/.adb               trusted kernel binding; the spec is the trusted-contract list,
-│                                        the body is SPARK_Mode => Off (ADR-0003)
+├── network-linux.ads/.adb               trusted kernel binding; the spec is the trusted-contract list and
+│                                        holds the errno to Error kind mapping, the body is
+│                                        SPARK_Mode => Off (ADR-0003)
 ├── network-polls.ads/.adb               epoll set: register, wait, edge events per slot (ADR-0004)
 ├── network-connections.ads/.adb         TCP stream implementation and per-connection state machine:
 │                                        readiness and pending-event flags, end-event order
 ├── network-generic_managers.ads/.adb    generic over Context: Listener interface, Manager (Capacity),
-│                                        Connect, event processing, release (ADR-0001)
+│                                        Initialize, Connect, event processing, Shutdown,
+│                                        release (ADR-0001, ADR-0006)
 └── network-proof_instantiation.ads      dedicated proof instantiation with an arbitrary Context
 testsuite/src/
 ├── example client                       Listener + instantiation, proved at Silver (spec AC-13)
@@ -184,12 +191,12 @@ C4Container
     Person(maintainer, "Library maintainer")
 
     Container_Boundary(library, "network library (library-sdk)") {
-        Container(managers, "Network.Generic_Managers", "SPARK, generic over Context", "Listener interface, Manager slots, Connect, event delivery")
+        Container(managers, "Network.Generic_Managers", "SPARK, generic over Context", "Listener interface, Manager lifecycle and slots, Connect, event delivery")
         Container(connections, "Network.Connections", "SPARK", "TCP stream implementation, per-connection state machine")
         Container(polls, "Network.Polls", "SPARK", "epoll set, edge events per slot")
         Container(streams, "Network.Streams", "SPARK", "Stream interface")
         Container(values, "Network.Errors and Network.Addresses", "SPARK", "Error kinds, descriptions, IPv4 address parsing")
-        Container(linux, "Network.Linux", "SPARK spec, body outside analysis", "Trusted contracts on kernel calls")
+        Container(linux, "Network.Linux", "SPARK spec, body outside analysis", "Trusted contracts on kernel calls, errno to Error kind mapping")
         Container(proof, "Network.Proof_Instantiation", "SPARK", "Proof instantiation with an arbitrary Context")
     }
 
@@ -197,7 +204,7 @@ C4Container
     System_Ext(kernel, "Linux kernel", "Sockets, epoll, errno")
     System_Ext(peer, "Remote peer", "Untrusted TCP endpoint on IPv4")
 
-    Rel(appdev, managers, "Instantiates with a Context, connects, processes events", "Ada API")
+    Rel(appdev, managers, "Instantiates with a Context, opens, connects, processes events, shuts down", "Ada API")
     Rel(maintainer, linux, "Reviews trusted contracts")
     Rel(managers, connections, "Owns and drives connections")
     Rel(managers, polls, "Waits for events")
@@ -221,9 +228,9 @@ C4Container
      📌 e.g. «author → web: composes draft → web → content API: save». Seed the primary flow(s) here;
      the `sequences` stage then covers every §5 AC (no cap). Never N/A for M+; XS/S keeps ≥1 happy-path flow. -->
 
-Participants are the §5 containers plus the Application developer's code: `Client` is the code that calls the Manager, `Listener` is the Application developer's Listener implementation. All callbacks are called only from the Manager's delivery loop (ADR-0004).
+Participants are the §5 containers plus the Application developer's code: `Client` is the code that calls the Manager, `Listener` is the Application developer's Listener implementation. All callbacks are called only from the Manager's delivery loop, inside event processing or Shutdown (ADR-0004, spec AC-17).
 
-**Critical flow 1: connect, write, read until end, close (spec AC-01, AC-04, AC-05, AC-08, AC-15)**
+**Critical flow 1: open, connect, write, read until end, close, shut down (spec AC-01, AC-04, AC-05, AC-08, AC-15, AC-17, AC-18)**
 
 ```mermaid
 sequenceDiagram
@@ -233,14 +240,21 @@ sequenceDiagram
     participant Connections as Network.Connections
     participant Polls as Network.Polls
     participant Linux as Network.Linux
+    Client->>Managers: Initialize
+    Managers->>Polls: create the epoll set
+    Polls->>Linux: epoll create
+    Managers-->>Client: no error, the Manager is open
     Client->>Managers: Connect with "127.0.0.1:port" and an owned Listener
-    Managers->>Connections: open a connection in a free slot
+    Managers->>Managers: check that a slot is free
+    Managers->>Connections: open a non-blocking connection
     Connections->>Linux: non-blocking socket and connect
     Linux-->>Connections: connect in progress
+    Note over Connections,Linux: on a failure reported at once the socket is closed, no slot is taken, Connect returns the Error kind and the caller keeps the Listener
+    Managers->>Managers: take the slot, move the Listener in
     Managers->>Polls: register the slot for edge events
     Managers-->>Client: no error, Listener access is now null
-    Client->>Managers: process events with the Context
-    Managers->>Polls: wait
+    Client->>Managers: process events with the Context and a timeout
+    Managers->>Polls: wait no longer than the timeout
     Polls->>Linux: epoll wait
     Linux-->>Polls: output ready for the slot
     Managers->>Connections: output edge
@@ -250,30 +264,40 @@ sequenceDiagram
     Managers->>Listener: connected with the Stream and the Context
     Managers->>Listener: can write
     Listener->>Connections: write the payload
-    Connections->>Linux: send
+    Connections->>Linux: send without SIGPIPE
     Linux-->>Connections: part of the bytes accepted
-    Connections-->>Listener: count of bytes accepted
+    Connections-->>Listener: number of bytes accepted
     Note over Listener,Connections: the rest waits for the next can write
-    Linux-->>Polls: input ready, later the peer ends its output
+    Managers-->>Client: no pending events left, return
+    Client->>Managers: process events again
+    Managers->>Polls: wait no longer than the timeout
+    Polls->>Linux: epoll wait
+    Linux-->>Polls: input ready, the peer has ended its output
     Managers->>Listener: can read
-    loop until no data for now or end of input
+    loop until a read returns zero bytes
         Listener->>Connections: read
         Connections->>Linux: receive
-        Linux-->>Connections: bytes, no data for now, or end of input
-        Connections-->>Listener: one of the three read outcomes
+        Linux-->>Connections: bytes, try again, or end of input
+        Connections-->>Listener: number of bytes read, zero for try again or end of input
     end
-    Managers->>Listener: input closed
+    Note over Connections: try again clears the input readiness flag, end of input sets pending input closed
+    Managers->>Listener: input closed without error
     Listener->>Connections: close the output direction
-    Connections->>Linux: shutdown for writing, then close the descriptor
+    Connections->>Linux: shutdown for writing
     Managers->>Listener: output closed
+    Connections->>Linux: discard received data, remove from epoll, close the descriptor
     Managers->>Listener: closed, the last event
-    Managers->>Polls: unregister the slot
     Managers->>Managers: free the Listener and the slot
+    Managers-->>Client: no pending events left, return
+    Client->>Managers: Shutdown
+    Managers->>Polls: close the epoll set
+    Polls->>Linux: close the epoll descriptor
+    Managers-->>Client: the Manager is closed
 ```
 
 **Critical flow 2: peer resets the connection (spec AC-07, AC-06)**
 
-Rule: the closed state a Listener can observe on its Stream (`Is_Input_Closed`, `Is_Output_Closed`) never changes for an external cause while a callback is running; only the Manager changes it, between callbacks, right before delivering the matching end event. A precondition a Listener checked at the start of a callback therefore holds for the whole callback (no "can write, write, precondition failed"). The only change during a callback is the Listener's own close of a direction, which that operation's postcondition states. A read has no Error kind output: its outcome is one of four — bytes read, no data for now, end of input, or connection failed — and the Error kind with the operating-system code arrives with input closed. A write that finds a reset reports Error kind "reset" with the operating-system code and accepts nothing; the same kind and code arrive again with the end events.
+Rule: the closed state a Listener can observe on its Stream (`Is_Input_Closed`, `Is_Output_Closed`) never changes for an external cause while a callback is running; only the Manager changes it, between callbacks, right before delivering the matching end event. A precondition a Listener checked at the start of a callback therefore holds for the whole callback (no "can write, write, precondition failed"). The only change during a callback is the Listener's own close of a direction, which that operation's postcondition states. Read and Write report only the number of bytes (spec AC-04, AC-05): zero means "try again", end of input or a failed connection, and the call does not say which. `Network.Connections` keeps the cause in the slot: "try again" clears the readiness flag of that direction; end of input sets a pending input closed without error; a failure (for example a reset) is kept with its operating-system code and sets pending end events that carry its Error kind.
 
 ```mermaid
 sequenceDiagram
@@ -285,10 +309,10 @@ sequenceDiagram
     alt reset found by a write inside a callback
         Managers->>Listener: can write
         Listener->>Connections: write
-        Connections->>Linux: send
+        Connections->>Linux: send without SIGPIPE
         Linux-->>Connections: connection reset with its code
-        Connections->>Linux: close the descriptor
-        Connections-->>Listener: Error kind reset with the code, nothing written
+        Connections->>Connections: keep reset and the code in the slot
+        Connections-->>Listener: zero bytes written
         Note over Listener,Connections: the Stream still reports both directions open until the callback returns
         Listener-->>Managers: callback returns
     else reset found while waiting for events
@@ -298,19 +322,18 @@ sequenceDiagram
         Managers->>Connections: error edge
         Connections->>Linux: read the socket error status
         Linux-->>Connections: connection reset with its code
-        Connections->>Linux: close the descriptor
     end
-    Connections-->>Managers: pending input closed, output closed and closed with Error kind reset
+    Connections->>Linux: remove from epoll, close the descriptor
+    Connections-->>Managers: pending input closed and output closed with Error kind reset, then closed
     Managers->>Connections: mark input closed
     Managers->>Listener: input closed with reset and the code
     Managers->>Connections: mark output closed
     Managers->>Listener: output closed with reset and the code
-    Managers->>Listener: closed with reset and the code
-    Managers->>Polls: unregister the slot
+    Managers->>Listener: closed
     Managers->>Managers: free the Listener and the slot
 ```
 
-The `sequences` stage adds flows for every remaining acceptance criterion (rejected connect, invalid address, resources exhausted, re-entrancy).
+The `sequences` stage adds flows for every remaining acceptance criterion (invalid address, resources exhausted, a connect failure Connect returns at once, rejected connect, close operations, event processing with a timeout, Shutdown with open connections, re-entrancy).
 
 ## 7. Deployment view
 
@@ -327,7 +350,7 @@ The library has no runtime deployment of its own: an Application developer's cra
 2. `gnatprove` at the Silver level over every library unit and `Network.Proof_Instantiation` (spec N1, N6).
 3. `gnatprove` over the testsuite's example client and its instantiation (spec AC-13).
 4. A scan that fails if `SPARK_Mode => Off` appears anywhere except the body of `Network.Linux` (spec N2).
-5. `alr -C testsuite run` — scenarios for AC-15, N3 (1000 connect/close cycles) and N4 (1 MiB each way).
+5. `alr -C testsuite run` — scenarios for AC-15, N3 (1000 connect/close cycles mixing graceful close, peer reset and refused connect, counted after Initialize) and N4 (1 MiB each way, with at least one partial or zero-byte write observed).
 6. The AC-15 scenario repeated 100 times (spec N5).
 
 The workflow file itself is a task for the `tasks` stage.
@@ -335,10 +358,11 @@ The workflow file itself is a task for the `tasks` stage.
 **Monitoring:**
 - Proof report: `gnatprove.out` summary (unproved checks, units analysed) kept as a CI artifact.
 - Tool version: `gnatprove --version` printed into the CI log, so a proof difference between CI and the maintainer's machine can be traced (§11).
-- Proof wall-clock time recorded by CI (spec N6).
+- Proof wall-clock time recorded by CI for trend only; the maintainer's run is the reference for the limit (spec N6).
 
 **Scaling thresholds:**
-- Connections per Manager are bounded by the Manager's capacity discriminant, chosen by the Application developer; beyond it Connect returns "resources exhausted" (ADR-0001).
+- Connections per Manager are bounded by the Manager's capacity discriminant, chosen by the Application developer; beyond it Connect returns "resources exhausted" with code 0 (ADR-0001).
+- Descriptors per Manager: one `epoll` descriptor while the Manager is open, plus one per open connection (ADR-0006).
 - Memory held by the library per read is bounded by the array the Application developer passes (spec §6.1).
 
 ## 8. Crosscutting concepts
@@ -351,16 +375,21 @@ The workflow file itself is a task for the `tasks` stage.
 
 | Concept | Convention | Where defined |
 |---|---|---|
-| Error handling | No exception in library or client code. Every failure is an Error kind value with the operating-system code; `Network.Errors.Description` returns a fixed, non-empty English text; an unknown code becomes "other" with the code kept. Connect returns "invalid address" or "resources exhausted" at once; failures after Connect arrive with rejected or with the end events; Write returns an Error kind; Read reports "connection failed" as its fourth outcome without an Error kind (the kind and code arrive with input closed) | spec AC-02, AC-09, AC-10; §6; ADR-0003 |
-| Stream state stability | An external cause (reset, error) changes a Stream's closed state only between callbacks, right before the matching end event; the Listener's own close of a direction is the only change during a callback | §6 |
-| Ownership | A Listener is moved into the Manager by Connect; a Listener type holds its state by value (no owning access components); the application never stores a Stream | ADR-0001, ADR-0002 |
-| Connection identity and wake-up | Connect returns a `Connection_Id` value (slot index and generation counter). Between event-processing calls the application calls `Request_Write` or `Request_Read` with it to get can write or can read again; a stale or closed identifier is a harmless request that reports it did nothing | ADR-0005 |
+| Error handling | No exception in library or client code. Every failure is an Error kind value with the operating-system code; the Error kinds are the closed set of spec AC-09; `Network.Errors.Description` returns a fixed, non-empty English text. Initialize returns "resources exhausted" if the kernel refuses the `epoll` set. Connect returns at once "invalid address" (code 0), "resources exhausted" (a full slot table with code 0, or the kernel's code), or the Error kind of a connect failure the kernel reports at once; in every such case the caller keeps the Listener, the socket (if one was created) is closed and no slot is taken: a slot is taken only after the kernel's connect is in progress or done. Later failures arrive with rejected or with the end events. Read and Write return only a byte count; a zero is deliberately ambiguous and its cause arrives with the end event (spec AC-04, AC-05). Events caused by Shutdown: rejected carries "other" with code 0; end events carry no error | spec AC-02, AC-02b, AC-03, AC-09, AC-10, AC-18; §6; ADR-0003 |
+| Operating-system codes to Error kinds | refused ← `ECONNREFUSED`; unreachable ← `ENETUNREACH`, `EHOSTUNREACH`, `ENETDOWN`, `EHOSTDOWN`; timed out ← `ETIMEDOUT`; reset ← `ECONNRESET`, `EPIPE`, `ECONNABORTED`; resources exhausted ← `EMFILE`, `ENFILE`, `ENOBUFS`, `ENOMEM`, `ENOSPC` (an `epoll` watch limit hit by Connect); invalid address only from the address parser (code 0); other ← every other code, kept as is. The mapping is an expression function in the SPARK specification of `Network.Linux` over named numbers from `System.OS_Constants`, plus local named numbers for `ENFILE` (23) and `ENOSPC` (28), which `System.OS_Constants` does not define (values from Linux `errno.h`); so it is analysed | spec AC-09; ADR-0003 |
+| Manager lifecycle | Initialize → Connect and event processing → `Shutdown (Manager, Context)`, which passes the Context to every callback it causes, as event processing does; every operation except Initialize requires `Is_Open (Manager)`, Initialize requires the Manager closed; after Shutdown the Manager is closed and may be opened again. Callbacks cannot call the Manager (they receive only the Stream and the Context). SPARK has no finalization, so a Manager that is never shut down keeps its descriptors until the process exits | ADR-0006; spec AC-17, AC-18 |
+| Event processing | `Process_Events (Manager, Context, Timeout)` with `Timeout : Duration` and a precondition `Timeout in 0.0 .. Maximum_Timeout`; if any slot already has pending events the wait uses a zero timeout; one `epoll_wait` per call, then pending events are delivered one at a time until none remain, including events caused by operations inside callbacks | spec AC-16, AC-17; ADR-0004 |
+| Close operations | Close input calls `shutdown` for reading, stops reading and discards unread data; close output calls `shutdown` for writing; close does both. The end events follow after the running callback returns. Once both directions are closed the library discards data already received, removes the descriptor from `epoll` and closes it | spec AC-06, AC-08, AC-08a |
+| Kernel I/O calls | Sockets are non-blocking; `send` uses `MSG_NOSIGNAL`, so a write to a reset connection returns `EPIPE` instead of raising `SIGPIPE` | ADR-0003 |
+| Stream state stability | An external cause (reset, error, end of input) changes a Stream's closed state only between callbacks, right before the matching end event; the Listener's own close of a direction is the only change during a callback | §6 |
+| Ownership | A Listener is moved into the Manager by a successful Connect; a Listener type holds its state by value (no owning access components); the application never stores a Stream | ADR-0001, ADR-0002 |
+| Waking a connection | N/A in v1 — reads and writes happen only inside callbacks, and there is no request to deliver can read or can write again (ADR-0005 deprecated, §11 accepted debt) | ADR-0005 |
 | Global state | The Context is the only global path: Listener primitives and trusted kernel calls have `Global => null`; the library declares no library-level variables | ADR-0003, spec US-05 |
-| Proof conventions | `SPARK_Mode => On` in every unit except the body of `Network.Linux`; Silver level; `Pre'Class` / `Post'Class` on dispatching primitives; only Context-dependent code inside the generic package; the dedicated proof instantiation; the CI scan for `SPARK_Mode => Off` | ADR-0003, §5, §7 |
-| Containers | v1: one bounded array of slot records (Listener and connection state together), no `sparklib` container; `sparklib` formal containers for any future container whose elements contain no access values; no `Ada.Containers`, no Indefinite containers | §2 |
+| Proof conventions | `SPARK_Mode => On` in every unit except the body of `Network.Linux`; Silver level with no proof-justification annotations and no flow-analysis errors or warnings; `gnatprove` settings in `network.gpr`; `Pre'Class` / `Post'Class` on dispatching primitives; only Context-dependent code inside the generic package; the dedicated proof instantiation; the CI scan for `SPARK_Mode => Off` | spec N1, N6; ADR-0003, §5, §7 |
+| Containers | v1: one bounded array of slot records (Listener and connection state together), no container; a `sparklib` or library-own container may come later; no `Ada.Containers`, no Indefinite containers | spec §1; §2 |
 | Memory bounds | The library never buffers more than the array the application passes; Manager memory is fixed by its capacity | spec §6.1; ADR-0001 |
 | Logging and observability | N/A — the library does not log; the application logs through `Description` and its own Context | — |
-| Authentication and authorisation | N/A — ownership is checked by the proof tool before run time | spec §6.1, AC-12 |
+| Authentication and authorisation | N/A — the library has no roles or permissions; checking that Listener code respects ownership and touches no global state is left to the Application developer | spec §6.1 |
 | Internationalisation | N/A — descriptions are fixed English texts | — |
 | Naming and style | Ada 2022, no abbreviations, `gnatformat`, SPDX headers | `AGENTS.md` |
 
@@ -377,7 +406,8 @@ The workflow file itself is a task for the `tasks` stage.
 | 0002 | Pass Streams to Listeners as a class-wide interface | Accepted | §4 |
 | 0003 | Bind the kernel through one trusted package built on GNAT.Sockets.Thin | Accepted | §4 |
 | 0004 | Deliver edge-triggered readiness through pending flags per slot | Accepted | §4 |
-| 0005 | Wake a connection for reading or writing by its connection identifier | Accepted | §8 |
+| 0005 | Wake a connection for reading or writing by its connection identifier | Deprecated (2026-12-12: no wake-up in v1) | §8 |
+| 0006 | Open and shut down the Manager explicitly | Accepted | §4 |
 
 ADR files live under `docs/features/network-spark/adr/NNNN-*.md`.
 
@@ -394,23 +424,23 @@ Each top-3 goal from §1 expanded into a full scenario, plus proof time:
 
 **QG-1. Honest proof**
 - **When:** the Library maintainer (or CI) runs the proof over every non-generic library unit and over `Network.Proof_Instantiation`.
-- **Then:** 0 unproved checks at the Silver level in every non-generic library unit and in the dedicated proof instantiation of every generic library unit (spec N1); 100% of trusted contracts in one list; only operating-system call bindings with trusted contracts are excluded from SPARK analysis, and every such unit is named in that list; all Manager and polling logic is analysed (spec N2); no trusted contract promises success of a call its documentation says can fail (spec AC-14).
-- **How verify:** CI steps 2 and 4 (§7) — the `gnatprove.out` summary and the scan for `SPARK_Mode => Off` outside the body of `Network.Linux`; review of each `Network.Linux` subprogram against its Linux manual page before merge.
+- **Then:** 0 unproved checks at the Silver level in every non-generic library unit and in the dedicated proof instantiation of every generic library unit; no proof-justification annotations (no check is marked as false positive or intentional) and no flow-analysis errors or warnings (spec N1); 100% of trusted contracts in one list; only operating-system call bindings with trusted contracts are excluded from SPARK analysis, and every such unit is named in that list; all Manager and polling logic is analysed (spec N2); no trusted contract promises success of an operating-system call that its Linux manual page says can fail (spec AC-14).
+- **How verify:** CI steps 2 and 4 (§7) — the `gnatprove.out` summary, a scan for `pragma Annotate` with `GNATprove` justifications, and the scan for `SPARK_Mode => Off` outside the body of `Network.Linux`; review of each `Network.Linux` subprogram against its Linux manual page before merge.
 
-**QG-2. No stalled or leaked connection**
-- **When:** the testsuite runs 1000 connect/close cycles on loopback, and a loopback peer resets a connected Stream.
-- **Then:** after 1000 connect/close cycles on loopback, the process's open-descriptor count equals the count before the cycles (spec N3); on reset the Listener receives input closed, output closed and closed once each and no open descriptor or Manager registration remains (spec AC-07).
-- **How verify:** testsuite scenarios that count the entries of `/proc/self/fd` before and after, and a reset scenario using a peer that closes with a zero linger time; CI step 5.
+**QG-2. Exactly one terminal event, no leak**
+- **When:** the testsuite runs 1000 connect/close cycles on loopback, a loopback peer resets a connected Stream, and the Manager is shut down with open and connecting connections.
+- **Then:** after 1000 connect/close cycles on loopback, the process's open-descriptor count equals the count before the cycles; the cycles mix graceful close, peer reset and refused connect, and the Manager exists before the first count (spec N3); on reset the Listener receives input closed and output closed, each carrying "reset" and the operating-system code, and then closed, once each, and no open descriptor or Manager registration remains (spec AC-07); after Shutdown every Listener is released and no open descriptor, including the `epoll` descriptor, remains (spec AC-18).
+- **How verify:** testsuite scenarios that count the entries of `/proc/self/fd` after Initialize and after the cycles, and again after Shutdown against the count before Initialize; a reset scenario using a peer that closes with a zero linger time; a refused-connect scenario that accepts either outcome of spec AC-03; CI step 5.
 
 **QG-3. Faithful event delivery under real I/O**
 - **When:** a payload larger than the socket buffer is exchanged with a loopback peer, and the AC-15 scenario is repeated.
-- **Then:** a 1 MiB payload (larger than the socket buffer) is transferred intact in each direction (spec N4); the end-to-end scenario (AC-15) passes 100 consecutive runs (spec N5).
-- **How verify:** testsuite scenario comparing the bytes received with the bytes sent in each direction; CI step 6 repeats AC-15 100 times and fails on the first failure.
+- **Then:** a 1 MiB payload (larger than the socket buffer) is transferred intact in each direction, with at least one partial or zero-byte write observed (spec N4); the end-to-end scenario (AC-15) passes 100 consecutive runs (spec N5).
+- **How verify:** testsuite scenario comparing the bytes received with the bytes sent in each direction, with a loopback peer that sets a small receive buffer and does not read at first, and fails if no partial or zero-byte write was seen; CI step 6 repeats AC-15 100 times and fails on the first failure.
 
 **QG-4. Proof time**
 - **When:** the full proof of the library runs.
-- **Then:** full proof of the library ≤ 10 minutes on the maintainer's machine (spec N6).
-- **How verify:** wall-clock time recorded by CI (step 2) together with `gnatprove --version`; the maintainer's local run is the reference for the limit.
+- **Then:** full proof of the library ≤ 10 minutes on the maintainer's machine, with the gnatprove settings stored in the project file (spec N6).
+- **How verify:** wall-clock time of the maintainer's run is the reference; CI records its own time for trend only, together with `gnatprove --version` (§7).
 
 ## 11. Risks and technical debt
 
@@ -425,18 +455,20 @@ Each top-3 goal from §1 expanded into a full scenario, plus proof time:
 | Risk / debt | Severity | Mitigation | Owner |
 |---|---|---|---|
 | Vacuous Silver: a trusted contract in `Network.Linux` hides a failure the kernel can report | High | Contracts allow every documented failure (ADR-0003); each subprogram cites its manual page and its assumptions, including `Global => null`; review before merge; CI scan for units outside analysis (QG-1) | Max Reznik |
-| Spec gap: no acceptance criterion yet for `Connection_Id`, `Request_Write` / `Request_Read` (ADR-0005), Write's Error kind output and Read's fourth outcome «connection failed» (§6; changes AC-05's three outcomes to four) | Medium | Run `/sdd:clarify network-spark` before `tasks` to add the criteria to the spec | Max Reznik |
 | A bookkeeping bug in edge-triggered readiness flags stalls a Listener silently | Medium | Per-slot state machine proved (ADR-0004); AC-05 and N4 scenarios; AC-15 repeated 100 times in CI | Max Reznik |
-| `GNAT.Sockets.Thin` and `System.OS_Constants` are GNAT-internal and may change between GNAT versions | Medium | Used only in the body of `Network.Linux` (ADR-0003); CI builds with a fresh toolchain on every push | Max Reznik |
+| Spec AC-04 and N4 need an observed partial or zero-byte write, but Linux grows loopback socket buffers automatically and may accept a whole 1 MiB payload at once | Medium | The test peer sets a small receive buffer and does not read at first (QG-3); if a partial write is still not observed, add a send-buffer setting to the library, which needs a spec change | Max Reznik |
+| `GNAT.Sockets.Thin` and `System.OS_Constants` are GNAT-internal and may change between GNAT versions | Medium | Used only in `Network.Linux` (`System.OS_Constants` also in its specification for the errno mapping, ADR-0003); CI builds with a fresh toolchain on every push | Max Reznik |
 | `gnatprove` is taken from `PATH` without a pinned version, so CI and the maintainer's machine may prove differently or at different speeds | Medium | CI prints `gnatprove --version`; the maintainer's machine is the reference for N6 (§2, §7) | Max Reznik |
+| Data that arrives after both directions are closed makes Linux answer the peer with a reset, which can discard bytes still waiting in the send buffer | Low | The library discards data already received right before closing the descriptor (§8 Close operations); Listeners that need every byte delivered close output first and wait for input closed | Max Reznik |
 | gnatprove FSF 16.2 fails («ill-formed JSON file … for data representation») on tagged records with components declared inside a generic package | Low | Keep such types outside the generic (§5); report upstream if it blocks | Max Reznik |
 | Code ported from the MIT-licensed prototype must carry this crate's licence | Low | Relicense on porting (sole author), SPDX headers checked by REUSE (§2) | Max Reznik |
 
 **Accepted debt (acceptable in v1, plan to fix later):**
-- Owning Listener values and the connection (Stream) state live in a plain bounded array of slot records; v1 uses no `sparklib` container until one that accepts owning elements is found (§1 ¶4, §2, ADR-0001; owner decisions 2026-12-11 and 2026-12-12).
+- Owning Listener values and the connection (Stream) state live in a plain bounded array of slot records; v1 uses no container (spec §1, §2, ADR-0001).
 - Stream layers are chosen at compile time only; a Listener cannot own another Listener through an access value (ADR-0002).
 - No in-memory stream implementation in v1 (ADR-0002).
-- `Request_Write` / `Request_Read` work only between event-processing calls; a proxy wakes the other connection one loop turn later (ADR-0005).
+- No way to wake a connection: a Listener that returns from can write without writing, or stops reading before a read returns zero bytes, gets no further event for that direction until the kernel reports a new transition to ready; a proxy between two connections cannot be written in v1 (ADR-0005 deprecated, owner decision 2026-12-12; spec §2 does not guarantee progress).
+- A Manager that is never shut down keeps its descriptors until the process exits; SPARK has no finalization (ADR-0006).
 
 ## 12. Glossary
 
@@ -459,7 +491,7 @@ Terms from [CONTEXT.md](../../../CONTEXT.md) used in this document: Application 
 | Stream | One bidirectional byte connection to a remote peer; here a limited interface (CONTEXT; ADR-0002). |
 | Trusted contract | A contract on an operating-system call that the proof assumes (CONTEXT). |
 | Slot *(new)* | One entry of the Manager's bounded array: an owned Listener, its connection state, readiness and pending-event flags (ADR-0001, ADR-0004). |
-| Connection identifier *(new)* | `Connection_Id`, the value Connect returns: slot index plus generation counter, used only to request events (ADR-0005). |
+| Open Manager *(new)* | A Manager between a successful Initialize and Shutdown; every operation except Initialize requires it (ADR-0006). |
 | Pending event *(new)* | A flag in a slot saying an event is due for delivery after the running callback returns (ADR-0004). |
 | Proof instantiation *(new)* | `Network.Proof_Instantiation`, the library's own instantiation of the generic package with an arbitrary Context (spec US-07, §5). |
 | Trusted-contract list *(new)* | The specification of `Network.Linux`, which holds every trusted contract (ADR-0003). |
