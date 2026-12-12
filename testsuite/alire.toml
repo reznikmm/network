@@ -26,7 +26,7 @@ development.contracts = "Yes"
 "network" = "development"
 
 [[depends-on]]
-trendy_test = "^0"
+trendy_test = "~0.0.4"
 network = "*"
 
 [[pins]]

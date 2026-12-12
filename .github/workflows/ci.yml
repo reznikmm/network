@@ -20,8 +20,12 @@ jobs:
         uses: actions/checkout@v4
 
       # Installs alr and, through it, the GNAT toolchain used by every step.
+      # alr 2.1 reads the community index stable-1.4.0, the first with
+      # trendy_test 0.0.4 (Operation.Assert), which the testsuite needs.
       - name: Set up Alire
         uses: alire-project/setup-alire@v4
+        with:
+          version: "2.1.1"
 
       # gnatprove is not part of the default GNAT toolchain. The Alire
       # "gnatprove" binary crate is installed with its own prefix and put on
