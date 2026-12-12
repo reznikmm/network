@@ -63,4 +63,4 @@ Owner's reason for setting can read instead of peeking: a read inside the Listen
 
 - Spec: [[../spec.md]] US-02, AC-05, AC-06, AC-08a, AC-14, §1 ¶4 (OQ-3), §8
 - SAD: [[../sad.md]] §6 flow 5, §8, §11, §12
-- Related ADR: [[0003-bind-the-kernel-through-one-trusted-package-on-gnat-sockets-thin]], [[0004-deliver-edge-triggered-readiness-through-pending-flags-per-slot]]
+- Related ADR: [[0003-bind-the-kernel-through-one-trusted-package-with-direct-libc-imports]], [[0004-deliver-edge-triggered-readiness-through-pending-flags-per-slot]]
