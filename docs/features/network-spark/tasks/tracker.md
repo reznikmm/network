@@ -11,7 +11,7 @@
 | T1 | Define Error kinds and their descriptions in Network.Errors and store the proof settings in network.gpr | domain | Max Reznik | S | — | done | COMMIT |
 | T2 | Parse the "a.b.c.d:port" address text in Network.Addresses | domain | Max Reznik | S | — | done | COMMIT |
 | T3 | Declare the Stream limited interface in Network.Streams | domain | Max Reznik | S | — | done | COMMIT |
-| T4 | Bind the socket calls with trusted contracts and map errno to Error kinds in Network.Linux | infra | Max Reznik | M | T1, T2 | todo | — |
+| T4 | Bind the socket calls with trusted contracts and map errno to Error kinds in Network.Linux | infra | Max Reznik | M | T1, T2 | done | COMMIT |
 | T5 | Bind the epoll calls with trusted contracts in Network.Linux | infra | Max Reznik | S | T4 | todo | — |
 | T6 | Build the loopback test peer and the open-descriptor counter in the testsuite | tests | Max Reznik | M | — | done | COMMIT |
 | T7 | Wrap the epoll set in Network.Polls: create, register, wait with a timeout, close | infra | Max Reznik | M | T5 | todo | — |

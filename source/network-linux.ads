@@ -1,0 +1,194 @@
+--  SPDX-FileCopyrightText: 2026 Max Reznik <reznikmm@gmail.com>
+--
+--  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+------------------------------------------------------------------
+
+--  The trusted-contract list (spec N2, AC-14; ADR-0003). This specification
+--  is analysed; its body (SPARK_Mode => Off) is the only library code outside
+--  the analysis and calls the Linux kernel through libc. Each subprogram
+--  names its manual page and what its contract assumes. Assumptions common
+--  to every subprogram:
+--
+--  * Global => null: a call affects only the kernel object named by its
+--    descriptor, and nothing the proof sees besides its parameters.
+--  * errno is read right after a failed call, before any other call, and a
+--    failed call sets it to a positive value.
+--  * Code = 0 means the call succeeded; otherwise Code is the errno value,
+--    and a contract never excludes a failure that the manual page lists.
+
+with Ada.Streams;
+with Interfaces.C;
+
+pragma Warnings (Off, "* is an internal GNAT unit");
+pragma Warnings (Off, "use of this unit is non-portable*");
+--  System.OS_Constants is used on purpose for the errno values and flags
+--  (ADR-0003; sad.md §11, risk «System.OS_Constants»)
+
+with System.OS_Constants;
+
+pragma Warnings (On, "* is an internal GNAT unit");
+pragma Warnings (On, "use of this unit is non-portable*");
+
+with Network.Addresses;
+with Network.Errors;
+
+private package Network.Linux
+  with SPARK_Mode
+is
+   pragma Preelaborate;
+
+   use type Ada.Streams.Stream_Element_Offset;
+   use type Interfaces.C.int;
+   use type Network.Errors.Operating_System_Code;
+
+   subtype Descriptor is Interfaces.C.int range -1 .. Interfaces.C.int'Last;
+   --  A file descriptor, or No_Descriptor
+
+   subtype Open_Descriptor is Descriptor range 0 .. Descriptor'Last;
+
+   No_Descriptor : constant Descriptor := -1;
+
+   In_Progress : constant := System.OS_Constants.EINPROGRESS;
+   --  A non-blocking connect has started and completes later
+
+   Try_Again : constant := System.OS_Constants.EAGAIN;
+   --  A non-blocking call has nothing to do for now (EWOULDBLOCK too)
+
+   ENFILE : constant := 23;
+   --  Too many open files in the system (Linux errno.h); not defined in
+   --  System.OS_Constants
+
+   ENOSPC : constant := 28;
+   --  No space left on device (Linux errno.h), reported when an epoll watch
+   --  limit is hit; not defined in System.OS_Constants
+
+   function To_Error
+     (Code : Network.Errors.Operating_System_Code) return Network.Errors.Error
+   is ((Kind =>
+          (case Code is
+             when System.OS_Constants.ECONNREFUSED => Network.Errors.Refused,
+             when System.OS_Constants.ENETUNREACH
+                | System.OS_Constants.EHOSTUNREACH
+                | System.OS_Constants.ENETDOWN
+                | System.OS_Constants.EHOSTDOWN    =>
+               Network.Errors.Unreachable,
+             when System.OS_Constants.ETIMEDOUT    => Network.Errors.Timed_Out,
+             when System.OS_Constants.ECONNRESET
+                | System.OS_Constants.EPIPE
+                | System.OS_Constants.ECONNABORTED => Network.Errors.Reset,
+             when System.OS_Constants.EMFILE
+                | ENFILE
+                | System.OS_Constants.ENOBUFS
+                | System.OS_Constants.ENOMEM
+                | ENOSPC                           =>
+               Network.Errors.Resources_Exhausted,
+             when others                           => Network.Errors.Other),
+        Code => Code));
+   --  The operating-system codes to Error kinds table of sad.md §8 (spec
+   --  AC-09): an unrecognised code becomes Other, and the code is kept.
+
+   procedure Open_Socket
+     (Socket : out Descriptor; Code : out Network.Errors.Operating_System_Code)
+   with
+     Global => null,
+     Post   =>
+       (if Code = 0
+        then Socket in Open_Descriptor
+        else Socket = No_Descriptor);
+   --  socket(2) for an IPv4 TCP stream socket (AF_INET, SOCK_STREAM), then
+   --  ioctl(2) FIONBIO to make it non-blocking. socket(2) may fail with
+   --  EACCES, EAFNOSUPPORT, EINVAL, EMFILE, ENFILE, ENOBUFS, ENOMEM,
+   --  EPROTONOSUPPORT; ioctl(2) with EBADF, EFAULT, EINVAL, ENOTTY. When
+   --  ioctl(2) fails, the socket is closed and Code is the ioctl(2) errno.
+   --  Assumes: a successful socket(2) returns a descriptor >= 0.
+
+   procedure Connect
+     (Socket  : Open_Descriptor;
+      Address : Network.Addresses.Address;
+      Code    : out Network.Errors.Operating_System_Code)
+   with Global => null;
+   --  connect(2) to the IPv4 Address on a non-blocking socket. Code 0: the
+   --  connection is established at once; In_Progress: it completes later
+   --  and Get_Pending_Error tells the outcome; any other code is a failure
+   --  (connect(2) lists EACCES, EPERM, EADDRINUSE, EADDRNOTAVAIL,
+   --  EAFNOSUPPORT, EAGAIN, EALREADY, EBADF, ECONNREFUSED, EFAULT, EINTR,
+   --  EISCONN, ENETUNREACH, ENOTSOCK, EPROTOTYPE, ETIMEDOUT, and other codes
+   --  of the protocol, such as EHOSTUNREACH). No code is excluded.
+
+   procedure Get_Pending_Error
+     (Socket  : Open_Descriptor;
+      Pending : out Network.Errors.Operating_System_Code;
+      Code    : out Network.Errors.Operating_System_Code)
+   with Global => null, Post => (if Code /= 0 then Pending = 0);
+   --  getsockopt(2) SOL_SOCKET, SO_ERROR: reads and clears the pending error
+   --  of the socket, 0 if none (for a connect in progress: 0 also while it
+   --  has not completed). getsockopt(2) may fail with EBADF, EFAULT, EINVAL,
+   --  ENOPROTOOPT, ENOTSOCK. Assumes: a pending error is never negative.
+
+   procedure Receive
+     (Socket : Open_Descriptor;
+      Data   : in out Ada.Streams.Stream_Element_Array;
+      Last   : out Ada.Streams.Stream_Element_Offset;
+      Code   : out Network.Errors.Operating_System_Code)
+   with
+     Global => null,
+     Pre    =>
+       Data'Length > 0
+       and then Data'First > Ada.Streams.Stream_Element_Offset'First,
+     Post   =>
+       (if Code = 0
+        then Last in Data'First - 1 .. Data'Last
+        else Last = Data'First - 1);
+   --  recv(2) without flags into Data (Data'First .. Last). Code 0 and
+   --  Last = Data'First - 1: end of input. Try_Again: no data for now. Any
+   --  other code is a failure (recv(2) lists EAGAIN, EWOULDBLOCK, EBADF,
+   --  ECONNREFUSED, EFAULT, EINTR, EINVAL, ENOMEM, ENOTCONN, ENOTSOCK, and
+   --  pending socket errors such as ECONNRESET and ETIMEDOUT). Assumes: recv
+   --  never returns more bytes than Data'Length.
+
+   procedure Send
+     (Socket : Open_Descriptor;
+      Data   : Ada.Streams.Stream_Element_Array;
+      Last   : out Ada.Streams.Stream_Element_Offset;
+      Code   : out Network.Errors.Operating_System_Code)
+   with
+     Global => null,
+     Pre    =>
+       Data'Length > 0
+       and then Data'First > Ada.Streams.Stream_Element_Offset'First,
+     Post   =>
+       (if Code = 0
+        then Last in Data'First - 1 .. Data'Last
+        else Last = Data'First - 1);
+   --  send(2) with MSG_NOSIGNAL of Data; Data (Data'First .. Last) was
+   --  accepted. Try_Again: no room for now. Any other code is a failure
+   --  (send(2) lists EACCES, EAGAIN, EWOULDBLOCK, EALREADY, EBADF,
+   --  ECONNRESET, EDESTADDRREQ, EFAULT, EINTR, EINVAL, EISCONN, EMSGSIZE,
+   --  ENOBUFS, ENOMEM, ENOTCONN, ENOTSOCK, EOPNOTSUPP, EPIPE). With
+   --  MSG_NOSIGNAL a write to an ended connection returns EPIPE and raises
+   --  no SIGPIPE. Assumes: send never reports more bytes than Data'Length.
+
+   type Shutdown_Direction is (Reading, Writing, Both);
+   --  SHUT_RD, SHUT_WR and SHUT_RDWR
+
+   procedure Shutdown
+     (Socket    : Open_Descriptor;
+      Direction : Shutdown_Direction;
+      Code      : out Network.Errors.Operating_System_Code)
+   with Global => null;
+   --  shutdown(2). May fail with EBADF, EINVAL, ENOTCONN, ENOTSOCK. No code
+   --  is excluded.
+
+   procedure Close
+     (Socket : in out Descriptor;
+      Code   : out Network.Errors.Operating_System_Code)
+   with
+     Global => null,
+     Pre    => Socket in Open_Descriptor,
+     Post   => Socket = No_Descriptor;
+   --  close(2). May fail with EBADF, EINTR, EIO, ENOSPC, EDQUOT; on Linux
+   --  the descriptor is released even then, so it is never closed again and
+   --  Socket becomes No_Descriptor in every case (close(2), «Dealing with
+   --  error returns from close()»).
+
+end Network.Linux;

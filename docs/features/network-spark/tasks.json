@@ -76,7 +76,7 @@
         "testsuite/src/network-linux_tests.adb"
       ],
       "file": "docs/features/network-spark/tasks/t04-bind-socket-calls-and-map-errno.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T5",

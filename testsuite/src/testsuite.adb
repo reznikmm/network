@@ -3,6 +3,7 @@
 --  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 with Network.Address_Tests;
+with Network.Linux_Tests;
 with Test_Errors;
 with Test_Init;
 with Test_Loopback_Peers;
@@ -19,7 +20,12 @@ procedure Testsuite is
       Test_Loopback_Peers.Test_Refused'Access,
       Test_Loopback_Peers.Test_Slow_Reader'Access,
       Test_Loopback_Peers.Test_Sink'Access,
-      Test_Loopback_Peers.Test_Descriptor_Count'Access];
+      Test_Loopback_Peers.Test_Descriptor_Count'Access,
+      Network.Linux_Tests.Test_Error_Mapping'Access,
+      Network.Linux_Tests.Test_Open_Close'Access,
+      Network.Linux_Tests.Test_Connect_Refused'Access,
+      Network.Linux_Tests.Test_Exchange'Access,
+      Network.Linux_Tests.Test_Send_After_Reset'Access];
 begin
    Trendy_Test.Register (Tests);
    Trendy_Test.Reports.Print_Basic_Report (Trendy_Test.Run);
