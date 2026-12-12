@@ -51,7 +51,8 @@ procedure Testsuite is
       Test_Managers.Test_No_Free_Slot'Access,
       Test_Managers.Test_Connected'Access,
       Test_Managers.Test_Close_In_Write'Access,
-      Test_Managers.Test_Timeout'Access];
+      Test_Managers.Test_Timeout'Access,
+      Test_Managers.Test_Shutdown'Access];
 begin
    Trendy_Test.Register (Tests);
    Trendy_Test.Reports.Print_Basic_Report (Trendy_Test.Run);

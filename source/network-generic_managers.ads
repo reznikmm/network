@@ -160,6 +160,15 @@ package Network.Generic_Managers with SPARK_Mode is
    --  pending events one at a time until none remain (spec AC-17). May
    --  return before Timeout when a signal interrupts the wait.
 
+   procedure Shutdown
+     (Self : in out Manager; Context : in out Generic_Managers.Context)
+   with
+     Global => null,
+     Pre    => Is_Open (Self),
+     Post   => not Is_Open (Self) and not Holds_Listeners (Self);
+   --  Ends every connection, frees every Listener, closes every descriptor
+   --  and the epoll set; the Manager may be opened again (spec AC-18).
+
 private
 
    use type Network.Connections.Connection_State;

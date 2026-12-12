@@ -208,6 +208,25 @@ is
       end if;
    end End_Input;
 
+   ------------
+   -- Finish --
+   ------------
+
+   procedure Finish (Self : in out Connection) is
+   begin
+      case Self.Data.State is
+         when Connecting        =>
+            Self.Data.Rejection := (Kind => Network.Errors.Other, Code => 0);
+            Release (Self, Input_Ended => False, Output_Ended => False);
+
+         when Connected         =>
+            Close (Self);
+
+         when Closed | Released =>
+            null;
+      end case;
+   end Finish;
+
    ----------
    -- Fail --
    ----------

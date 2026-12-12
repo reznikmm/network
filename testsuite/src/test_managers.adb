@@ -7,6 +7,7 @@ with Ada.Streams;
 
 with GNAT.Sockets;
 
+with Descriptor_Counters;
 with Loopback_Peers;
 with Network.Errors;
 with Network.Generic_Managers;
@@ -39,6 +40,10 @@ package body Test_Managers is
       --  A callback is running now
       Nested    : Boolean := False;
       --  A callback was called while another was running
+      Rejection : Network.Errors.Optional_Error;
+      --  The error of the last rejected
+      End_Error : Boolean := False;
+      --  An input closed or output closed came with an error
    end record;
 
    package Managers is new Network.Generic_Managers (Test_Context);
@@ -190,6 +195,7 @@ package body Test_Managers is
       Context : in out Test_Context) is
    begin
       Enter (Context, Input_Closed);
+      Context.End_Error := Context.End_Error or Error.Is_Error;
       Leave (Context);
    end Input_Closed;
 
@@ -205,6 +211,7 @@ package body Test_Managers is
       Context : in out Test_Context) is
    begin
       Enter (Context, Output_Closed);
+      Context.End_Error := Context.End_Error or Error.Is_Error;
       Leave (Context);
    end Output_Closed;
 
@@ -219,6 +226,7 @@ package body Test_Managers is
       Context : in out Test_Context) is
    begin
       Enter (Context, Rejected);
+      Context.Rejection := (Is_Error => True, Value => Error);
       Leave (Context);
    end Rejected;
 
@@ -302,6 +310,7 @@ package body Test_Managers is
       Managers.Process_Events (Manager, Context, 0.0);
       Op.Assert (Context.Counts (Connected) = 1);
       Op.Assert (Context.Callbacks = Total_Callbacks);
+      Managers.Shutdown (Manager, Context);
       Loopback_Peers.Stop (Peer);
    end Test_Connected;
 
@@ -335,8 +344,70 @@ package body Test_Managers is
       Op.Assert (Context.Counts (Output_Closed) = 1);
       Op.Assert (Context.Counts (Closed) = 1);
       Op.Assert (not Managers.Holds_Listeners (Manager));
+      Managers.Shutdown (Manager, Context);
       Loopback_Peers.Stop (Peer);
    end Test_Close_In_Write;
+
+   -------------------
+   -- Test_Shutdown --
+   -------------------
+
+   procedure Test_Shutdown (Op : in out Trendy_Test.Operation'Class) is
+      Before     : constant Natural := Descriptor_Counters.Count;
+      Peer       : Loopback_Peers.Peer;
+      Manager    : Managers.Manager (Capacity => 2);
+      Connecting : Managers.Listener_Access := new Recording_Listener;
+      Connected  : Managers.Listener_Access := new Recording_Listener;
+      Context    : Test_Context;
+      Error      : Network.Errors.Optional_Error;
+   begin
+      Op.Register (Parallelize => False);
+      Total_Callbacks := 0;
+
+      Loopback_Peers.Start (Peer, Loopback_Peers.Sink);
+      Managers.Initialize (Manager, Error);
+      Op.Assert (not Error.Is_Error);
+
+      Managers.Connect
+        (Manager, Text (Loopback_Peers.Port (Peer)), Connected, Error);
+      Op.Assert (not Error.Is_Error);
+      Process_Until (Op, Manager, Context, Can_Write);
+
+      --  No event processing after this Connect: the connection is still
+      --  connecting for the library.
+      Managers.Connect
+        (Manager, Text (Loopback_Peers.Port (Peer)), Connecting, Error);
+      Op.Assert (not Error.Is_Error);
+
+      Context.Counts := [others => 0];
+      Managers.Shutdown (Manager, Context);
+      Op.Assert (not Context.Nested);
+      Op.Assert (not Managers.Is_Open (Manager));
+      Op.Assert (not Managers.Holds_Listeners (Manager));
+      Op.Assert (Context.Counts (Rejected) = 1);
+      Op.Assert (Context.Rejection.Is_Error);
+
+      if Context.Rejection.Is_Error then
+         Op.Assert (Context.Rejection.Value.Kind = Network.Errors.Other);
+         Op.Assert (Context.Rejection.Value.Code = 0);
+      end if;
+
+      Op.Assert (Context.Counts (Input_Closed) = 1);
+      Op.Assert (Context.Counts (Output_Closed) = 1);
+      Op.Assert (Context.Counts (Closed) = 1);
+      Op.Assert (Context.Counts (Can_Read) = 0);
+      Op.Assert (Context.Counts (Can_Write) = 0);
+      Op.Assert (not Context.End_Error);
+
+      Loopback_Peers.Stop (Peer);
+      Op.Assert (Descriptor_Counters.Count = Before);
+
+      Managers.Initialize (Manager, Error);
+      Op.Assert (not Error.Is_Error);
+      Op.Assert (Managers.Is_Open (Manager));
+      Managers.Shutdown (Manager, Context);
+      Op.Assert (Descriptor_Counters.Count = Before);
+   end Test_Shutdown;
 
    ------------------
    -- Test_Timeout --
@@ -367,6 +438,7 @@ package body Test_Managers is
       Op.Assert (Elapsed >= 0.2);
       Op.Assert (Elapsed < 0.5);
       Op.Assert (Context.Callbacks = 0);
+      Managers.Shutdown (Manager, Context);
    end Test_Timeout;
 
    ---------------------
@@ -376,6 +448,7 @@ package body Test_Managers is
    procedure Test_Initialize (Op : in out Trendy_Test.Operation'Class) is
       Manager : Managers.Manager (Capacity => 2);
       Error   : Network.Errors.Optional_Error;
+      Context : Test_Context;
    begin
       Op.Register (Parallelize => False);
 
@@ -386,6 +459,7 @@ package body Test_Managers is
       Op.Assert (not Error.Is_Error);
       Op.Assert (Managers.Is_Open (Manager));
       Op.Assert (not Managers.Holds_Listeners (Manager));
+      Managers.Shutdown (Manager, Context);
    end Test_Initialize;
 
    --------------------------
@@ -396,6 +470,7 @@ package body Test_Managers is
       Manager  : Managers.Manager (Capacity => 2);
       Listener : Managers.Listener_Access := new Recording_Listener;
       Error    : Network.Errors.Optional_Error;
+      Context  : Test_Context;
 
       procedure Check (Address : String);
       --  Connect to Address gives Invalid_Address with code 0
@@ -432,6 +507,7 @@ package body Test_Managers is
 
       Op.Assert (not Managers.Holds_Listeners (Manager));
       Managers.Free (Listener);
+      Managers.Shutdown (Manager, Context);
    end Test_Invalid_Address;
 
    -----------------------
@@ -444,6 +520,7 @@ package body Test_Managers is
       First   : Managers.Listener_Access := new Recording_Listener;
       Second  : Managers.Listener_Access := new Recording_Listener;
       Error   : Network.Errors.Optional_Error;
+      Context : Test_Context;
    begin
       Op.Register (Parallelize => False);
 
@@ -468,6 +545,8 @@ package body Test_Managers is
       end if;
 
       Managers.Free (Second);
+      Managers.Shutdown (Manager, Context);
+      Op.Assert (Context.Counts (Rejected) = 1);
       Loopback_Peers.Stop (Peer);
    end Test_No_Free_Slot;
 

@@ -220,10 +220,25 @@ is
 
    overriding
    procedure Close (Self : in out Connection)
-   with Global => null;
+   with
+     Global => null,
+     Post   =>
+       Self.Is_Input_Closed
+       and Self.Is_Output_Closed
+       and State (Self) = State (Self'Old);
    --  shutdown(2) for both directions, discarding unread data; the
    --  outstanding end events become due without error, and no can read or
    --  can write follows; drops a connected not yet delivered, as Close_Output
+
+   procedure Finish (Self : in out Connection)
+   with
+     Global => null,
+     Post   =>
+       State (Self) /= Connecting
+       and (if State (Self'Old) = Closed then State (Self) = Closed);
+   --  End the connection for the Manager's Shutdown (sad.md flow 7): a
+   --  connecting connection releases its descriptor and makes rejected due
+   --  with kind Other and code 0; a connected one is closed as by Close
 
    procedure Abandon (Self : in out Connection)
    with Global => null, Post => State (Self) = Closed;

@@ -18,12 +18,22 @@ is
    --  Some slot has an event due for delivery
 
    procedure Deliver
-     (Self : in out Slot; Context : in out Generic_Managers.Context)
+     (Self          : in out Slot;
+      Context       : in out Generic_Managers.Context;
+      Terminal_Only : Boolean)
    with Global => null;
    --  Deliver the pending events of the slot one at a time, including those
    --  caused by operations inside callbacks, and free the Listener after its
    --  terminal callback. Only the slot's own Stream is passed to a callback,
-   --  so a callback changes no other slot.
+   --  so a callback changes no other slot. With Terminal_Only (Shutdown),
+   --  can read and can write are dropped, not delivered.
+
+   procedure End_Slot
+     (Self : in out Slot; Context : in out Generic_Managers.Context)
+   with Global => null, Post => Self.Listener = null;
+   --  Shutdown of one slot (sad.md flow 7): rejected for a connecting
+   --  connection, the outstanding end events and closed for a connected
+   --  one, then the Listener is freed
 
    -------------
    -- Connect --
@@ -100,7 +110,9 @@ is
    -------------
 
    procedure Deliver
-     (Self : in out Slot; Context : in out Generic_Managers.Context)
+     (Self          : in out Slot;
+      Context       : in out Generic_Managers.Context;
+      Terminal_Only : Boolean)
    is
       use all type Network.Connections.Event_Kind;
 
@@ -122,10 +134,14 @@ is
                Free (Self.Listener);
 
             when Can_Read      =>
-               Self.Listener.Can_Read (Self.Connection, Context);
+               if not Terminal_Only then
+                  Self.Listener.Can_Read (Self.Connection, Context);
+               end if;
 
             when Can_Write     =>
-               Self.Listener.Can_Write (Self.Connection, Context);
+               if not Terminal_Only then
+                  Self.Listener.Can_Write (Self.Connection, Context);
+               end if;
 
             when Input_Closed  =>
                Self.Listener.Input_Closed (Self.Connection, Error, Context);
@@ -183,8 +199,49 @@ is
       end loop;
 
       for Index in Self.Slots'Range loop
-         Deliver (Self.Slots (Index), Context);
+         Deliver (Self.Slots (Index), Context, Terminal_Only => False);
       end loop;
    end Process_Events;
+
+   --------------
+   -- End_Slot --
+   --------------
+
+   procedure End_Slot
+     (Self : in out Slot; Context : in out Generic_Managers.Context) is
+   begin
+      if Self.Listener /= null then
+         Network.Connections.Finish (Self.Connection);
+         Deliver (Self, Context, Terminal_Only => True);
+
+         if Self.Listener /= null then
+            --  Not reached: Finish makes the terminal event due, and Deliver
+            --  frees the Listener after it. The proof cannot follow the
+            --  callbacks, so release what remains here.
+            Network.Connections.Abandon (Self.Connection);
+            Free (Self.Listener);
+         end if;
+      end if;
+   end End_Slot;
+
+   --------------
+   -- Shutdown --
+   --------------
+
+   procedure Shutdown
+     (Self : in out Manager; Context : in out Generic_Managers.Context) is
+   begin
+      for Index in Self.Slots'Range loop
+         End_Slot (Self.Slots (Index), Context);
+
+         pragma
+           Loop_Invariant
+             (for all Done in Self.Slots'First .. Index =>
+                Self.Slots (Done).Listener = null);
+         pragma Loop_Invariant (Is_Open (Self));
+      end loop;
+
+      Network.Polls.Close (Self.Poll);
+   end Shutdown;
 
 end Network.Generic_Managers;

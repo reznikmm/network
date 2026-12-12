@@ -31,4 +31,10 @@ package Test_Managers is
    --  A zero timeout returns at once; 0.2 s waits at least 0.2 s and not
    --  much longer (AC-17)
 
+   procedure Test_Shutdown (Op : in out Trendy_Test.Operation'Class);
+   --  Shutdown rejects a connecting connection with Other and code 0, ends
+   --  a connected one with input closed, output closed and closed without
+   --  error, frees every Listener and closes every descriptor; Initialize
+   --  then succeeds again (AC-18)
+
 end Test_Managers;

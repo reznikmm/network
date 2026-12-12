@@ -271,7 +271,7 @@
         "testsuite/src/test_managers.adb"
       ],
       "file": "docs/features/network-spark/tasks/t13-manager-shutdown.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T14",
