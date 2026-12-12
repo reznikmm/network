@@ -13,7 +13,7 @@ ticket: "network-spark"
 - **Date:** 2026-12-11
 - **Deciders:** Max Reznik (Library maintainer), with Claude during the design walk
 - **Amended:** 2026-12-12 — after clarify a read or write reports only a byte count (spec AC-04, AC-05); the readiness flag is cleared on the kernel's "try again"; event processing per spec AC-17; no wake-up in v1 (ADR-0005 deprecated).
-- **Amended:** 2026-12-12 — spec US-02, AC-04 and AC-05 now promise can read and can write at least once per transition to ready and allow extra ones with no upper bound; after close input, any zero-byte read sets pending input closed and the library peeks for remaining input after the callback (ADR-0007).
+- **Amended:** 2026-12-12 — spec US-02, AC-04 and AC-05 now promise can read and can write at least once per transition to ready and allow extra ones with no upper bound; after close input, any zero-byte read sets pending input closed, and if the callback that called close input returns before such a read, the Manager sets pending can read itself (ADR-0007).
 
 ## Context
 
@@ -52,4 +52,4 @@ The spec requires at least one readiness event per transition to ready (extra on
 
 - Spec: [[../spec.md]] US-02, AC-04, AC-05, AC-06, AC-16, AC-17, N5
 - SAD: [[../sad.md]] §4, §6
-- Related ADR: [[0001-move-listeners-into-a-bounded-slot-array]], [[0003-bind-the-kernel-through-one-trusted-package-on-gnat-sockets-thin]], [[0007-shut-down-reading-on-close-input-and-peek-for-remaining-input]]
+- Related ADR: [[0001-move-listeners-into-a-bounded-slot-array]], [[0003-bind-the-kernel-through-one-trusted-package-on-gnat-sockets-thin]], [[0007-shut-down-reading-on-close-input-and-deliver-can-read-until-a-read-returns-zero]]
