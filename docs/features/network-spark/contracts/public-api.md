@@ -224,8 +224,8 @@ package Network.Generic_Managers with SPARK_Mode is
    with
      Global    => null,
      Pre'Class =>
-       not Network.Streams.Is_Input_Closed (Stream)
-       and not Network.Streams.Is_Output_Closed (Stream);
+       not Stream.Is_Input_Closed
+       and not Stream.Is_Output_Closed;
 
    procedure Rejected
      (Self    : in out Listener;
@@ -240,7 +240,7 @@ package Network.Generic_Managers with SPARK_Mode is
       Context : in out Generic_Managers.Context) is abstract
    with
      Global    => null,
-     Pre'Class => not Network.Streams.Is_Input_Closed (Stream);
+     Pre'Class => not Stream.Is_Input_Closed;
 
    procedure Can_Write
      (Self    : in out Listener;
@@ -248,7 +248,7 @@ package Network.Generic_Managers with SPARK_Mode is
       Context : in out Generic_Managers.Context) is abstract
    with
      Global    => null,
-     Pre'Class => not Network.Streams.Is_Output_Closed (Stream);
+     Pre'Class => not Stream.Is_Output_Closed;
 
    procedure Input_Closed
      (Self    : in out Listener;
@@ -257,7 +257,7 @@ package Network.Generic_Managers with SPARK_Mode is
       Context : in out Generic_Managers.Context) is abstract
    with
      Global    => null,
-     Pre'Class => Network.Streams.Is_Input_Closed (Stream);
+     Pre'Class => Stream.Is_Input_Closed;
 
    procedure Output_Closed
      (Self    : in out Listener;
@@ -266,7 +266,7 @@ package Network.Generic_Managers with SPARK_Mode is
       Context : in out Generic_Managers.Context) is abstract
    with
      Global    => null,
-     Pre'Class => Network.Streams.Is_Output_Closed (Stream);
+     Pre'Class => Stream.Is_Output_Closed;
 
    procedure Closed
      (Self    : in out Listener;
