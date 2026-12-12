@@ -2,7 +2,7 @@
 status: Accepted
 owner: "Max Reznik"
 reviewers: []
-updated_at: "2026-12-11"
+updated_at: "2026-12-12"
 feature_size: "S"
 ticket: "network-spark"
 ---
@@ -12,6 +12,7 @@ ticket: "network-spark"
 - **Status:** Accepted
 - **Date:** 2026-12-11
 - **Deciders:** Max Reznik (Library maintainer), with Claude during the design walk
+- **Amended:** 2026-12-12 — the errno to Error kind mapping moved into the analysed specification; `send` uses `MSG_NOSIGNAL`; the closed set of Error kinds from spec AC-09.
 
 ## Context
 
@@ -33,7 +34,7 @@ The library calls the Linux kernel (`socket`, `connect`, `getsockopt`, `recv`, `
 
 ## Decision outcome
 
-**Chosen:** Option 1, with the body built on `GNAT.Sockets.Thin` (`C_Socket`, `C_Connect`, `C_Getsockopt`, `C_Recv`, `C_Sendto`, `C_Shutdown`, `C_Close`, `Socket_Ioctl`, `Socket_Errno`), `GNAT.Sockets.Thin_Common` (address records) and `System.OS_Constants` (error codes and flags), plus a direct import of `epoll_create1`, `epoll_ctl` and `epoll_wait`, which GNAT does not bind. It is the simplest to write and review, keeps the Context the only global path visible to Application developers, and makes the specification itself the single trusted-contract list. Option 2 is the usual SPARK way to model input-output, and it was rejected for that reason only in this context: its `Kernel` state belongs to the library, not to the Context, and would appear as a second global path next to the Context in the contracts of the Application developer's code (against CONTEXT.md and spec US-05, AC-11); the owner also chose option 1 as the simpler start for a first SPARK project. Option 3 adds a second language.
+**Chosen:** Option 1, with the body built on `GNAT.Sockets.Thin` (`C_Socket`, `C_Connect`, `C_Getsockopt`, `C_Recv`, `C_Sendto`, `C_Shutdown`, `C_Close`, `Socket_Ioctl`, `Socket_Errno`), `GNAT.Sockets.Thin_Common` (address records) and `System.OS_Constants` (error codes and flags), plus a direct import of `epoll_create1`, `epoll_ctl` and `epoll_wait`, which GNAT does not bind. The mapping from `errno` to the closed set of Error kinds (spec AC-09; table in SAD §8) is an expression function in the SPARK specification over named numbers from `System.OS_Constants` (plus local named numbers for `ENFILE` and `ENOSPC`, which that unit does not define), so the proof tool analyses it; the body only reads `errno` right after each call. `send` is called with `MSG_NOSIGNAL`, so a write to a reset connection returns `EPIPE` instead of raising `SIGPIPE`. It is the simplest to write and review, keeps the Context the only global path visible to Application developers, and makes the specification itself the single trusted-contract list. Option 2 is the usual SPARK way to model input-output, and it was rejected for that reason only in this context: its `Kernel` state belongs to the library, not to the Context, and would appear as a second global path next to the Context in the contracts of the Application developer's code (against CONTEXT.md and spec US-05); the owner also chose option 1 as the simpler start for a first SPARK project. Option 3 adds a second language.
 
 ## Consequences
 
@@ -44,7 +45,7 @@ The library calls the Linux kernel (`socket`, `connect`, `getsockopt`, `recv`, `
 
 **Negative**
 - `Global => null` is itself an assumption ("the call affects only the kernel object named by its descriptor"); it must be written in the list.
-- `GNAT.Sockets.Thin` says it "should not be directly with'ed by an applications program", and `System.OS_Constants` is a GNAT-internal unit: both may change between GNAT versions (SAD §11).
+- `GNAT.Sockets.Thin` says it "should not be directly with'ed by an applications program", and `System.OS_Constants` is a GNAT-internal unit (used by the specification too, for the mapping): both may change between GNAT versions (SAD §11).
 - `errno` must be read immediately after each call inside the body; a missed read would report a wrong Error kind.
 
 **Neutral**
