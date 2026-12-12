@@ -441,6 +441,11 @@ sequenceDiagram
             Listener->>Connections: read until a read returns zero bytes, or stop early
             Note over Listener,Connections: the first zero-byte read sets pending input closed, without error or with the Error kind of a failure
         end
+        alt a read returned zero bytes
+            Managers->>Listener: input closed, without error or with the Error kind of a failure
+        else the Listener stopped before a read returned zero bytes
+            Note over Managers,Listener: no input closed, the next arrival of data brings can read again, otherwise the connection stays open until Shutdown (spec AC-08a, AC-18)
+        end
     else close output
         Listener->>Connections: close output
         Connections->>Linux: shutdown for writing
@@ -448,16 +453,18 @@ sequenceDiagram
         Connections-->>Listener: returns at once, without waiting for the peer
         Note over Listener,Connections: input still being read is not discarded
         Listener-->>Managers: callback returns
+        Managers->>Listener: output closed, without error
+        Note over Managers,Listener: input closed comes later, when a read returns zero bytes after the peer ends its output or the connection fails
     else close both directions
         Listener->>Connections: close
         Connections->>Linux: shutdown for reading and writing
         Connections->>Connections: mark both closed, discard unread data, set both pending end events
         Connections-->>Listener: returns at once, without waiting for the peer
         Listener-->>Managers: callback returns
+        Managers->>Listener: input closed and output closed, without error and without any further can read
     end
     Note over Listener,Connections: close output and close report the closed direction at once (the postcondition of the operation), after close input the Stream reports input open until input closed is delivered, no callback runs inside an operation
-    Managers->>Listener: input closed and or output closed, each at most once, without error unless a failure was found
-    opt both directions are now closed
+    opt both directions are now closed, each end event delivered at most once
         Connections->>Linux: discard received data, remove from epoll, close the descriptor
         Managers->>Listener: closed, the last event
         Managers->>Managers: free the Listener and the slot
