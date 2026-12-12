@@ -1,0 +1,482 @@
+---
+status: Draft
+owner: "Max Reznik"
+reviewers: ["Max Reznik"]
+updated_at: "2026-12-12"
+feature_size: "S"
+target_surface: library-sdk
+contract_version: "0.1.0-dev"
+derived_from:
+  - spec.md (US-01..US-08, AC-01..AC-18, N1..N6)
+  - sad.md (§4, §5, §6 flows 1-7, §8)
+  - adr/0001, adr/0002, adr/0003, adr/0004, adr/0006
+---
+
+# Public API contract — network-spark
+
+<!-- Derived, never hand-typed: spec.md §4/§5 + sad.md §4/§5/§6/§8 + Accepted ADRs → this file.
+     Field-by-field origins and the drift checklist live in api-sync-report.md next to this file.
+     No data-model.md: the library has no data store (sad.md §6 notes), so there is no schema to
+     derive from; every type below traces to the spec, the SAD or an ADR. -->
+
+## 1. Purpose
+
+Ada code that talks to the network through the socket package shipped with the compiler must expect an exception from most calls and cannot be proved. This contract is the public Ada surface of `network` v1: an asynchronous TCP client for numeric IPv4 peers on Linux, written in SPARK and proved at Silver, that reports every failure as an Error kind value and delivers connection and Stream events to application Listeners, with the Context as the only path to application state (spec §1, §2).
+
+The contract is the set of public library units below, their declarations and their SPARK contracts (`Pre`, `Post`, `Pre'Class`, `Post'Class`, `Global`). Everything else is internal and may change without notice.
+
+**Legality check.** A sketch of the three public specifications in §3–§5, with stub bodies, a private `Network.Connections` reached through `private with`, the proof instantiation (§6) and the example client of §9 (all seven callbacks overridden), was run through `gnatprove` FSF 16.2.0 (Why3 1.8.2) at `--level=2` on 2026-12-12: 31 of 31 checks proved, no flow warning, including the absence of a memory leak for the owning Listener access in client code. The sketch is not part of the repository.
+
+## 2. Units
+
+| Unit | Visibility | Contract role | Origin |
+|---|---|---|---|
+| `Network` | public | root package, `Pure` | sad.md §5 |
+| `Network.Errors` | public | Error kinds, operating-system code, `Description` | spec US-04, AC-09, AC-10; sad.md §5, §8 |
+| `Network.Streams` | public | `Stream` limited interface | ADR-0002; sad.md §5 |
+| `Network.Generic_Managers` | public, generic over `Context` | `Listener` interface, `Manager`, `Initialize`, `Connect`, `Process_Events`, `Shutdown` | ADR-0001, ADR-0004, ADR-0006; sad.md §5, §8 |
+| `Network.Proof_Instantiation` | public (Library maintainer) | dedicated proof instantiation with an arbitrary Context | spec US-07, N1; sad.md §5 |
+| `Network.Addresses` | **private** child | parsing of `"a.b.c.d:port"` | sad.md §5 |
+| `Network.Linux` | **private** child | trusted kernel binding; its specification is the trusted-contract list | ADR-0003 |
+| `Network.Polls` | **private** child | `epoll` set, edge events per slot | ADR-0004 |
+| `Network.Connections` | **private** child | TCP implementation of `Stream`, per-connection state machine | sad.md §5 |
+
+Private children are declared `private package`; `Network.Generic_Managers` reaches them through `private with` in its specification and `with` in its body (owner decision, `api` stage, 2026-12-12). Application developers cannot name them, so the trusted-contract list in `Network.Linux` stays reviewable without being part of the API.
+
+## 3. `Network.Errors`
+
+```ada
+package Network.Errors with SPARK_Mode is
+   pragma Pure;
+
+   type Error_Kind is
+     (Invalid_Address,
+      Refused,
+      Unreachable,
+      Timed_Out,
+      Reset,
+      Resources_Exhausted,
+      Other);
+   --  The closed set of v1 (spec AC-09). Which operating-system codes map
+   --  to which kind is fixed in sad.md §8 and implemented in Network.Linux.
+
+   type Operating_System_Code is range 0 .. 2 ** 31 - 1;
+   --  The errno value reported by the kernel, kept as is (also for Other).
+   --  0 when the library itself detected the failure: Invalid_Address, a
+   --  full slot table (Resources_Exhausted), Other caused by Shutdown.
+
+   type Error is record
+      Kind : Error_Kind;
+      Code : Operating_System_Code;
+   end record;
+
+   type Optional_Error (Is_Error : Boolean := False) is record
+      case Is_Error is
+         when True =>
+            Value : Error;
+
+         when False =>
+            null;
+      end case;
+   end record;
+   --  The result of an operation that may succeed, and the cause carried by
+   --  an end event (no error for a graceful end or a local close).
+
+   No_Error : constant Optional_Error := (Is_Error => False);
+
+   function Description (Kind : Error_Kind) return String
+   with Post => Description'Result'Length > 0;
+   --  A fixed, non-empty, human-readable English text (spec AC-10).
+
+end Network.Errors;
+```
+
+Rules:
+
+- `Error_Kind` has exactly the seven kinds of spec AC-09; "no error" is not a kind, it is `Optional_Error` with `Is_Error = False` (owner decision, `api` stage, 2026-12-12).
+- An unrecognised operating-system code becomes `Other` with the code preserved (spec AC-09).
+- `Description` never raises; it is proved at Silver like every other subprogram (spec AC-10). Proposed texts (informative, not part of the contract): "invalid address", "connection refused", "network or host unreachable", "connection timed out", "connection reset by peer", "resources exhausted", "other operating-system error".
+
+## 4. `Network.Streams`
+
+```ada
+with Ada.Streams;
+
+package Network.Streams with SPARK_Mode is
+   pragma Preelaborate;
+
+   use type Ada.Streams.Stream_Element_Offset;
+
+   type Stream is limited interface;
+   --  One bidirectional byte connection to a remote peer (ADR-0002).
+
+   function Is_Input_Closed (Self : Stream) return Boolean is abstract
+   with Global => null;
+
+   function Is_Output_Closed (Self : Stream) return Boolean is abstract
+   with Global => null;
+
+   procedure Read
+     (Self : in out Stream;
+      Data : in out Ada.Streams.Stream_Element_Array;
+      Last : out Ada.Streams.Stream_Element_Offset) is abstract
+   with
+     Global     => null,
+     Pre'Class  =>
+       not Self.Is_Input_Closed
+       and then Data'First > Ada.Streams.Stream_Element_Offset'First,
+     Post'Class =>
+       (Last <= Data'Last
+        and then (Last >= Data'First or else Last + 1 = Data'First))
+       and not Self.Is_Input_Closed
+       and Self.Is_Output_Closed = Self.Is_Output_Closed'Old;
+   --  Copies the bytes already available into Data (Data'First .. Last)
+   --  and returns at once. Last = Data'First - 1 (zero bytes) means no data
+   --  for now, end of input, or a failed connection; the cause arrives later
+   --  with input closed (spec AC-05).
+
+   procedure Write
+     (Self : in out Stream;
+      Data : Ada.Streams.Stream_Element_Array;
+      Last : out Ada.Streams.Stream_Element_Offset) is abstract
+   with
+     Global     => null,
+     Pre'Class  =>
+       not Self.Is_Output_Closed
+       and then Data'First > Ada.Streams.Stream_Element_Offset'First,
+     Post'Class =>
+       (Last <= Data'Last
+        and then (Last >= Data'First or else Last + 1 = Data'First))
+       and not Self.Is_Output_Closed
+       and Self.Is_Input_Closed = Self.Is_Input_Closed'Old;
+   --  Hands Data (Data'First .. Last) to the kernel and returns at once,
+   --  without waiting for room. Zero bytes means no room for now, output
+   --  closed, or a failed connection; the cause arrives later with output
+   --  closed (spec AC-04).
+
+   procedure Close_Input (Self : in out Stream) is abstract
+   with
+     Global     => null,
+     Post'Class =>
+       Self.Is_Input_Closed
+       and Self.Is_Output_Closed = Self.Is_Output_Closed'Old;
+   --  Stops reading and discards unread data (spec AC-08a).
+
+   procedure Close_Output (Self : in out Stream) is abstract
+   with
+     Global     => null,
+     Post'Class =>
+       Self.Is_Output_Closed
+       and Self.Is_Input_Closed = Self.Is_Input_Closed'Old;
+
+   procedure Close (Self : in out Stream) is abstract
+   with
+     Global     => null,
+     Post'Class => Self.Is_Input_Closed and Self.Is_Output_Closed;
+
+end Network.Streams;
+```
+
+Rules:
+
+- **State stability (sad.md §6, §8).** `Read` and `Write` never change the closed state of either direction: an external cause (end of input, reset, error) changes it only between callbacks, right before the matching end event. A `Pre'Class` checked at the start of a callback therefore holds for the whole callback; the only change during a callback is the Listener's own close, which the close operations' `Post'Class` states.
+- **Byte count only.** `Last` encodes the number of bytes (`Last - Data'First + 1`); the operation does not say why it moved zero bytes (spec AC-04, AC-05). Readiness for that direction is cleared when the kernel answers "try again" (ADR-0004).
+- **`Data` of `Read` is `in out`**, not `out`: SPARK requires an `out` array to be fully initialised on return, while a read fills only `Data'First .. Last`.
+- **`Post'Class` is written without `Data'First - 1`**: a class-wide postcondition must be well-defined without its `Pre'Class` (an overriding may weaken the precondition), and the subtraction cannot be proved free of overflow there.
+- **Close operations return at once** without waiting for the peer; the end events follow after the running callback returns (spec AC-08a, sad.md flow 5). Calling a close operation on an already closed direction is allowed and changes nothing.
+- Memory: the library never buffers more than `Data` (spec §6.1).
+
+## 5. `Network.Generic_Managers`
+
+```ada
+with Ada.Unchecked_Deallocation;
+
+with Network.Errors;
+with Network.Streams;
+
+private with Network.Connections;
+
+generic
+   type Context (<>) is limited private;
+   --  The Application developer's state; no formal subprograms (spec §1).
+package Network.Generic_Managers with SPARK_Mode is
+
+   use type Network.Errors.Error_Kind;
+   use type Network.Errors.Operating_System_Code;
+
+   ----------------
+   --  Listener  --
+   ----------------
+
+   type Listener is limited interface;
+   --  Every callback is abstract: a Listener overrides all seven (an
+   --  overriding may be "is null"). Callbacks are called only from
+   --  Process_Events and Shutdown, one at a time (spec AC-16, AC-17).
+
+   type Listener_Access is access Listener'Class;
+   --  Owning access: Connect moves it into the Manager (ADR-0001).
+
+   procedure Connected
+     (Self    : in out Listener;
+      Stream  : in out Network.Streams.Stream'Class;
+      Context : in out Generic_Managers.Context) is abstract
+   with
+     Global    => null,
+     Pre'Class =>
+       not Network.Streams.Is_Input_Closed (Stream)
+       and not Network.Streams.Is_Output_Closed (Stream);
+
+   procedure Rejected
+     (Self    : in out Listener;
+      Error   : Network.Errors.Error;
+      Context : in out Generic_Managers.Context) is abstract
+   with Global => null;
+   --  Terminal: no other event follows; the Manager then frees the Listener.
+
+   procedure Can_Read
+     (Self    : in out Listener;
+      Stream  : in out Network.Streams.Stream'Class;
+      Context : in out Generic_Managers.Context) is abstract
+   with
+     Global    => null,
+     Pre'Class => not Network.Streams.Is_Input_Closed (Stream);
+
+   procedure Can_Write
+     (Self    : in out Listener;
+      Stream  : in out Network.Streams.Stream'Class;
+      Context : in out Generic_Managers.Context) is abstract
+   with
+     Global    => null,
+     Pre'Class => not Network.Streams.Is_Output_Closed (Stream);
+
+   procedure Input_Closed
+     (Self    : in out Listener;
+      Stream  : in out Network.Streams.Stream'Class;
+      Error   : Network.Errors.Optional_Error;
+      Context : in out Generic_Managers.Context) is abstract
+   with
+     Global    => null,
+     Pre'Class => Network.Streams.Is_Input_Closed (Stream);
+
+   procedure Output_Closed
+     (Self    : in out Listener;
+      Stream  : in out Network.Streams.Stream'Class;
+      Error   : Network.Errors.Optional_Error;
+      Context : in out Generic_Managers.Context) is abstract
+   with
+     Global    => null,
+     Pre'Class => Network.Streams.Is_Output_Closed (Stream);
+
+   procedure Closed
+     (Self    : in out Listener;
+      Context : in out Generic_Managers.Context) is abstract
+   with Global => null;
+   --  Terminal: the last event of a connected Stream; the Manager then
+   --  frees the Listener.
+
+   procedure Free is new
+     Ada.Unchecked_Deallocation (Listener'Class, Listener_Access);
+   --  For a Listener that Connect handed back with an error. Declared after
+   --  every Listener primitive: the instantiation freezes Listener.
+
+   ---------------
+   --  Manager  --
+   ---------------
+
+   type Manager (Capacity : Positive) is limited private;
+   --  Capacity is the number of slots, one per connection (ADR-0001).
+   --  A new Manager is closed and holds no Listener.
+
+   function Is_Open (Self : Manager) return Boolean
+   with Global => null;
+
+   function Holds_Listeners (Self : Manager) return Boolean
+   with Global => null;
+   --  True while any slot owns a Listener. Lets client code prove that no
+   --  Listener leaks when a Manager goes out of scope.
+
+   Maximum_Timeout : constant Duration := 2_147_483.647;
+   --  The largest wait epoll_wait accepts: (2 ** 31 - 1) milliseconds.
+
+   procedure Initialize
+     (Self  : in out Manager;
+      Error : out Network.Errors.Optional_Error)
+   with
+     Global => null,
+     Pre    => not Is_Open (Self) and not Holds_Listeners (Self),
+     Post   =>
+       Is_Open (Self) = not Error.Is_Error and not Holds_Listeners (Self);
+   --  Creates the epoll set (ADR-0006).
+
+   procedure Connect
+     (Self     : in out Manager;
+      Address  : String;
+      Listener : in out Listener_Access;
+      Error    : out Network.Errors.Optional_Error)
+   with
+     Global => null,
+     Pre    => Is_Open (Self) and Listener /= null,
+     Post   =>
+       Is_Open (Self)
+       and (if Error.Is_Error then Listener /= null else Listener = null)
+       and (if Error.Is_Error
+              and then Error.Value.Kind = Network.Errors.Invalid_Address
+            then Error.Value.Code = 0);
+   --  Starts a non-blocking connect to Address and returns at once. Without
+   --  error, the Listener now belongs to the Manager (Listener = null) and
+   --  later receives Connected or Rejected. With an error, the caller keeps
+   --  the Listener, no slot is taken, no descriptor stays open, and the
+   --  Listener receives no event (spec AC-02, AC-02b, AC-03).
+
+   procedure Process_Events
+     (Self    : in out Manager;
+      Context : in out Generic_Managers.Context;
+      Timeout : Duration)
+   with
+     Global => null,
+     Pre    => Is_Open (Self) and Timeout in 0.0 .. Maximum_Timeout,
+     Post   => Is_Open (Self);
+   --  Waits once for kernel events, no longer than Timeout (zero: does not
+   --  wait; also zero when an event is already pending), then delivers
+   --  pending events one at a time until none remain (spec AC-17).
+
+   procedure Shutdown
+     (Self    : in out Manager;
+      Context : in out Generic_Managers.Context)
+   with
+     Global => null,
+     Pre    => Is_Open (Self),
+     Post   => not Is_Open (Self) and not Holds_Listeners (Self);
+   --  Ends every connection, frees every Listener, closes every descriptor
+   --  and the epoll set; the Manager may be opened again (spec AC-18).
+
+private
+   --  Slots of Network.Connections state and owned Listener_Access values
+   --  (ADR-0001, ADR-0004). Not part of the contract, except that a default
+   --  initialised Manager is closed and holds no Listener.
+end Network.Generic_Managers;
+```
+
+Rules:
+
+- **Ownership (ADR-0001).** The Application developer allocates a Listener (`new My_Listener'(...)`) and passes the owning access `in out` to `Connect`. Without error the access is `null` afterwards, so client code that touches a handed-over Listener fails its proof. With an error the caller still owns it and either retries or calls `Free`. The Manager frees a Listener right after its terminal callback (`Rejected` or `Closed`) returns.
+- **No access to the Manager from callbacks (ADR-0006).** Callbacks receive only `Self`, the Stream and the Context. `Context` is a generic formal fixed before `Manager` exists, so it cannot hold a Manager; `Process_Events` and `Shutdown` cannot be called re-entrantly.
+- **`Global => null` everywhere (ADR-0003, spec US-05).** The Context is the only path to application state. An overriding callback inherits `Global => null` and must not read or write a global variable.
+- **Every callback is abstract.** GNAT requires an overriding for every inherited null primitive of an interface that carries a `Pre'Class` (RM 6.1.1); the owner kept `limited interface` (ADR-0001) and made all seven abstract, so each Listener type declares all seven (owner decision, `api` stage, 2026-12-12).
+- **`Connect` address grammar (spec AC-02).** Exactly four decimal octets `0..255` without leading zeros, separated by `.`, then `:` and a decimal port `1..65535` without leading zeros; no whitespace anywhere. Anything else returns `Invalid_Address` with code 0 before any socket is created.
+- **`Connect` order (sad.md §6 notes).** Free slot → socket and non-blocking connect → `epoll` registration → move the Listener in. Every step that can fail comes before the move.
+- **`Process_Events` and a failing `epoll_wait`.** The trusted contract of `epoll_wait` allows failure (spec AC-14), and `Process_Events` has no error output (spec AC-17, ADR-0006). A failed wait (for example `EINTR` after a signal) is treated as a wait that returned no kernel events: already pending events are still delivered, then the call returns (owner decision, `api` stage, 2026-12-12). sad.md §6 flow 6 has no branch for this yet: OQ-1 in §9.
+- **Callbacks only inside `Process_Events` and `Shutdown`**, never inside `Connect`, `Read`, `Write` or a close operation (spec AC-17). Operations called inside a callback only change state and set pending flags (ADR-0004).
+- **Proof of a client that ends a Manager's scope.** `Shutdown`'s postcondition `not Holds_Listeners (Self)` proves that no Listener leaks. The last `Shutdown` before the end of the Manager's scope is reported by flow analysis as "set but not used", and spec AC-13 (with N1) allows no flow warnings, so the example client keeps its Manager in a scope that outlives the call, for example as an `in out` parameter of the procedure that runs the event loop.
+
+## 6. `Network.Proof_Instantiation`
+
+```ada
+with Network.Generic_Managers;
+
+package Network.Proof_Instantiation with SPARK_Mode is
+   type Arbitrary_Context is limited private;
+private
+   type Arbitrary_Context is null record;
+   package Managers is new Network.Generic_Managers (Arbitrary_Context);
+end Network.Proof_Instantiation;
+```
+
+Proves the generic once for every Context: `Network.Generic_Managers` cannot see into its formal type (spec US-07, N1). The instantiation sits in the private part because a generic cannot be instantiated with a private type before its full declaration. Not intended for Application developers.
+
+## 7. Event contract (per connection)
+
+The Manager calls the callbacks of one Listener in this order, enforced by the per-slot state machine (ADR-0004):
+
+```
+Connection  ::= Rejected
+              | Connected  Stream_Events  Closed
+Stream_Events ::= { Can_Read | Can_Write | Input_Closed | Output_Closed }
+```
+
+with these constraints (spec AC-01, AC-03, AC-05, AC-06, AC-07, AC-16, AC-18):
+
+| Rule | Statement |
+|---|---|
+| Terminal | Exactly one of `Rejected` or `Closed` arrives, never both; nothing follows it; the Listener is freed after it returns. |
+| Connected | At most once, before any other Stream event; never after `Rejected`. |
+| End events | `Input_Closed` and `Output_Closed` arrive at most once each; `Closed` arrives exactly once, after both. |
+| Readiness | No `Can_Read` after `Input_Closed`, no `Can_Write` after `Output_Closed`; one readiness event per transition to ready (edge-triggered). |
+| No re-entrancy | No callback starts while another is running, for any connection; events caused by operations inside a callback are delivered after it returns, in the same `Process_Events` call. |
+| Context | Every callback receives the Context passed to the `Process_Events` or `Shutdown` call that delivers it; its changes are visible to the caller when the call returns (spec AC-11). |
+
+Error carried by each event:
+
+| Event | `Error` | Cause |
+|---|---|---|
+| `Rejected` | `Error` (always set) | the kernel's later connect failure: `Refused`, `Unreachable`, `Timed_Out`, or another kind with its code (sad.md flow 4); `Other` with code 0 when `Shutdown` ends a connecting connection (sad.md flow 7) |
+| `Input_Closed` | `No_Error` | graceful end of input from the peer, `Close_Input`/`Close` by the Listener, or `Shutdown` |
+| `Input_Closed` | `Is_Error` | a failure, for example `Reset` with the kernel's code (spec AC-07) |
+| `Output_Closed` | `No_Error` | `Close_Output`/`Close` by the Listener, or `Shutdown` |
+| `Output_Closed` | `Is_Error` | a failure, for example `Reset` with the kernel's code (spec AC-07) |
+
+`Shutdown` delivers only terminal and end events: pending `Can_Read` and `Can_Write` are dropped and unread data is discarded (sad.md §6 notes, flow 7).
+
+## 8. Outcomes per operation
+
+Derived from the `alt` branches of sad.md §6 flows 1, 3, 4 and 6 and from spec §5. The order of the `Connect` rows is the order of its checks.
+
+| Operation | Outcome | `Error` | Listener | Source |
+|---|---|---|---|---|
+| `Initialize` | success | `No_Error`; `Is_Open` | — | flow 1; ADR-0006 |
+| `Initialize` | the kernel refuses the `epoll` set | `Resources_Exhausted` (or the kind its code maps to) with the kernel's code; not open | — | ADR-0006; sad.md §8 (no §6 branch, see OQ-2) |
+| `Connect` | text is not a valid address | `Invalid_Address`, code 0 | kept | flow 3; AC-02 |
+| `Connect` | no free slot | `Resources_Exhausted`, code 0 | kept | flow 3; AC-02b |
+| `Connect` | no free descriptor | `Resources_Exhausted` with the kernel's code | kept | flow 3; AC-02b |
+| `Connect` | the kernel reports the connect failure at once | `Refused`, `Unreachable` or another kind, with the kernel's code | kept | flow 3; AC-02b, AC-03 |
+| `Connect` | the `epoll` watch limit is reached | `Resources_Exhausted` with the kernel's code | kept | flow 3; AC-02b |
+| `Connect` | connect in progress | `No_Error` | moved in (`null`) | flow 1; AC-01 |
+| `Process_Events` | events delivered, or the timeout expired | — | — | flows 1, 4, 6; AC-17 |
+| `Process_Events` | `epoll_wait` fails | — (treated as no kernel events) | — | owner decision 2026-12-12; OQ-1 |
+| `Shutdown` | always | — ; closed, no Listener held | all freed | flow 7; AC-18 |
+
+## 9. Usage example (informative)
+
+The example client of the testsuite (spec AC-13) follows this shape; the address uses a placeholder port.
+
+```ada
+procedure Run
+  (Manager : in out Managers.Manager;
+   Context : in out Counter_Context)
+with Pre => not Managers.Is_Open (Manager)
+            and not Managers.Holds_Listeners (Manager)
+is
+   Listener : Managers.Listener_Access := new Echo_Listener;
+   Error    : Network.Errors.Optional_Error;
+begin
+   Managers.Initialize (Manager, Error);
+
+   if Error.Is_Error then
+      Managers.Free (Listener);
+      return;
+   end if;
+
+   Managers.Connect (Manager, "127.0.0.1:<port>", Listener, Error);
+
+   if Error.Is_Error then
+      Managers.Free (Listener);
+   else
+      for Step in 1 .. 10 loop
+         Managers.Process_Events (Manager, Context, Timeout => 0.1);
+      end loop;
+   end if;
+
+   Managers.Shutdown (Manager, Context);
+end Run;
+```
+
+A `Can_Read` that reads until zero bytes keeps `not Stream.Is_Input_Closed` as a loop invariant, which `Read`'s `Post'Class` re-establishes on every iteration.
+
+## 10. Open questions and deviations
+
+| # | Item | Owner | Due |
+|---|---|---|---|
+| OQ-1 | sad.md §6 flow 6 has no branch for a failed `epoll_wait`; this contract treats it as a wait with no kernel events (§5). Add the branch to flow 6, or change the decision. | `sequences` | before the contract is finalized |
+| OQ-2 | sad.md §6 flow 1 shows only a successful `Initialize`; the failure (ADR-0006) has no branch. | `sequences` | before the contract is finalized |
+
+Deviations from defaults: none by ADR. The HTTP defaults of the `api` stage (OpenAPI, error envelope, pagination, authentication) do not apply to a `library-sdk` surface; the Error kind value plus code replaces the error envelope.
