@@ -58,6 +58,7 @@ One row per public declaration element. Confidence: **high** = named or fixed by
 | `Free` | ADR-0001 (caller keeps the Listener on error); spec AC-02, AC-02b; needed for a leak-free client proof (spec AC-13) | medium |
 | `Manager (Capacity : Positive)` | ADR-0001 («capacity is the Manager's discriminant»); subtype `Positive` chosen here | medium |
 | `Is_Open` | ADR-0006; sad.md §8 «Manager lifecycle» | high |
+| `Open_Manager` subtype (`Dynamic_Predicate => Is_Open`) | ADR-0006 rule «Connect, event processing and Shutdown require `Is_Open`»; form chosen by the owner, `api` stage 2026-12-12, to avoid repeating `Is_Open` in `Pre`/`Post` (sketch: 33 of 33 proved) | high |
 | `Holds_Listeners` | ADR-0001 negative consequence (proof tool reports a possible leak without an explicit release); needed for the client leak proof (sketch, 2026-12-12) | medium |
 | `Maximum_Timeout` | sad.md §8 «Event processing» (name and precondition); value derived from `epoll_wait`'s `int` milliseconds | medium |
 | `Initialize (Self, Error)` + `Pre`/`Post` | ADR-0006 option 1 | high |
