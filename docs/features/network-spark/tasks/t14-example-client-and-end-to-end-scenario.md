@@ -9,8 +9,8 @@ files_hint: ["testsuite/src/example_clients.ads", "testsuite/src/example_clients
 owner: "Max Reznik"
 estimate: "M"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 <!-- The governing rule of this file: **inline the slice the task actually needs, name where it came

@@ -294,7 +294,7 @@
         "testsuite/testsuite.gpr"
       ],
       "file": "docs/features/network-spark/tasks/t14-example-client-and-end-to-end-scenario.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T15",
