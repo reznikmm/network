@@ -433,15 +433,13 @@ sequenceDiagram
         end
         Listener-->>Managers: callback returns
         opt no input closed is pending yet
-            Managers->>Connections: check for remaining input
-            Connections->>Linux: receive one byte with peek
-            Linux-->>Connections: zero or try again, one byte, or a failure
-            Note over Managers,Connections: nothing remains sets pending input closed, data remains sets no event, a failure sets both pending end events with its Error kind
+            Managers->>Connections: set pending can read without asking the kernel
         end
-        loop while input closed is not pending and the kernel reports input ready
-            Note over Managers,Linux: the read shutdown itself reports input ready once (ADR-0007), later arrivals of data report it again
+        loop while input closed is not pending and can read is pending
+            Note over Managers,Linux: can read is set after the callback that called close input, by the readiness the read shutdown itself reports (ADR-0007), and by later arrivals of data
             Managers->>Listener: can read
             Listener->>Connections: read until a read returns zero bytes, or stop early
+            Note over Listener,Connections: the first zero-byte read sets pending input closed, without error or with the Error kind of a failure
         end
     else close output
         Listener->>Connections: close output
@@ -614,8 +612,8 @@ The workflow file itself is a task for the `tasks` stage.
 | Operating-system codes to Error kinds | refused ← `ECONNREFUSED`; unreachable ← `ENETUNREACH`, `EHOSTUNREACH`, `ENETDOWN`, `EHOSTDOWN`; timed out ← `ETIMEDOUT`; reset ← `ECONNRESET`, `EPIPE`, `ECONNABORTED`; resources exhausted ← `EMFILE`, `ENFILE`, `ENOBUFS`, `ENOMEM`, `ENOSPC` (an `epoll` watch limit hit by Connect); invalid address only from the address parser (code 0); other ← every other code, kept as is. The mapping is an expression function in the SPARK specification of `Network.Linux` over named numbers from `System.OS_Constants`, plus local named numbers for `ENFILE` (23) and `ENOSPC` (28), which `System.OS_Constants` does not define (values from Linux `errno.h`); so it is analysed | spec AC-09; ADR-0003 |
 | Manager lifecycle | Initialize → Connect and event processing → `Shutdown (Manager, Context)`, which passes the Context to every callback it causes, as event processing does; every operation except Initialize requires `Is_Open (Manager)`, Initialize requires the Manager closed; after Shutdown the Manager is closed and may be opened again. Callbacks cannot call the Manager (they receive only the Stream and the Context). SPARK has no finalization, so a Manager that is never shut down keeps its descriptors until the process exits | ADR-0006; spec AC-17, AC-18 |
 | Event processing | `Process_Events (Manager, Context, Timeout)` with `Timeout : Duration` and a precondition `Timeout in 0.0 .. Maximum_Timeout`; if any slot already has pending events the wait uses a zero timeout; one `epoll_wait` per call, then pending events are delivered one at a time until none remain, including events caused by operations inside callbacks. Can read and can write come at least once per transition to ready and may come with nothing ready, with no upper bound on their number; the delivery loop only clears readiness events, so each call ends | spec AC-16, AC-17; ADR-0004 |
-| Close operations | Close input calls `shutdown` for reading and marks the slot "input close requested"; it discards nothing: the input direction stays open, data received before or after the call stays readable, and the first zero-byte read after the call sets pending input closed; after the callback that called close input returns with no input closed pending, the library peeks one byte to learn whether input remains, and nothing remaining sets pending input closed. Close output calls `shutdown` for writing and does not discard input still being read. Close calls both and discards unread data, with input closed and output closed and no further can read. The end events follow after the running callback returns. Once both directions are closed the library discards data already received, removes the descriptor from `epoll` and closes it | spec AC-06, AC-08, AC-08a; ADR-0007 |
-| Kernel I/O calls | Sockets are non-blocking; `send` uses `MSG_NOSIGNAL`, so a write to a reset connection returns `EPIPE` instead of raising `SIGPIPE`; the check for remaining input after close input is a one-byte `recv` with `MSG_PEEK` | ADR-0003, ADR-0007 |
+| Close operations | Close input calls `shutdown` for reading and marks the slot "input close requested"; it discards nothing: the input direction stays open, data received before or after the call stays readable, and the first zero-byte read after the call sets pending input closed; after the callback that called close input returns with no input closed pending, the library sets pending can read itself, without a kernel call, so that a read can end the input. Close output calls `shutdown` for writing and does not discard input still being read. Close calls both and discards unread data, with input closed and output closed and no further can read. The end events follow after the running callback returns. Once both directions are closed the library discards data already received, removes the descriptor from `epoll` and closes it | spec AC-06, AC-08, AC-08a; ADR-0007 |
+| Kernel I/O calls | Sockets are non-blocking; `send` uses `MSG_NOSIGNAL`, so a write to a reset connection returns `EPIPE` instead of raising `SIGPIPE` | ADR-0003 |
 | Stream state stability | An external cause (reset, error, end of input) changes a Stream's closed state only between callbacks, right before the matching end event; the Listener's own close output or close is the only change during a callback; close input changes no closed state until input closed is delivered | §6; ADR-0007 |
 | Ownership | A Listener is moved into the Manager by a successful Connect; a Listener type holds its state by value (no owning access components); the application never stores a Stream | ADR-0001, ADR-0002 |
 | Waking a connection | N/A in v1 — reads and writes happen only inside callbacks, and there is no request to deliver can read or can write again (ADR-0005 deprecated, §11 accepted debt) | ADR-0005 |
@@ -643,7 +641,7 @@ The workflow file itself is a task for the `tasks` stage.
 | 0004 | Deliver edge-triggered readiness through pending flags per slot | Accepted | §4 |
 | 0005 | Wake a connection for reading or writing by its connection identifier | Deprecated (2026-12-12: no wake-up in v1) | §8 |
 | 0006 | Open and shut down the Manager explicitly | Accepted | §4 |
-| 0007 | Shut down reading on close input and peek for remaining input after the callback | Accepted | §8 |
+| 0007 | Shut down reading on close input and deliver can read until a read returns zero | Accepted | §8 |
 
 ADR files live under `docs/features/network-spark/adr/NNNN-*.md`.
 
@@ -729,7 +727,7 @@ Terms from [CONTEXT.md](../../../CONTEXT.md) used in this document: Application 
 | Trusted contract | A contract on an operating-system call that the proof assumes (CONTEXT). |
 | Slot *(new)* | One entry of the Manager's bounded array: an owned Listener, its connection state, readiness and pending-event flags (ADR-0001, ADR-0004). |
 | Open Manager *(new)* | A Manager between a successful Initialize and Shutdown; every operation except Initialize requires it (ADR-0006). |
-| Input close requested *(new)* | The slot state after close input: the input direction is still open and readable until the first zero-byte read or a peek that finds nothing remaining (ADR-0007). |
+| Input close requested *(new)* | The slot state after close input: the input direction is still open and readable, and can read keeps coming, until the first zero-byte read sets input closed, without error or with the Error kind of a failure (ADR-0007). |
 | Pending event *(new)* | A flag in a slot saying an event is due for delivery after the running callback returns (ADR-0004). |
 | Proof instantiation *(new)* | `Network.Proof_Instantiation`, the library's own instantiation of the generic package with an arbitrary Context (spec US-07, §5). |
 | Trusted-contract list *(new)* | The specification of `Network.Linux`, which holds every trusted contract (ADR-0003). |
