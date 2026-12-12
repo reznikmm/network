@@ -160,7 +160,8 @@ package Network.Streams with SPARK_Mode is
      Post'Class =>
        Self.Is_Input_Closed
        and Self.Is_Output_Closed = Self.Is_Output_Closed'Old;
-   --  Stops reading and discards unread data (spec AC-08a).
+   --  Stops reading and discards unread data (spec AC-08a; under review,
+   --  see OQ-3).
 
    procedure Close_Output (Self : in out Stream) is abstract
    with
@@ -478,5 +479,6 @@ A `Can_Read` that reads until zero bytes keeps `not Stream.Is_Input_Closed` as a
 |---|---|---|---|
 | OQ-1 | sad.md §6 flow 6 has no branch for a failed `epoll_wait`; this contract treats it as a wait with no kernel events (§5). Add the branch to flow 6, or change the decision. | `sequences` | before the contract is finalized |
 | OQ-2 | sad.md §6 flow 1 shows only a successful `Initialize`; the failure (ADR-0006) has no branch. | `sequences` | before the contract is finalized |
+| OQ-3 | When `Close_Input` is called, the library drops input that has already arrived (spec AC-08a, sad.md §8 «Close operations», flow 5), and `Input_Closed` follows right after the callback. The owner finds this artificial (2026-12-12). Proposed direction: `Input_Closed` arrives only after all input data has been read. Still to decide: (a) what `Close_Input` then means (remove it, or keep it without the discard); (b) whether `Close` and `Shutdown` keep discarding (flows 1, 5, 7, sad.md §6 notes); (c) the reset risk in sad.md §11, which depends on the discard before the descriptor is closed. Changes AC-08a, then sad.md §8 and flow 5, then `Close_Input` here. | `specify` (then `design`, `sequences`) | before the contract is finalized |
 
 Deviations from defaults: none by ADR. The HTTP defaults of the `api` stage (OpenAPI, error envelope, pagination, authentication) do not apply to a `library-sdk` surface; the Error kind value plus code replaces the error envelope.
