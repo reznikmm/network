@@ -2,6 +2,8 @@
 --
 --  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
+with Ada.Streams;
+
 with Descriptor_Counters;
 with Loopback_Peers;
 with Network.Addresses;
@@ -11,6 +13,8 @@ with Network.Polls;
 
 package body Network.Connection_Tests is
 
+   use type Ada.Streams.Stream_Element_Array;
+   use type Ada.Streams.Stream_Element_Offset;
    use type Network.Connections.Connection_State;
    use type Network.Connections.Event_Kind;
    use type Network.Errors.Error_Kind;
@@ -35,6 +39,51 @@ package body Network.Connection_Tests is
       Error      : out Network.Errors.Optional_Error);
    --  The next event of Connection, handling edges from Set while none is
    --  pending; No_Event after five seconds without one
+
+   procedure Expect
+     (Op         : in out Trendy_Test.Operation'Class;
+      Connection : in out Network.Connections.Connection;
+      Set        : Network.Polls.Poll_Set;
+      Expected   : Network.Connections.Event_Kind;
+      Error_Kind : Network.Errors.Error_Kind := Network.Errors.Other;
+      Is_Error   : Boolean := False);
+   --  Take events, skipping can read and can write unless Expected is one
+   --  of them, and check that the next other event is Expected with the
+   --  given error
+
+   ------------
+   -- Expect --
+   ------------
+
+   procedure Expect
+     (Op         : in out Trendy_Test.Operation'Class;
+      Connection : in out Network.Connections.Connection;
+      Set        : Network.Polls.Poll_Set;
+      Expected   : Network.Connections.Event_Kind;
+      Error_Kind : Network.Errors.Error_Kind := Network.Errors.Other;
+      Is_Error   : Boolean := False)
+   is
+      Event : Network.Connections.Event_Kind;
+      Error : Network.Errors.Optional_Error;
+   begin
+      loop
+         Next_Event (Connection, Set, Event, Error);
+
+         exit when
+           Event = Expected
+           or else Event
+                   not in Network.Connections.Can_Read
+                        | Network.Connections.Can_Write;
+      end loop;
+
+      Op.Assert (Event = Expected);
+      Op.Assert (Error.Is_Error = Is_Error);
+
+      if Error.Is_Error and Is_Error then
+         Op.Assert (Error.Value.Kind = Error_Kind);
+         Op.Assert (Error.Value.Code /= 0);
+      end if;
+   end Expect;
 
    ----------------
    -- Next_Event --
@@ -296,5 +345,256 @@ package body Network.Connection_Tests is
       Loopback_Peers.Wait (Peer);
       Op.Assert (Descriptor_Counters.Count = Before);
    end Test_Reset;
+
+   ----------------
+   -- Test_Close --
+   ----------------
+
+   procedure Test_Close (Op : in out Trendy_Test.Operation'Class) is
+      Before     : constant Natural := Descriptor_Counters.Count;
+      Peer       : Loopback_Peers.Peer;
+      Connection : Network.Connections.Connection;
+      Set        : Network.Polls.Poll_Set;
+      Event      : Network.Connections.Event_Kind;
+      Error      : Network.Errors.Optional_Error;
+   begin
+      Op.Register (Parallelize => False);
+
+      Loopback_Peers.Start (Peer, Loopback_Peers.Sink);
+      Open_Watched
+        (Op,
+         Connection,
+         Set,
+         Network.Addresses.Port_Number (Loopback_Peers.Port (Peer)));
+      Expect (Op, Connection, Set, Network.Connections.Connected);
+
+      Connection.Close;
+      Op.Assert (Connection.Is_Input_Closed);
+      Op.Assert (Connection.Is_Output_Closed);
+      Network.Connections.After_Callback (Connection);
+
+      Next_Event (Connection, Set, Event, Error);
+
+      while Event = Network.Connections.Can_Write loop
+         Next_Event (Connection, Set, Event, Error);
+      end loop;
+
+      Op.Assert (Event = Network.Connections.Input_Closed);
+      Op.Assert (not Error.Is_Error);
+      Next_Event (Connection, Set, Event, Error);
+      Op.Assert (Event = Network.Connections.Output_Closed);
+      Op.Assert (not Error.Is_Error);
+      Next_Event (Connection, Set, Event, Error);
+      Op.Assert (Event = Network.Connections.Closed);
+
+      Network.Polls.Close (Set);
+      Loopback_Peers.Wait (Peer);
+      Op.Assert (Descriptor_Counters.Count = Before);
+   end Test_Close;
+
+   ----------------------
+   -- Test_Close_Input --
+   ----------------------
+
+   procedure Test_Close_Input (Op : in out Trendy_Test.Operation'Class) is
+      Before     : constant Natural := Descriptor_Counters.Count;
+      Peer       : Loopback_Peers.Peer;
+      Connection : Network.Connections.Connection;
+      Set        : Network.Polls.Poll_Set;
+      Data       : Ada.Streams.Stream_Element_Array (1 .. 16) := [others => 0];
+      Last       : Ada.Streams.Stream_Element_Offset;
+   begin
+      Op.Register (Parallelize => False);
+
+      Loopback_Peers.Start (Peer, Loopback_Peers.Sink);
+      Open_Watched
+        (Op,
+         Connection,
+         Set,
+         Network.Addresses.Port_Number (Loopback_Peers.Port (Peer)));
+      Expect (Op, Connection, Set, Network.Connections.Connected);
+
+      Connection.Close_Input;
+      Op.Assert (not Connection.Is_Input_Closed);
+      Network.Connections.After_Callback (Connection);
+
+      Expect (Op, Connection, Set, Network.Connections.Can_Read);
+      Connection.Read (Data, Last);
+      Op.Assert (Last = Data'First - 1);
+      Op.Assert (not Connection.Is_Input_Closed);
+      Network.Connections.After_Callback (Connection);
+      Expect (Op, Connection, Set, Network.Connections.Input_Closed);
+      Op.Assert (Connection.Is_Input_Closed);
+
+      Connection.Close_Output;
+      Network.Connections.After_Callback (Connection);
+      Expect (Op, Connection, Set, Network.Connections.Output_Closed);
+      Expect (Op, Connection, Set, Network.Connections.Closed);
+
+      Network.Polls.Close (Set);
+      Loopback_Peers.Wait (Peer);
+      Op.Assert (Descriptor_Counters.Count = Before);
+   end Test_Close_Input;
+
+   ------------------------
+   -- Test_Partial_Write --
+   ------------------------
+
+   procedure Test_Partial_Write (Op : in out Trendy_Test.Operation'Class) is
+      Peer       : Loopback_Peers.Peer;
+      Connection : Network.Connections.Connection;
+      Set        : Network.Polls.Poll_Set;
+      Data       : constant Ada.Streams.Stream_Element_Array (1 .. 65_536) :=
+        [others => 42];
+      Last       : Ada.Streams.Stream_Element_Offset;
+      Partial    : Boolean := False;
+   begin
+      Op.Register (Parallelize => False);
+
+      Loopback_Peers.Start (Peer, Loopback_Peers.Slow_Reader);
+      Open_Watched
+        (Op,
+         Connection,
+         Set,
+         Network.Addresses.Port_Number (Loopback_Peers.Port (Peer)));
+      Expect (Op, Connection, Set, Network.Connections.Connected);
+
+      for Attempt in 1 .. 1_000 loop
+         Connection.Write (Data, Last);
+
+         if Last < Data'Last then
+            Partial := True;
+            exit;
+         end if;
+      end loop;
+
+      Op.Assert (Partial);
+      Op.Assert (not Connection.Is_Output_Closed);
+
+      Network.Connections.Abandon (Connection);
+      Network.Polls.Close (Set);
+      Loopback_Peers.Stop (Peer);
+   end Test_Partial_Write;
+
+   -------------------------
+   -- Test_Read_Until_End --
+   -------------------------
+
+   procedure Test_Read_Until_End (Op : in out Trendy_Test.Operation'Class) is
+      Before     : constant Natural := Descriptor_Counters.Count;
+      Peer       : Loopback_Peers.Peer;
+      Connection : Network.Connections.Connection;
+      Set        : Network.Polls.Poll_Set;
+      Request    : constant Ada.Streams.Stream_Element_Array (1 .. 3) :=
+        [1, 2, 3];
+      Reply      : Ada.Streams.Stream_Element_Array (1 .. 16) := [others => 0];
+      Received   : Ada.Streams.Stream_Element_Offset := 0;
+      Last       : Ada.Streams.Stream_Element_Offset;
+      Event      : Network.Connections.Event_Kind;
+      Error      : Network.Errors.Optional_Error;
+   begin
+      Op.Register (Parallelize => False);
+
+      Loopback_Peers.Start
+        (Peer,
+         Loopback_Peers.Echo_Then_End,
+         Expected => 3,
+         Reply    => [7, 8, 9]);
+      Open_Watched
+        (Op,
+         Connection,
+         Set,
+         Network.Addresses.Port_Number (Loopback_Peers.Port (Peer)));
+      Expect (Op, Connection, Set, Network.Connections.Connected);
+
+      Connection.Write (Request, Last);
+      Op.Assert (Last = Request'Last);
+
+      loop
+         Next_Event (Connection, Set, Event, Error);
+
+         exit when
+           Event /= Network.Connections.Can_Read
+           and then Event /= Network.Connections.Can_Write;
+
+         if Event = Network.Connections.Can_Read then
+            loop
+               Connection.Read (Reply (Received + 1 .. Reply'Last), Last);
+
+               exit when Last = Received;
+
+               Received := Last;
+            end loop;
+         end if;
+
+         Network.Connections.After_Callback (Connection);
+      end loop;
+
+      Op.Assert (Event = Network.Connections.Input_Closed);
+      Op.Assert (not Error.Is_Error);
+      Op.Assert (Reply (1 .. Received) = [7, 8, 9]);
+
+      Connection.Close_Output;
+      Network.Connections.After_Callback (Connection);
+      Expect (Op, Connection, Set, Network.Connections.Output_Closed);
+      Expect (Op, Connection, Set, Network.Connections.Closed);
+
+      Network.Polls.Close (Set);
+      Loopback_Peers.Wait (Peer);
+      Op.Assert (Loopback_Peers.Received (Peer) = Request);
+      Op.Assert (Descriptor_Counters.Count = Before);
+   end Test_Read_Until_End;
+
+   ----------------------------
+   -- Test_Write_After_Reset --
+   ----------------------------
+
+   procedure Test_Write_After_Reset (Op : in out Trendy_Test.Operation'Class)
+   is
+      Before     : constant Natural := Descriptor_Counters.Count;
+      Peer       : Loopback_Peers.Peer;
+      Connection : Network.Connections.Connection;
+      Set        : Network.Polls.Poll_Set;
+      Data       : constant Ada.Streams.Stream_Element_Array (1 .. 3) :=
+        [1, 2, 3];
+      Last       : Ada.Streams.Stream_Element_Offset;
+   begin
+      Op.Register (Parallelize => False);
+
+      Loopback_Peers.Start (Peer, Loopback_Peers.Reset);
+      Open_Watched
+        (Op,
+         Connection,
+         Set,
+         Network.Addresses.Port_Number (Loopback_Peers.Port (Peer)));
+      Expect (Op, Connection, Set, Network.Connections.Connected);
+      Loopback_Peers.Release (Peer);
+      Loopback_Peers.Wait (Peer);
+      delay 0.1;
+
+      Connection.Write (Data, Last);
+      Op.Assert (Last = Data'First - 1);
+      Op.Assert (not Connection.Is_Output_Closed);
+      Network.Connections.After_Callback (Connection);
+
+      Expect
+        (Op,
+         Connection,
+         Set,
+         Network.Connections.Input_Closed,
+         Network.Errors.Reset,
+         Is_Error => True);
+      Expect
+        (Op,
+         Connection,
+         Set,
+         Network.Connections.Output_Closed,
+         Network.Errors.Reset,
+         Is_Error => True);
+      Expect (Op, Connection, Set, Network.Connections.Closed);
+
+      Network.Polls.Close (Set);
+      Op.Assert (Descriptor_Counters.Count = Before);
+   end Test_Write_After_Reset;
 
 end Network.Connection_Tests;

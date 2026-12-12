@@ -39,7 +39,12 @@ procedure Testsuite is
       Network.Connection_Tests.Test_Open_Refused'Access,
       Network.Connection_Tests.Test_Rejected'Access,
       Network.Connection_Tests.Test_Connected'Access,
-      Network.Connection_Tests.Test_Reset'Access];
+      Network.Connection_Tests.Test_Reset'Access,
+      Network.Connection_Tests.Test_Partial_Write'Access,
+      Network.Connection_Tests.Test_Read_Until_End'Access,
+      Network.Connection_Tests.Test_Close_Input'Access,
+      Network.Connection_Tests.Test_Close'Access,
+      Network.Connection_Tests.Test_Write_After_Reset'Access];
 begin
    Trendy_Test.Register (Tests);
    Trendy_Test.Reports.Print_Basic_Report (Trendy_Test.Run);

@@ -202,7 +202,7 @@
         "testsuite/src/network-connection_tests.adb"
       ],
       "file": "docs/features/network-spark/tasks/t10-implement-stream-on-connection.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T11",

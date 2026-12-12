@@ -3,19 +3,26 @@
 --  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 ------------------------------------------------------------------
 
---  One outgoing TCP connection and its state machine (sad.md §5): kernel
---  edges become readiness and pending events, delivered one at a time in
---  the order of ADR-0004 and public-api.md §7.
+--  One outgoing TCP connection, its Stream and its state machine (sad.md
+--  §5): kernel edges and Stream operations become readiness and pending
+--  events, delivered one at a time in the order of ADR-0004 and
+--  public-api.md §7.
+
+with Ada.Streams;
 
 with Network.Addresses;
 with Network.Errors;
 with Network.Linux;
 with Network.Polls;
+with Network.Streams;
 
 private package Network.Connections
   with SPARK_Mode
 is
    pragma Preelaborate;
+   pragma Elaborate_Body;
+   --  Required by SPARK elaboration rules: the record aggregate in the body
+   --  freezes the tagged type Connection after the body of a primitive
 
    type Connection_State is (Closed, Connecting, Connected, Released);
    --  Closed: no descriptor is held and no event is due. Connecting: the
@@ -37,18 +44,31 @@ is
 
    subtype Pending_Event is Event_Kind range Connected .. Closed;
 
-   type Connection is private;
-   --  Closed by default
+   type Connection is new Network.Streams.Stream with private;
+   --  Closed by default. A connection that is not Connected reports both
+   --  directions closed, so no Stream operation can be applied to it.
 
    function State (Self : Connection) return Connection_State;
 
    function Socket (Self : Connection) return Network.Linux.Descriptor;
    --  The held descriptor, No_Descriptor when Closed or Released
 
-   function Is_Input_Closed (Self : Connection) return Boolean;
+   overriding
+   function Is_Input_Closed (Self : Connection) return Boolean
+   with Global => null;
+   --  Not Connected, or the input direction is closed: input closed has
+   --  been delivered, or Close was called
+
+   overriding
+   function Is_Output_Closed (Self : Connection) return Boolean
+   with Global => null;
+   --  Not Connected, or the output direction is closed: output closed has
+   --  been delivered, or Close_Output or Close was called
+
+   function Is_Input_Ended (Self : Connection) return Boolean;
    --  Input closed has been delivered
 
-   function Is_Output_Closed (Self : Connection) return Boolean;
+   function Is_Output_Ended (Self : Connection) return Boolean;
    --  Output closed has been delivered
 
    function Is_Pending
@@ -78,9 +98,9 @@ is
       Address : Network.Addresses.Address;
       Error   : out Network.Errors.Optional_Error)
    with
-     Global => null,
-     Pre    => State (Self) = Closed and not Error'Constrained,
-     Post   =>
+     Global    => null,
+     Pre'Class => State (Self) = Closed and not Error'Constrained,
+     Post      =>
        (if Error.Is_Error
         then State (Self) = Closed
         else State (Self) = Connecting)
@@ -106,33 +126,87 @@ is
       Event : out Event_Kind;
       Error : out Network.Errors.Optional_Error)
    with
-     Global => null,
-     Pre    => not Error'Constrained,
-     Post   =>
+     Global    => null,
+     Pre'Class => not Error'Constrained,
+     Post      =>
        Event = Next_Event (Self'Old)
        and (if Event /= No_Event then not Is_Pending (Self, Event))
-       and (if Event = Can_Read then not Is_Input_Closed (Self))
-       and (if Event = Can_Write then not Is_Output_Closed (Self))
+       and (if Event = Connected then State (Self) = Connected)
+       and (if Event = Can_Read
+            then not Is_Input_Closed (Self) and not Is_Input_Ended (Self))
+       and (if Event = Can_Write
+            then not Is_Output_Closed (Self) and not Is_Output_Ended (Self))
        and (if Event = Input_Closed
-            then not Is_Input_Closed (Self'Old) and Is_Input_Closed (Self))
+            then
+              not Is_Input_Ended (Self'Old)
+              and Is_Input_Ended (Self)
+              and Is_Input_Closed (Self))
        and (if Event = Output_Closed
-            then not Is_Output_Closed (Self'Old) and Is_Output_Closed (Self))
+            then
+              not Is_Output_Ended (Self'Old)
+              and Is_Output_Ended (Self)
+              and Is_Output_Closed (Self))
        and (if Event = Closed
             then
-              Is_Input_Closed (Self'Old)
-              and Is_Output_Closed (Self'Old)
+              Is_Input_Ended (Self'Old)
+              and Is_Output_Ended (Self'Old)
               and State (Self) = Closed)
-       and (if Event = Rejected then State (Self) = Closed)
-       and (if Event = Rejected then Error.Is_Error)
-       and (if Is_Input_Closed (Self'Old) then Is_Input_Closed (Self))
-       and (if Is_Output_Closed (Self'Old) then Is_Output_Closed (Self))
+       and (if Event = Rejected then State (Self) = Closed and Error.Is_Error)
+       and (if Is_Input_Ended (Self'Old) then Is_Input_Ended (Self))
+       and (if Is_Output_Ended (Self'Old) then Is_Output_Ended (Self))
        and (if State (Self) = Closed then Next_Event (Self) = No_Event);
    --  Take the next pending event for delivery (No_Event if none) with the
    --  error it carries: always one for rejected; for input closed and output
    --  closed the failure that ended the direction, if any. The closed flag
-   --  of a direction is set here, right before its end event is delivered;
-   --  once both are set the descriptor is closed and closed becomes due as
-   --  the last event (spec AC-06).
+   --  of a direction is set here, right before its end event is delivered,
+   --  unless the Listener closed it already; once both end events are
+   --  delivered the descriptor is closed and closed becomes due as the last
+   --  event (spec AC-06).
+
+   overriding
+   procedure Read
+     (Self : in out Connection;
+      Data : in out Ada.Streams.Stream_Element_Array;
+      Last : out Ada.Streams.Stream_Element_Offset)
+   with Global => null;
+   --  recv(2) into Data. Zero bytes: "try again" clears the input readiness;
+   --  the end of input makes input closed due without error; a failure makes
+   --  every outstanding end event due with its Error kind. After Close_Input,
+   --  every zero-byte read makes input closed due (ADR-0007).
+
+   overriding
+   procedure Write
+     (Self : in out Connection;
+      Data : Ada.Streams.Stream_Element_Array;
+      Last : out Ada.Streams.Stream_Element_Offset)
+   with Global => null;
+   --  send(2) with MSG_NOSIGNAL of Data. Zero bytes: "try again" clears the
+   --  output readiness; a failure makes every outstanding end event due with
+   --  its Error kind.
+
+   overriding
+   procedure Close_Input (Self : in out Connection)
+   with Global => null;
+   --  shutdown(2) for reading, once; input close requested (ADR-0007)
+
+   overriding
+   procedure Close_Output (Self : in out Connection)
+   with Global => null;
+   --  shutdown(2) for writing, once; output closed becomes due without
+   --  error unless an end event of the output is already due
+
+   overriding
+   procedure Close (Self : in out Connection)
+   with Global => null;
+   --  shutdown(2) for both directions, discarding unread data; the
+   --  outstanding end events become due without error, and no can read or
+   --  can write follows
+
+   procedure After_Callback (Self : in out Connection)
+   with Global => null, Post => State (Self) = State (Self'Old);
+   --  Called by the Manager after each callback of the Listener: after
+   --  Close_Input with no input closed due, can read becomes due, so that a
+   --  read can end the input (ADR-0007)
 
    procedure Abandon (Self : in out Connection)
    with Global => null, Post => State (Self) = Closed;
@@ -144,20 +218,27 @@ private
 
    type Pending_Events is array (Pending_Event) of Boolean;
 
-   type Connection is record
-      State            : Connection_State := Closed;
-      Socket           : Network.Linux.Descriptor :=
+   type Connection is new Network.Streams.Stream with record
+      State                 : Connection_State := Closed;
+      Socket                : Network.Linux.Descriptor :=
         Network.Linux.No_Descriptor;
-      Input_Ready      : Boolean := False;
-      Output_Ready     : Boolean := False;
-      Input_Is_Closed  : Boolean := False;
-      Output_Is_Closed : Boolean := False;
-      Pending          : Pending_Events := [others => False];
-      Rejection        : Network.Errors.Error :=
+      Input_Ready           : Boolean := False;
+      Output_Ready          : Boolean := False;
+      Input_Is_Closed       : Boolean := False;
+      --  The Listener sees the input closed
+      Output_Is_Closed      : Boolean := False;
+      --  The Listener sees the output closed
+      Input_End_Due         : Boolean := False;
+      --  Input closed is due or delivered
+      Output_End_Due        : Boolean := False;
+      --  Output closed is due or delivered
+      Input_Close_Requested : Boolean := False;
+      Pending               : Pending_Events := [others => False];
+      Rejection             : Network.Errors.Error :=
         (Kind => Network.Errors.Other, Code => 0);
-      Input_End        : Network.Errors.Optional_Error :=
+      Input_End             : Network.Errors.Optional_Error :=
         Network.Errors.No_Error;
-      Output_End       : Network.Errors.Optional_Error :=
+      Output_End            : Network.Errors.Optional_Error :=
         Network.Errors.No_Error;
    end record
    with
@@ -168,31 +249,35 @@ private
             then
               (for all Event in Pending_Event =>
                  not Connection.Pending (Event)))
+       and (if Connection.State = Connecting
+            then
+              not Connection.Input_End_Due and not Connection.Output_End_Due)
        and (if Connection.Pending (Connected)
               or Connection.Pending (Can_Read)
               or Connection.Pending (Can_Write)
               or Connection.Pending (Input_Closed)
               or Connection.Pending (Output_Closed)
             then Connection.State = Connected)
-       and (if Connection.Pending (Can_Read)
-              or Connection.Pending (Input_Closed)
-            then not Connection.Input_Is_Closed)
+       and (if Connection.Pending (Can_Read) then not Connection.Input_End_Due)
        and (if Connection.Pending (Can_Write)
-              or Connection.Pending (Output_Closed)
-            then not Connection.Output_Is_Closed)
-       and (if Connection.State = Connecting
-            then
-              not Connection.Input_Is_Closed
-              and not Connection.Output_Is_Closed)
+            then not Connection.Output_End_Due)
+       and (if Connection.Pending (Input_Closed) then Connection.Input_End_Due)
+       and (if Connection.Pending (Output_Closed)
+            then Connection.Output_End_Due)
+       and (if Connection.Input_Is_Closed then Connection.Input_End_Due)
+       and (if Connection.Output_Is_Closed then Connection.Output_End_Due)
        and (if Connection.State = Connected
             then
-              not (Connection.Input_Is_Closed and Connection.Output_Is_Closed))
+              not (Connection.Input_End_Due
+                   and not Connection.Pending (Input_Closed)
+                   and Connection.Output_End_Due
+                   and not Connection.Pending (Output_Closed)))
        and (if Connection.State = Released
             then Connection.Pending (Rejected) /= Connection.Pending (Closed))
        and (if Connection.Pending (Rejected) or Connection.Pending (Closed)
             then Connection.State = Released)
        and (if Connection.Pending (Closed)
-            then Connection.Input_Is_Closed and Connection.Output_Is_Closed);
+            then Connection.Input_End_Due and Connection.Output_End_Due);
    --  The invariants of spec AC-06 that every connection keeps
 
    function State (Self : Connection) return Connection_State
@@ -202,10 +287,16 @@ private
    is (Self.Socket);
 
    function Is_Input_Closed (Self : Connection) return Boolean
-   is (Self.Input_Is_Closed);
+   is (Self.State /= Connected or Self.Input_Is_Closed);
 
    function Is_Output_Closed (Self : Connection) return Boolean
-   is (Self.Output_Is_Closed);
+   is (Self.State /= Connected or Self.Output_Is_Closed);
+
+   function Is_Input_Ended (Self : Connection) return Boolean
+   is (Self.Input_End_Due and not Self.Pending (Input_Closed));
+
+   function Is_Output_Ended (Self : Connection) return Boolean
+   is (Self.Output_End_Due and not Self.Pending (Output_Closed));
 
    function Is_Pending
      (Self : Connection; Event : Pending_Event) return Boolean

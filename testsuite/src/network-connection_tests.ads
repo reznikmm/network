@@ -25,4 +25,23 @@ package Network.Connection_Tests is
    --  A peer reset gives input closed and output closed with Reset, then
    --  closed last, once each, and releases the descriptor (AC-06, AC-07)
 
+   procedure Test_Partial_Write (Op : in out Trendy_Test.Operation'Class);
+   --  A write to a slow reader accepts fewer bytes than given (AC-04)
+
+   procedure Test_Read_Until_End (Op : in out Trendy_Test.Operation'Class);
+   --  Reads until zero bytes return the reply, then input closed without
+   --  error; close output gives output closed, then closed (AC-05, AC-08)
+
+   procedure Test_Close_Input (Op : in out Trendy_Test.Operation'Class);
+   --  After close input, can read comes without new data and the first
+   --  zero-byte read ends the input without error (AC-08a)
+
+   procedure Test_Close (Op : in out Trendy_Test.Operation'Class);
+   --  Close gives input closed and output closed without error and no can
+   --  read, then closed (AC-08a)
+
+   procedure Test_Write_After_Reset (Op : in out Trendy_Test.Operation'Class);
+   --  A write after a peer reset returns zero bytes and the end events carry
+   --  Reset (AC-04, AC-07)
+
 end Network.Connection_Tests;
