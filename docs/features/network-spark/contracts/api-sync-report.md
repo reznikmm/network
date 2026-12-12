@@ -136,6 +136,8 @@ Every public operation maps to a user story and at least one AC; every AC is cov
 | R8 | Reconcile: `Close_Input` `Post'Class` stated `Is_Input_Closed`, which ADR-0007 contradicts; the readiness rule said «one per transition» | Fix the contract: `Close_Input` keeps both closed states; readiness «at least once», extra allowed; new «After `Close_Input`» rule |
 | R9 | OQ-1: is a failed `epoll_wait` an abnormal case? Only `EINTR` can happen while the Manager is open, and it is ordinary (signals, stop and continue) | Fix upstream (owner): `EINTR` branch in sad.md flow 6 and §8; contract §5 rule, §8 row, `Process_Events` comment («may return before `Timeout`») |
 | R10 | `Network.Streams` depends only on `Ada.Streams` | Fix the contract: `pragma Pure` (owner, 2026-12-12; sketch compiles and proves) |
+| R11 | Discriminant check of `Error : out Optional_Error` in `Initialize` and `Connect` unproved when the actual is constrained (sketch, 2026-12-12) | Fix the contract: `not Error'Constrained` in both `Pre` (owner, 2026-12-12) |
+| R12 | `type Context;` (formal incomplete): GNAT rejects untagged; `is tagged` works but forces a tagged Context, a separate Listener package, `Pre'Class` in client code, and weakens ADR-0006 | Accept: keep `type Context (<>) is limited private` (owner, 2026-12-12) |
 | R6 | Flow warning «set but not used» on the final `Shutdown` of a local Manager, against spec AC-13/N1 | Accept: usage rule in contract §5 (keep the Manager in an outer scope); the example in §9 proves with no warning |
 
 Core points 1–3: ✓. No unresolved core finding.
