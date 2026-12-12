@@ -18,6 +18,8 @@ package body Network.Linux_Tests is
    use type Interfaces.C.int;
    use type Network.Errors.Error_Kind;
    use type Network.Errors.Operating_System_Code;
+   use type Network.Linux.Event_Flags;
+   use type Network.Linux.Event_Key;
 
    Attempts : constant := 500;
    --  How many times a test retries a call that has to try again, with a
@@ -276,6 +278,127 @@ package body Network.Linux_Tests is
       Op.Assert (Socket = Network.Linux.No_Descriptor);
       Op.Assert (Descriptor_Counters.Count = Before);
    end Test_Open_Close;
+
+   ----------------------------
+   -- Test_Poll_Create_Close --
+   ----------------------------
+
+   procedure Test_Poll_Create_Close (Op : in out Trendy_Test.Operation'Class)
+   is
+      Before : constant Natural := Descriptor_Counters.Count;
+      Poll   : Network.Linux.Descriptor;
+      Code   : Network.Errors.Operating_System_Code;
+   begin
+      Op.Register (Parallelize => False);
+
+      Network.Linux.Create_Poll (Poll, Code);
+      Op.Assert (Code = 0);
+      Op.Assert (Poll in Network.Linux.Open_Descriptor);
+      Op.Assert (Descriptor_Counters.Count = Before + 1);
+
+      Network.Linux.Close (Poll, Code);
+      Op.Assert (Code = 0);
+      Op.Assert (Descriptor_Counters.Count = Before);
+   end Test_Poll_Create_Close;
+
+   ---------------------
+   -- Test_Poll_Ready --
+   ---------------------
+
+   procedure Test_Poll_Ready (Op : in out Trendy_Test.Operation'Class) is
+      Peer   : Loopback_Peers.Peer;
+      Poll   : Network.Linux.Descriptor;
+      Socket : Network.Linux.Descriptor;
+      Events : Network.Linux.Event_Array (1 .. 4) :=
+        [others => (Flags => 0, Key => 0)];
+      Last   : Natural;
+      Code   : Network.Errors.Operating_System_Code;
+   begin
+      Op.Register (Parallelize => False);
+
+      Network.Linux.Create_Poll (Poll, Code);
+      Op.Assert (Code = 0);
+
+      --  Nothing registered yet: a zero timeout returns at once
+
+      Network.Linux.Wait (Poll, Events, 0, Last, Code);
+      Op.Assert (Code = 0);
+      Op.Assert (Last = 0);
+
+      Loopback_Peers.Start (Peer, Loopback_Peers.Sink);
+      Open_And_Connect
+        (Op,
+         Socket,
+         Network.Addresses.Port_Number (Loopback_Peers.Port (Peer)));
+      Network.Linux.Add_Watch (Poll, Socket, 7, Code);
+      Op.Assert (Code = 0);
+
+      Network.Linux.Wait (Poll, Events, 5_000, Last, Code);
+      Op.Assert (Code = 0);
+      Op.Assert (Last = 1);
+      Op.Assert (Events (1).Key = 7);
+      Op.Assert
+        ((Events (1).Flags and Network.Linux.Output_Ready)
+         = Network.Linux.Output_Ready);
+
+      --  Edge-triggered: no new edge, so no event again
+
+      Network.Linux.Wait (Poll, Events, 0, Last, Code);
+      Op.Assert (Code = 0);
+      Op.Assert (Last = 0);
+
+      Network.Linux.Remove_Watch (Poll, Socket, Code);
+      Op.Assert (Code = 0);
+      Network.Linux.Close (Socket, Code);
+      Network.Linux.Close (Poll, Code);
+      Loopback_Peers.Wait (Peer);
+   end Test_Poll_Ready;
+
+   -----------------------
+   -- Test_Poll_Refused --
+   -----------------------
+
+   procedure Test_Poll_Refused (Op : in out Trendy_Test.Operation'Class) is
+      Poll    : Network.Linux.Descriptor;
+      Socket  : Network.Linux.Descriptor;
+      Events  : Network.Linux.Event_Array (1 .. 4) :=
+        [others => (Flags => 0, Key => 0)];
+      Last    : Natural;
+      Code    : Network.Errors.Operating_System_Code;
+      Pending : Network.Errors.Operating_System_Code;
+   begin
+      Op.Register (Parallelize => False);
+
+      Network.Linux.Create_Poll (Poll, Code);
+      Op.Assert (Code = 0);
+
+      Network.Linux.Open_Socket (Socket, Code);
+      Op.Assert (Code = 0);
+      Network.Linux.Connect
+        (Socket,
+         Loopback (Network.Addresses.Port_Number (Loopback_Peers.Unused_Port)),
+         Code);
+      Op.Assert (Code = Network.Linux.In_Progress);
+      Network.Linux.Add_Watch (Poll, Socket, 3, Code);
+      Op.Assert (Code = 0);
+
+      Network.Linux.Wait (Poll, Events, 5_000, Last, Code);
+      Op.Assert (Code = 0);
+      Op.Assert (Last = 1);
+      Op.Assert (Events (1).Key = 3);
+      Op.Assert
+        ((Events (1).Flags and Network.Linux.Error_Condition)
+         = Network.Linux.Error_Condition);
+      Op.Assert
+        ((Events (1).Flags and Network.Linux.Hang_Up) = Network.Linux.Hang_Up);
+
+      Network.Linux.Get_Pending_Error (Socket, Pending, Code);
+      Op.Assert
+        (Network.Linux.To_Error (Pending).Kind = Network.Errors.Refused);
+
+      Network.Linux.Close (Socket, Code);
+      Network.Linux.Close (Poll, Code);
+   end Test_Poll_Refused;
 
    ---------------------------
    -- Test_Send_After_Reset --

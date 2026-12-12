@@ -25,7 +25,10 @@ procedure Testsuite is
       Network.Linux_Tests.Test_Open_Close'Access,
       Network.Linux_Tests.Test_Connect_Refused'Access,
       Network.Linux_Tests.Test_Exchange'Access,
-      Network.Linux_Tests.Test_Send_After_Reset'Access];
+      Network.Linux_Tests.Test_Send_After_Reset'Access,
+      Network.Linux_Tests.Test_Poll_Create_Close'Access,
+      Network.Linux_Tests.Test_Poll_Ready'Access,
+      Network.Linux_Tests.Test_Poll_Refused'Access];
 begin
    Trendy_Test.Register (Tests);
    Trendy_Test.Reports.Print_Basic_Report (Trendy_Test.Run);

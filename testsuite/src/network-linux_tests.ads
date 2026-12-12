@@ -23,4 +23,14 @@ package Network.Linux_Tests is
    procedure Test_Send_After_Reset (Op : in out Trendy_Test.Operation'Class);
    --  A send to a reset peer fails with Reset and raises no SIGPIPE
 
+   procedure Test_Poll_Create_Close (Op : in out Trendy_Test.Operation'Class);
+   --  An epoll set is created and closed without leaking a descriptor
+
+   procedure Test_Poll_Ready (Op : in out Trendy_Test.Operation'Class);
+   --  A registered connecting socket reports output ready with its key; a
+   --  wait with timeout 0 returns at once
+
+   procedure Test_Poll_Refused (Op : in out Trendy_Test.Operation'Class);
+   --  A socket connecting to an unused port reports error and hang-up
+
 end Network.Linux_Tests;

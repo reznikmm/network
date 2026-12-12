@@ -96,7 +96,7 @@
         "testsuite/src/network-linux_tests.adb"
       ],
       "file": "docs/features/network-spark/tasks/t05-bind-epoll-calls.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T6",

@@ -52,6 +52,36 @@ is
        (IPv4_Socket_Address'Size /= System.OS_Constants.SIZEOF_sockaddr_in * 8,
         "IPv4_Socket_Address does not match struct sockaddr_in");
 
+   type C_Event is record
+      Flags : Event_Flags;
+      Key   : Event_Key;
+   end record
+   with Convention => C;
+   --  struct epoll_event, packed on x86-64 (sys/epoll.h)
+
+   for C_Event use
+     record
+       Flags at 0 range 0 .. 31;
+       Key at 4 range 0 .. 63;
+     end record;
+
+   for C_Event'Size use 96;
+
+   type C_Event_Array is array (Positive range <>) of C_Event
+   with Convention => C, Component_Size => 96;
+
+   Close_On_Exec : constant := 8#2000000#;
+   --  EPOLL_CLOEXEC, equal to O_CLOEXEC (sys/epoll.h)
+
+   Control_Add : constant := 1;
+   --  EPOLL_CTL_ADD
+
+   Control_Delete : constant := 2;
+   --  EPOLL_CTL_DEL
+
+   Edge_Triggered : constant Event_Flags := 2**31;
+   --  EPOLLET
+
    function C_Socket
      (Domain   : Interfaces.C.int;
       Kind     : Interfaces.C.int;
@@ -100,6 +130,23 @@ is
    function C_Close (Socket : Interfaces.C.int) return Interfaces.C.int
    with Import, Convention => C, External_Name => "close";
 
+   function C_Epoll_Create (Flags : Interfaces.C.int) return Interfaces.C.int
+   with Import, Convention => C, External_Name => "epoll_create1";
+
+   function C_Epoll_Control
+     (Poll      : Interfaces.C.int;
+      Operation : Interfaces.C.int;
+      Socket    : Interfaces.C.int;
+      Value     : access C_Event) return Interfaces.C.int
+   with Import, Convention => C, External_Name => "epoll_ctl";
+
+   function C_Epoll_Wait
+     (Poll    : Interfaces.C.int;
+      Events  : System.Address;
+      Maximum : Interfaces.C.int;
+      Timeout : Interfaces.C.int) return Interfaces.C.int
+   with Import, Convention => C, External_Name => "epoll_wait";
+
    function Last_Error return Network.Errors.Operating_System_Code;
    --  errno of the failed call just made. A failed call always sets a
    --  positive errno; EIO stands in should it not, so that a failure is
@@ -118,6 +165,31 @@ is
          return System.OS_Constants.EIO;
       end if;
    end Last_Error;
+
+   ---------------
+   -- Add_Watch --
+   ---------------
+
+   procedure Add_Watch
+     (Poll   : Open_Descriptor;
+      Socket : Open_Descriptor;
+      Key    : Event_Key;
+      Code   : out Network.Errors.Operating_System_Code)
+   is
+      Value : aliased C_Event :=
+        (Flags =>
+           Input_Ready
+           or Output_Ready
+           or Peer_Closed_Writing
+           or Edge_Triggered,
+         Key   => Key);
+   begin
+      if C_Epoll_Control (Poll, Control_Add, Socket, Value'Access) = 0 then
+         Code := 0;
+      else
+         Code := Last_Error;
+      end if;
+   end Add_Watch;
 
    -----------
    -- Close --
@@ -161,6 +233,24 @@ is
          Code := Last_Error;
       end if;
    end Connect;
+
+   -----------------
+   -- Create_Poll --
+   -----------------
+
+   procedure Create_Poll
+     (Poll : out Descriptor; Code : out Network.Errors.Operating_System_Code)
+   is
+   begin
+      Poll := C_Epoll_Create (Close_On_Exec);
+
+      if Poll < 0 then
+         Poll := No_Descriptor;
+         Code := Last_Error;
+      else
+         Code := 0;
+      end if;
+   end Create_Poll;
 
    -----------------------
    -- Get_Pending_Error --
@@ -239,6 +329,25 @@ is
       end if;
    end Receive;
 
+   ------------------
+   -- Remove_Watch --
+   ------------------
+
+   procedure Remove_Watch
+     (Poll   : Open_Descriptor;
+      Socket : Open_Descriptor;
+      Code   : out Network.Errors.Operating_System_Code)
+   is
+      Value : aliased C_Event := (Flags => 0, Key => 0);
+      --  Ignored by the kernel, but required before Linux 2.6.9
+   begin
+      if C_Epoll_Control (Poll, Control_Delete, Socket, Value'Access) = 0 then
+         Code := 0;
+      else
+         Code := Last_Error;
+      end if;
+   end Remove_Watch;
+
    ----------
    -- Send --
    ----------
@@ -286,5 +395,35 @@ is
          Code := Last_Error;
       end if;
    end Shutdown;
+
+   ----------
+   -- Wait --
+   ----------
+
+   procedure Wait
+     (Poll    : Open_Descriptor;
+      Events  : in out Event_Array;
+      Timeout : Milliseconds;
+      Last    : out Natural;
+      Code    : out Network.Errors.Operating_System_Code)
+   is
+      Buffer : C_Event_Array (Events'Range);
+      Result : constant Interfaces.C.int :=
+        C_Epoll_Wait
+          (Poll, Buffer'Address, Events'Length, Interfaces.C.int (Timeout));
+   begin
+      if Result < 0 then
+         Last := 0;
+         Code := Last_Error;
+      else
+         Last := Natural (Result);
+         Code := 0;
+
+         for Index in 1 .. Last loop
+            Events (Index) :=
+              (Flags => Buffer (Index).Flags, Key => Buffer (Index).Key);
+         end loop;
+      end if;
+   end Wait;
 
 end Network.Linux;

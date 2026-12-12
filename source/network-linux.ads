@@ -191,4 +191,80 @@ is
    --  Socket becomes No_Descriptor in every case (close(2), «Dealing with
    --  error returns from close()»).
 
+   type Event_Flags is mod 2**32;
+   --  The events field of struct epoll_event (sys/epoll.h)
+
+   Input_Ready : constant Event_Flags := 16#0001#;
+   --  EPOLLIN
+
+   Output_Ready : constant Event_Flags := 16#0004#;
+   --  EPOLLOUT
+
+   Error_Condition : constant Event_Flags := 16#0008#;
+   --  EPOLLERR
+
+   Hang_Up : constant Event_Flags := 16#0010#;
+   --  EPOLLHUP
+
+   Peer_Closed_Writing : constant Event_Flags := 16#2000#;
+   --  EPOLLRDHUP
+
+   type Event_Key is mod 2**64;
+   --  The data field of struct epoll_event: the value given to Add_Watch
+
+   type Event is record
+      Flags : Event_Flags;
+      Key   : Event_Key;
+   end record;
+
+   type Event_Array is array (Positive range <>) of Event;
+
+   type Milliseconds is range 0 .. 2**31 - 1;
+   --  The timeout of Wait; the largest value epoll_wait accepts
+
+   procedure Create_Poll
+     (Poll : out Descriptor; Code : out Network.Errors.Operating_System_Code)
+   with
+     Global => null,
+     Post   =>
+       (if Code = 0 then Poll in Open_Descriptor else Poll = No_Descriptor);
+   --  epoll_create1(2) with EPOLL_CLOEXEC. May fail with EINVAL, EMFILE,
+   --  ENFILE, ENOMEM. Assumes: a successful call returns a descriptor >= 0.
+   --  The set is closed with Close.
+
+   procedure Add_Watch
+     (Poll   : Open_Descriptor;
+      Socket : Open_Descriptor;
+      Key    : Event_Key;
+      Code   : out Network.Errors.Operating_System_Code)
+   with Global => null;
+   --  epoll_ctl(2) EPOLL_CTL_ADD of Socket with EPOLLIN, EPOLLOUT, EPOLLRDHUP
+   --  and EPOLLET (edge-triggered, ADR-0004); Wait reports Key with each of
+   --  its events. May fail with EBADF, EEXIST, EINVAL, ELOOP, ENOENT, ENOMEM,
+   --  ENOSPC, EPERM. No code is excluded.
+
+   procedure Remove_Watch
+     (Poll   : Open_Descriptor;
+      Socket : Open_Descriptor;
+      Code   : out Network.Errors.Operating_System_Code)
+   with Global => null;
+   --  epoll_ctl(2) EPOLL_CTL_DEL of Socket. May fail with EBADF, EINVAL,
+   --  ELOOP, ENOENT, ENOMEM, EPERM. No code is excluded.
+
+   procedure Wait
+     (Poll    : Open_Descriptor;
+      Events  : in out Event_Array;
+      Timeout : Milliseconds;
+      Last    : out Natural;
+      Code    : out Network.Errors.Operating_System_Code)
+   with
+     Global => null,
+     Pre    => Events'First = 1 and Events'Length > 0,
+     Post   => (if Code = 0 then Last <= Events'Last else Last = 0);
+   --  epoll_wait(2) for at most Timeout milliseconds; Events (1 .. Last) are
+   --  the ready events, Last = 0 when the timeout expired. May fail with
+   --  EBADF, EFAULT, EINTR, EINVAL; EINTR happens after any signal handler
+   --  or a stop and continue, and is never restarted. Assumes: epoll_wait
+   --  never reports more events than Events'Length.
+
 end Network.Linux;
