@@ -10,9 +10,11 @@ contract: public-api.md
 
 Contract form: `contracts/public-api.md` (surface `library-sdk`, read from `sad.md` frontmatter `target_surfaces`). No OpenAPI and no `events.md`: the feature has no HTTP surface and no asynchronous messages between processes; Listener callbacks are part of the Ada API (§7 of the contract).
 
-**Inputs read:** `spec.md` (found), `sad.md` §4/§5/§6/§8 (found, seven flows), ADR-0001…0006 (ADR-0005 Deprecated, not used), `CONTEXT.md` (repo root; terms used verbatim: Listener, Manager, Stream, Context, Error kind). `data-model.md`: absent. That is a **legal skip**: the library has no data store, `sad.md` §6 notes say «nothing for `data-model` to index», there are no staged migrations and the spec introduces no persistent entity. There is no existing schema either, so every origin below points to the spec, the SAD or an ADR.
+**Inputs read:** `spec.md` (found), `sad.md` §4/§5/§6/§8 (found, seven flows), ADR-0001…0007 (ADR-0005 Deprecated, not used), `CONTEXT.md` (repo root; terms used verbatim: Listener, Manager, Stream, Context, Error kind). `data-model.md`: absent. That is a **legal skip**: the library has no data store, `sad.md` §6 notes say «nothing for `data-model` to index», there are no staged migrations and the spec introduces no persistent entity. There is no existing schema either, so every origin below points to the spec, the SAD or an ADR.
 
 **Size + route:** S + quick (from `.size` / `.route`).
+
+**Reconcile 2026-12-12.** Upstream changed after the first pass: spec US-02, AC-04, AC-05 (readiness at least once per transition, extra ones allowed) and AC-08a (close input without discard), sad.md §1, §6 flows 2 and 5, §8, §11, §12, ADR-0004 (amended) and the new ADR-0007. Re-derived: `Close_Input` `Post'Class` (no longer `Is_Input_Closed`), contract §4 rules, §7 readiness rule, new «After `Close_Input`» rule, `Input_Closed` error table. The old `Close_Input` row disagreed with the new model; that was the drift OQ-3 had saved, now resolved (R7). `contract_version` not bumped.
 
 ## A. Field origins
 
@@ -39,7 +41,8 @@ One row per public declaration element. Confidence: **high** = named or fixed by
 | `Read`/`Write` `Pre'Class` (direction open) | sad.md §6 flow 2 rule («no "can write, write, precondition failed"») | high |
 | `Read`/`Write` `Pre'Class` (`Data'First > Offset'First`) | derived: `Last = Data'First - 1` must be representable | medium |
 | `Read`/`Write` `Post'Class` (closed state unchanged) | sad.md §6 flow 2 rule; sad.md §8 «Stream state stability» | high |
-| `Close_Input`, `Close_Output`, `Close` + `Post'Class` | spec AC-08a; sad.md §6 flow 5 («the postcondition of the operation») | high |
+| `Close_Output`, `Close` + `Post'Class` | spec AC-08a; sad.md §6 flow 5 («the postcondition of the operation») | high |
+| `Close_Input` + `Post'Class` (both closed states unchanged) | spec AC-08a («the input direction stays open until input closed is delivered»); ADR-0007 («`Is_Input_Closed` stays false»); sad.md §6 flow 2 rule, §8 «Stream state stability»; reconcile 2026-12-12, sketch 8 of 8 | high |
 | `Global => null` on every primitive | ADR-0003; sad.md §8 «Global state» | high |
 
 ### `Network.Generic_Managers`
@@ -53,6 +56,8 @@ One row per public declaration element. Confidence: **high** = named or fixed by
 | `Connected (Self, Stream, Context)` + `Pre'Class` both open | spec US-01, AC-01; CONTEXT.md event list; sad.md §6 flow 1 | high |
 | `Rejected (Self, Error, Context)` | spec AC-03; sad.md §6 flows 4, 7 | high |
 | `Can_Read`, `Can_Write` + `Pre'Class` | spec US-02, AC-06; sad.md §6 flow 1 | high |
+| Readiness rule (at least once per transition, extra allowed) | spec US-02, AC-04, AC-05; sad.md §8 «Event processing»; ADR-0004 (amended) | high |
+| «After `Close_Input`» rule (`Can_Read` set by the Manager, `Input_Closed` after a zero-byte read) | spec AC-08a, AC-18; sad.md §6 flow 5, §11; ADR-0007 | high |
 | `Input_Closed`, `Output_Closed (…, Error : Optional_Error, …)` + `Pre'Class` | spec US-03, AC-05, AC-06, AC-07; sad.md §6 flows 2, 5, 7 | high |
 | `Closed (Self, Context)` without a Stream | spec AC-06 (last event); sad.md §6 flows 1, 2, 5, 7 show no Stream use; leaving the Stream out keeps any reference to a released connection impossible (spec §2) | medium |
 | `Free` | ADR-0001 (caller keeps the Listener on error); spec AC-02, AC-02b; needed for a leak-free client proof (spec AC-13) | medium |
@@ -90,7 +95,7 @@ No **low** rows.
    - **OQ-1:** a failed `epoll_wait` in `Process_Events` has no branch in flow 6. The owner chose to treat it as «no kernel events» (contract §5, §8).
    - **OQ-2:** a failed `Initialize` has no branch (flow 1 shows only success; ADR-0006 and sad.md §8 describe the outcome).
 
-   Every `alt` branch of flows 2, 3, 4, 5, 6 and 7 has a row in contract §7 or §8. No orphan sequence.
+   Every `alt` branch of flows 2, 3, 4, 5, 6 and 7 has a row in contract §7 or §8. No orphan sequence. Flow 5 after the reconcile: close input → §4 rule + «After `Close_Input`» rule; its inner `alt` (a read returned zero bytes / the Listener stopped early) → the same rule; close output and close → §4 rules and the end-event rule.
 
 ### Back-feed (coverage cross-check)
 
@@ -100,11 +105,11 @@ No **low** rows.
 | AC-02 | `Connect` grammar rule, `Invalid_Address` row, `Post` code 0, Listener kept |
 | AC-02b | `Connect` rows «no free slot», «no free descriptor», «connect failure at once», «epoll watch limit» |
 | AC-03 | `Connect` «connect failure at once» row; `Rejected`; terminal rule |
-| AC-04 | `Write` + its rules |
-| AC-05 | `Read` + its rules; `Input_Closed` error table |
+| AC-04 | `Write` + its rules; readiness rule (§7) |
+| AC-05 | `Read` + its rules; readiness rule (§7); `Input_Closed` error table |
 | AC-06 | event grammar and rules (§7) |
 | AC-07 | `Input_Closed`/`Output_Closed` with `Reset` (§7) |
-| AC-08, AC-08a | close operations; `Close_Output` → `Output_Closed` → `Closed` |
+| AC-08, AC-08a | close operations and their §4 rules; «After `Close_Input`» rule (§7); `Close_Output` → `Output_Closed` → `Closed` |
 | AC-09 | `Error_Kind`, `Operating_System_Code` (`Other` keeps the code) |
 | AC-10 | `Description` |
 | AC-11 | `Context` parameters; Context rule (§7) |
@@ -127,7 +132,8 @@ Every public operation maps to a user story and at least one AC; every AC is cov
 | R3 | Visibility of internal units | Fix the contract: private children (owner, 2026-12-12) |
 | R4 | GNAT rejects inherited null callbacks with `Pre'Class` from an interface | Fix the contract: `limited interface` kept, all seven callbacks abstract (owner, 2026-12-12); ADR-0001 unchanged |
 | R5 | Failed `Initialize` has no §6 branch | Save-as-OQ OQ-2, owner `sequences` |
-| R7 | `Close_Input` drops input that has already arrived; the owner prefers `Input_Closed` after all input data is read (2026-12-12) | Save-as-OQ OQ-3, owner `specify` (AC-08a), then `design` (§8) and `sequences` (flow 5); `Close_Input` stays as specified until then |
+| R7 | `Close_Input` drops input that has already arrived; the owner prefers `Input_Closed` after all input data is read (2026-12-12) | Save-as-OQ OQ-3, owner `specify` (AC-08a), then `design` (§8) and `sequences` (flow 5). **Resolved upstream** (spec AC-08a, ADR-0007); the contract followed in the reconcile of 2026-12-12 (R8) |
+| R8 | Reconcile: `Close_Input` `Post'Class` stated `Is_Input_Closed`, which ADR-0007 contradicts; the readiness rule said «one per transition» | Fix the contract: `Close_Input` keeps both closed states; readiness «at least once», extra allowed; new «After `Close_Input`» rule |
 | R6 | Flow warning «set but not used» on the final `Shutdown` of a local Manager, against spec AC-13/N1 | Accept: usage rule in contract §5 (keep the Manager in an outer scope); the example in §9 proves with no warning |
 
 Core points 1–3: ✓. No unresolved core finding.
@@ -135,6 +141,7 @@ Core points 1–3: ✓. No unresolved core finding.
 ## Notes for `tasks`
 
 - `Network.Linux` must also carry a trusted contract for `epoll_wait` that allows failure (spec AC-14); `Process_Events` maps that failure to «no kernel events».
+- `Close_Input` needs no new kernel call (ADR-0007): `shutdown` is already bound for `Close_Output`. `Network.Connections` keeps «input close requested» in the slot; the Manager sets pending `Can_Read` after the callback that called `Close_Input` when no `Input_Closed` is pending.
 - The legality sketch (contract §1) caught three things that the implementation must keep:
   - `Free` is declared after every Listener primitive;
   - `'Old` sits outside `and then`;
