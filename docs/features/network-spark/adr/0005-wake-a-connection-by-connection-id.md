@@ -1,5 +1,5 @@
 ---
-status: Accepted
+status: Deprecated
 owner: "Max Reznik"
 reviewers: []
 updated_at: "2026-12-12"
@@ -9,9 +9,11 @@ ticket: "network-spark"
 
 # 0005 — Wake a connection for reading or writing by its connection identifier
 
-- **Status:** Accepted
+- **Status:** Deprecated (2026-12-12)
 - **Date:** 2026-12-12
 - **Deciders:** Max Reznik (Library maintainer), with Claude during the design walk
+
+> **Deprecated 2026-12-12** by the owner during the design reconciliation after clarify: v1 keeps reads and writes inside callbacks only and has no wake-up mechanism, to start simpler. `Connection_Id`, `Request_Write` and `Request_Read` are not part of v1, and no acceptance criterion was added. A later version may revive this decision; when it does, the owner also wants requests from inside callbacks (for a proxy between two connections). Passing the whole Manager to a callback is not possible in SPARK (the Listener being called is part of the Manager, which would alias); a request table kept apart from the slots and passed to callbacks as a `Requester'Class` parameter was discussed, and so was handing out an access value instead of an identifier, which SPARK ownership rules exclude (one owner per access value, and borrows cannot be stored). The stall this decision addressed is recorded as accepted debt in SAD §11.
 
 ## Context
 
@@ -46,7 +48,7 @@ With edge-triggered readiness (ADR-0004) a Listener receives can write once per 
 
 **Neutral**
 - Allowing requests from inside callbacks (an extra callback parameter) can be added later; it would change every callback signature.
-- The spec needs an acceptance criterion for this behaviour (SAD §11, `clarify`).
+- Not in v1 (see the deprecation note above).
 
 ## Links
 
