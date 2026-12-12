@@ -136,7 +136,7 @@ C4Context
 
 1. **The Manager owns every Listener by moving it in** — a Listener is a limited interface declared in the generic package over the Context, with `Global => null` primitives. The Application developer allocates a Listener and passes the owning access value `in out` to Connect, which leaves it `null` on success (on any Error kind returned by Connect the Application developer keeps it, spec AC-02, AC-02b, AC-03); the Manager keeps it in a slot of a bounded array (capacity is the Manager's discriminant) next to the connection state, and deallocates it after rejected or closed. A full table makes Connect return "resources exhausted". Chosen for QG-1 (shape already proved on a sketch, see §2) and QG-2 (one owner, one release point). A Listener type cannot hold owning access components (SPARK forbids them in tagged extensions), so a Listener keeps its own state by value. → [ADR-0001](adr/0001-move-listeners-into-a-bounded-slot-array.md)
 2. **Streams reach Listeners as a class-wide interface** — `Stream` is a limited interface outside the generic; the library's TCP stream is one implementation, and every callback receives `Stream : in out Stream'Class`. This lets an Application developer compose layers (for example a base64 decoder that holds the inner Listener and an in-memory stream by value) and test Listeners without sockets; a decorator sketch proved (11 of 11 checks). → [ADR-0002](adr/0002-pass-streams-to-listeners-as-a-class-wide-interface.md)
-3. **One trusted package binds the Linux kernel** — `Network.Linux` has a SPARK specification whose trusted contracts allow every failure the operating-system documentation lists, with `Global => null` and descriptors passed as parameters, so the Context stays the only global path; its body (`SPARK_Mode => Off`) is built on `GNAT.Sockets.Thin`, `GNAT.Sockets.Thin_Common` and `System.OS_Constants`, plus a direct import of `epoll_create1`, `epoll_ctl` and `epoll_wait`. The specification is the trusted-contract list (QG-1, spec N2, AC-14). → [ADR-0003](adr/0003-bind-the-kernel-through-one-trusted-package-on-gnat-sockets-thin.md)
+3. **One trusted package binds the Linux kernel** — `Network.Linux` has a SPARK specification whose trusted contracts allow every failure the operating-system documentation lists, with `Global => null` and descriptors passed as parameters, so the Context stays the only global path; its body (`SPARK_Mode => Off`) imports the libc functions directly (sockets and `epoll_*`), with codes and flags from `System.OS_Constants`, so every unit of the library can be preelaborated. The specification is the trusted-contract list (QG-1, spec N2, AC-14). → [ADR-0003](adr/0003-bind-the-kernel-through-one-trusted-package-with-direct-libc-imports.md)
 4. **Edge-triggered readiness, delivered through pending flags per slot** — `epoll` runs with `EPOLLET`; each slot keeps readiness flags (cleared when the kernel answers a read or write with "try again", which the Listener sees as zero bytes) and a set of pending events instead of a queue, so overflow is impossible by construction. Operations called inside a callback only change state and set flags; the Manager delivers pending events one at a time after the callback returns, in an order enforced by the connection state machine (QG-3; spec AC-05, AC-06, AC-16, AC-17). → [ADR-0004](adr/0004-deliver-edge-triggered-readiness-through-pending-flags-per-slot.md)
 5. **The Manager is opened and shut down explicitly** — `Initialize` creates the `epoll` set and returns "resources exhausted" if the kernel refuses; Connect, event processing and Shutdown require an open Manager (`Is_Open`), and Shutdown releases every connection and the `epoll` set and leaves the Manager closed, so it can be opened again. Callbacks cannot reach the Manager: they receive only the Stream and the Context, and the Context type is fixed before the Manager type exists (QG-2; spec AC-17, AC-18, N3). → [ADR-0006](adr/0006-open-and-shut-down-the-manager-explicitly.md)
 
@@ -164,7 +164,7 @@ source/
 ├── network-errors.ads/.adb              Error kind values (closed set of seven), operating-system code,
 │                                        Description
 ├── network-addresses.ads/.adb           parsing of "a.b.c.d:port" text into an IPv4 address and port
-├── network-streams.ads                  Stream — limited interface (ADR-0002)
+├── network-streams.ads                  Stream — limited interface (ADR-0002), Pure
 ├── network-linux.ads/.adb               trusted kernel binding; the spec is the trusted-contract list and
 │                                        holds the errno to Error kind mapping, the body is
 │                                        SPARK_Mode => Off (ADR-0003)
@@ -180,6 +180,8 @@ testsuite/src/
 ├── loopback peer                        test peer on 127.0.0.1 (spec AC-15, N3, N4, N5)
 └── scenarios                            trendy_test cases driving the example client
 ```
+
+Categorization: `Network`, `Network.Errors` and `Network.Streams` are `Pure`; every other unit, including `Network.Generic_Managers` and `Network.Proof_Instantiation`, is `Preelaborate`, and `Manager` has `Preelaborable_Initialization`. This holds because `Network.Linux` imports libc directly and depends only on preelaborated units (ADR-0003).
 
 **C4 Container (L2):**
 
@@ -649,7 +651,7 @@ The workflow file itself is a task for the `tasks` stage.
 |---|---|---|---|
 | 0001 | Move Listeners into a bounded slot array owned by the Manager | Accepted | §4 |
 | 0002 | Pass Streams to Listeners as a class-wide interface | Accepted | §4 |
-| 0003 | Bind the kernel through one trusted package built on GNAT.Sockets.Thin | Accepted | §4 |
+| 0003 | Bind the kernel through one trusted package with direct libc imports | Accepted (amended 2026-12-12) | §4 |
 | 0004 | Deliver edge-triggered readiness through pending flags per slot | Accepted | §4 |
 | 0005 | Wake a connection for reading or writing by its connection identifier | Deprecated (2026-12-12: no wake-up in v1) | §8 |
 | 0006 | Open and shut down the Manager explicitly | Accepted | §4 |
@@ -703,7 +705,7 @@ Each top-3 goal from §1 expanded into a full scenario, plus proof time:
 | Vacuous Silver: a trusted contract in `Network.Linux` hides a failure the kernel can report | High | Contracts allow every documented failure (ADR-0003); each subprogram cites its manual page and its assumptions, including `Global => null`; review before merge; CI scan for units outside analysis (QG-1) | Max Reznik |
 | A bookkeeping bug in edge-triggered readiness flags stalls a Listener silently | Medium | Per-slot state machine proved (ADR-0004); AC-05 and N4 scenarios; AC-15 repeated 100 times in CI | Max Reznik |
 | Spec AC-04 and N4 need an observed partial or zero-byte write, but Linux grows loopback socket buffers automatically and may accept a whole 1 MiB payload at once | Medium | The test peer sets a small receive buffer and does not read at first (QG-3); if a partial write is still not observed, add a send-buffer setting to the library, which needs a spec change | Max Reznik |
-| `GNAT.Sockets.Thin` and `System.OS_Constants` are GNAT-internal and may change between GNAT versions | Medium | Used only in `Network.Linux` (`System.OS_Constants` also in its specification for the errno mapping, ADR-0003); CI builds with a fresh toolchain on every push | Max Reznik |
+| `System.OS_Constants` is GNAT-internal and may change between GNAT versions; the `sockaddr_in` layout and the C profiles of the imported libc functions are written by hand | Medium | Used only in `Network.Linux` (`System.OS_Constants` also in its specification for the errno mapping, ADR-0003); the body checks the record size against `SIZEOF_sockaddr_in`; CI builds with a fresh toolchain on every push and runs the loopback scenarios | Max Reznik |
 | `gnatprove` is taken from `PATH` without a pinned version, so CI and the maintainer's machine may prove differently or at different speeds | Medium | CI prints `gnatprove --version`; the maintainer's machine is the reference for N6 (§2, §7) | Max Reznik |
 | Data that arrives after both directions are closed makes Linux answer the peer with a reset, which can discard bytes still waiting in the send buffer | Low | The library discards data already received right before closing the descriptor (§8 Close operations); Listeners that need every byte delivered close output first and wait for input closed | Max Reznik |
 | gnatprove FSF 16.2 fails («ill-formed JSON file … for data representation») on tagged records with components declared inside a generic package | Low | Keep such types outside the generic (§5); report upstream if it blocks | Max Reznik |
