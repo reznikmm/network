@@ -3,6 +3,8 @@
 --  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 ------------------------------------------------------------------
 
-package Network is
+package Network
+  with SPARK_Mode
+is
    pragma Pure;
 end Network;

@@ -9,8 +9,8 @@ files_hint: ["scripts/check-proof-annotations.sh", ".github/workflows/ci.yml", "
 owner: "Max Reznik"
 estimate: "S"
 context_budget: "S"
-status: "todo"
-step: "—"
+status: "done"
+step: "COMMIT"
 ---
 
 # T21 — Tighten the proof-annotation scan and pin the CI toolchain
@@ -33,11 +33,13 @@ Review 2026-12-12 returned CHANGES REQUESTED; the owner chose "Fix now" for F3, 
 
 ## Checklist
 
-- [ ] RED: the scan passes on the current tree only after `network.ads` gets `SPARK_Mode`; it fails, naming file and line, on planted samples: split `pragma Annotate`, `pragma Assume`, `pragma Warnings (GNATprove, Off, ...)`, a unit without `SPARK_Mode`, an `exception` handler in the example client (each reverted)
-- [ ] GREEN: scan script, `with SPARK_Mode` on `source/network.ads`, CI pins and the extra `-u stream_usage_proof.adb`
-- [ ] `Stream_Usage_Proof` proves locally with the client switches
+- [x] RED: the scan passes on the current tree only after `network.ads` gets `SPARK_Mode`; it fails, naming file and line, on planted samples: split `pragma Annotate`, `pragma Assume`, `pragma Warnings (GNATprove, Off, ...)`, a unit without `SPARK_Mode`, an `exception` handler in the example client (each reverted)
+- [x] GREEN: scan script, `with SPARK_Mode` on `source/network.ads`, CI pins and the extra `-u stream_usage_proof.adb`
+- [x] `Stream_Usage_Proof` proves locally with the client switches
 
 ## Definition of Done
 
-- [ ] scan passes on the tree and fails on each planted sample; library and client proofs clean locally
-- [ ] no `null;` exception handler; `gnatformat` leaves no diff
+- [x] scan passes on the tree and fails on each planted sample; library and client proofs clean locally
+- [x] no `null;` exception handler; `gnatformat` leaves no diff
+
+Implementation note (2026-12-12): the old scan passed five planted samples (split `pragma Annotate`, `pragma Assume`, `pragma Warnings (GNATprove, ...)`, a unit without `SPARK_Mode`, an exception handler in the example client); the new scan fails on each, and on a `SPARK_Mode => Off` split over three lines, naming file and line. `Stream_Usage_Proof` proves locally with the client switches (5 units, 0 errors). The setup-alire `toolchain` pin is checked only by the next CI run.

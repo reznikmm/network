@@ -22,17 +22,22 @@ jobs:
       # Installs alr and, through it, the GNAT toolchain used by every step.
       # alr 2.1 reads the community index stable-1.4.0, the first with
       # trendy_test 0.0.4 (Operation.Assert), which the testsuite needs.
+      # The toolchain and gnatprove are pinned to the maintainer's versions,
+      # so that a new release cannot change the proof result (or the proof
+      # time trend, spec N6) without a change in this repository. Bump them
+      # on purpose.
       - name: Set up Alire
         uses: alire-project/setup-alire@v4
         with:
           version: "2.1.1"
+          toolchain: "gnat_native=16.1.0 gprbuild=26.0.1"
 
       # gnatprove is not part of the default GNAT toolchain. The Alire
       # "gnatprove" binary crate is installed with its own prefix and put on
       # PATH, so "alr exec -- gnatprove" finds it without changing alire.toml.
       - name: Install gnatprove
         run: |
-          alr install --prefix="$HOME/gnatprove-install" gnatprove
+          alr install --prefix="$HOME/gnatprove-install" gnatprove=16.2.0
           echo "$HOME/gnatprove-install/bin" >> "$GITHUB_PATH"
 
       - name: Tool versions
@@ -58,14 +63,17 @@ jobs:
           echo "library proof wall-clock: $((end - start)) s"
           echo "### Library proof: $((end - start)) s" >> "$GITHUB_STEP_SUMMARY"
 
-      # Step 3 (spec AC-13). Alire writes config/testsuite_config.gpr, which
-      # testsuite.gpr imports, only when it builds the crate, so build first.
+      # Step 3 (spec AC-13): the example client and Stream_Usage_Proof, the
+      # Listener patterns of the Stream contracts (T03). Alire writes
+      # config/testsuite_config.gpr, which testsuite.gpr imports, only when
+      # it builds the crate, so build first.
       - name: Prove the example client
         working-directory: testsuite
         run: |
           alr build
           start=$(date +%s)
-          alr exec -- gnatprove -P testsuite.gpr -u example_clients.adb \
+          alr exec -- gnatprove -P testsuite.gpr \
+            -u example_clients.adb stream_usage_proof.adb \
             --level=0 --checks-as-errors=on --warnings=error
           end=$(date +%s)
           echo "example client proof wall-clock: $((end - start)) s"
@@ -91,9 +99,11 @@ jobs:
           path: proof-reports/
           if-no-files-found: warn
 
-      # Step 4 (spec N2, N1): SPARK_Mode => Off only in source/network-linux.adb;
-      # no GNATprove annotations.
-      - name: Scan for SPARK_Mode off and proof annotations
+      # Step 4 (spec N2, N1, AC-13): SPARK_Mode in every library unit and Off
+      # only in source/network-linux.adb; no GNATprove annotations, pragma
+      # Assume or pragma Warnings (GNATprove); no exception handler in the
+      # example client.
+      - name: Scan for units out of proof and proof annotations
         run: scripts/check-proof-annotations.sh
 
       # Step 5

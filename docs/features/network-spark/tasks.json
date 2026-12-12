@@ -443,7 +443,7 @@
         "source/network.ads"
       ],
       "file": "docs/features/network-spark/tasks/t21-tighten-proof-scan-and-ci.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T22",
