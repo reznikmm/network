@@ -353,7 +353,7 @@
         "testsuite/src/test_stress.adb"
       ],
       "file": "docs/features/network-spark/tasks/t17-descriptor-leak-and-large-payload-scenarios.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T18",

@@ -13,6 +13,7 @@ with Test_Failures;
 with Test_Init;
 with Test_Loopback_Peers;
 with Test_Managers;
+with Test_Stress;
 with Trendy_Test.Reports;
 
 procedure Testsuite is
@@ -63,7 +64,9 @@ procedure Testsuite is
       Test_Closes.Test_Close_Input'Access,
       Test_Closes.Test_Close_Input_Abandoned'Access,
       Test_Closes.Test_Close_Output'Access,
-      Test_Closes.Test_Close'Access];
+      Test_Closes.Test_Close'Access,
+      Test_Stress.Test_Large_Payload'Access,
+      Test_Stress.Test_No_Leak'Access];
 begin
    Trendy_Test.Register (Tests);
    Trendy_Test.Reports.Print_Basic_Report (Trendy_Test.Run);

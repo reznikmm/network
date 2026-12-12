@@ -9,8 +9,8 @@ files_hint: ["testsuite/src/test_stress.ads", "testsuite/src/test_stress.adb"]
 owner: "Max Reznik"
 estimate: "M"
 context_budget: "S"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 <!-- The governing rule of this file: **inline the slice the task actually needs, name where it came
@@ -86,6 +86,7 @@ Internal — no API surface (uses the public API).
 ## Checklist
 
 - [ ] `Test_Stress.Test_Large_Payload`: T6 *slow reader* peer; write 1 MiB from can write; count partial or zero-byte writes (fail if none); release the peer; compare bytes; then 1 MiB from the peer to the client, compared — `testsuite/src/test_stress.ads/.adb`
+  - Implementation note (2026-12-12): with 1 MiB no partial write was observed (the send buffer grows to 4 MiB on loopback). Owner decision: the upload is 16 MiB, the download stays 1 MiB; spec N4 and sad.md §11 risk 3 updated.
 - [ ] `Test_Stress.Test_No_Leak`: `Initialize`, count descriptors, 1000 cycles rotating graceful close / peer reset / refused connect, count again (equal), `Shutdown`
 - [ ] Register both in `testsuite/src/testsuite.adb`
 
