@@ -2,7 +2,7 @@
 status: Accepted
 owner: "Max Reznik"
 reviewers: []
-updated_at: "2026-12-11"
+updated_at: "2026-12-12"
 feature_size: "S"
 ticket: "network-spark"
 ---
@@ -12,16 +12,17 @@ ticket: "network-spark"
 - **Status:** Accepted
 - **Date:** 2026-12-11
 - **Deciders:** Max Reznik (Library maintainer), with Claude during the design walk
+- **Amended:** 2026-12-12 — after clarify removed spec AC-12 and design changed AC-02b and AC-03: the Listener moves only on a successful Connect; references to AC-12 removed.
 
 ## Context
 
-The spec makes the Manager the owner of every Listener and Stream handed to it, and requires that callbacks receive the Stream and the Context as parameters, never as pointers (spec §1 ¶4). SPARK ownership rules forbid aliasing of owning access values, so the Manager must take the Listener away from the Application developer. The spec also asked design to verify that `sparklib` formal containers can hold the owned values; that verification failed (SAD §2 Technical): `SPARK.Containers.Formal.Vectors` rejects owning access elements, and a wrapping record is rejected by the container's own `Copy_Element` instantiation check.
+The spec makes the Manager the owner of every Listener and Stream handed to it, and requires that callbacks receive the Stream and the Context as parameters, never as pointers (spec §1 ¶4). SPARK ownership rules forbid aliasing of owning access values, so the Manager must take the Listener away from the Application developer. The spec also asked design to verify that `sparklib` formal containers can hold the owned values; that verification failed (SAD §2 Technical), and the spec dropped the requirement on 2026-12-12: `SPARK.Containers.Formal.Vectors` rejects owning access elements, and a wrapping record is rejected by the container's own `Copy_Element` instantiation check.
 
 ## Decision drivers
 
 - SAD §1 QG-1 honest proof: 0 unproved checks at Silver (spec N1).
 - SAD §1 QG-2 no leaked connection: exactly one terminal event and one release point per connection (spec AC-06, AC-07, N3).
-- Spec AC-12: use of a Stream after closed, of a Stream not owned, or of a Listener after handing it over is rejected before run time.
+- Spec AC-02, AC-02b, AC-03: on any Error kind returned by Connect the Application developer keeps the Listener; after rejected or closed the Manager releases it.
 - Spec abuse case: descriptor exhaustion returns "resources exhausted".
 - Owner direction (idea brief §1): event-driven Listener interfaces with `Global => null`.
 
@@ -37,9 +38,9 @@ The spec makes the Manager the owner of every Listener and Stream handed to it, 
 ## Consequences
 
 **Positive**
-- Ownership is visible to the proof tool: after Connect the caller's access value is `null` (postcondition), so reuse of a handed-over Listener fails the proof (AC-12).
+- Ownership is visible to the proof tool: after a successful Connect the caller's access value is `null`, and after a failed one it is unchanged (postcondition), so reuse of a handed-over Listener fails the proof.
 - Callbacks receive `Self`, the Stream and the Context as `in out` parameters; no reference can escape a callback.
-- One place frees each Listener: the Manager, after delivering closed.
+- One place frees each Listener: the Manager, after delivering rejected or closed.
 
 **Negative**
 - Capacity is fixed when the Manager is created; Connect fails with "resources exhausted" when every slot is in use.
@@ -53,6 +54,6 @@ The spec makes the Manager the owner of every Listener and Stream handed to it, 
 
 ## Links
 
-- Spec: [[../spec.md]] §1 ¶4, AC-12, AC-06, AC-07
+- Spec: [[../spec.md]] §1 ¶4, AC-02, AC-02b, AC-03, AC-06, AC-07
 - SAD: [[../sad.md]] §4, §2, §11
 - Related ADR: [[0002-pass-streams-to-listeners-as-a-class-wide-interface]]
