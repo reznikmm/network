@@ -36,7 +36,7 @@
         "testsuite/src/network-address_tests.adb"
       ],
       "file": "docs/features/network-spark/tasks/t02-parse-ipv4-address-text.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T3",
