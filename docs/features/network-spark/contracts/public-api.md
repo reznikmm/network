@@ -8,7 +8,7 @@ target_surface: library-sdk
 contract_version: "0.1.0-dev"
 derived_from:
   - spec.md (US-01..US-08, AC-01..AC-18, N1..N6)
-  - sad.md (§4, §5, §6 flows 1-7, §8)
+  - sad.md (§4, §5, §6 flows 1-8, §8)
   - adr/0001, adr/0002, adr/0003 (amended 2026-12-12), adr/0004, adr/0006, adr/0007
 ---
 
@@ -327,7 +327,8 @@ package Network.Generic_Managers with SPARK_Mode is
        and not Error'Constrained,
      Post   =>
        Is_Open (Self) = not Error.Is_Error and not Holds_Listeners (Self);
-   --  Creates the epoll set (ADR-0006).
+   --  Creates the epoll set (ADR-0006). On failure no descriptor of this
+   --  Manager stays open and Initialize may be called again (sad.md flow 8).
 
    procedure Connect
      (Self     : in out Open_Manager;
@@ -443,12 +444,12 @@ Error carried by each event:
 
 ## 8. Outcomes per operation
 
-Derived from the `alt` branches of sad.md §6 flows 1, 3, 4 and 6 and from spec §5. The order of the `Connect` rows is the order of its checks.
+Derived from the `alt` branches of sad.md §6 flows 1, 3, 4, 6 and 8 and from spec §5. The order of the `Connect` rows is the order of its checks.
 
 | Operation | Outcome | `Error` | Listener | Source |
 |---|---|---|---|---|
-| `Initialize` | success | `No_Error`; `Is_Open` | — | flow 1; ADR-0006 |
-| `Initialize` | the kernel refuses the `epoll` set | `Resources_Exhausted` (or the kind its code maps to) with the kernel's code; not open | — | ADR-0006; sad.md §8 (no §6 branch, see OQ-2) |
+| `Initialize` | success | `No_Error`; `Is_Open` | — | flows 1, 8; ADR-0006 |
+| `Initialize` | the kernel refuses the `epoll` set (descriptor limit of the process or the system, or no memory) | `Resources_Exhausted` for those codes (any other code: the kind it maps to), with the kernel's code; not open, no descriptor open, no Listener held | — | flow 8; ADR-0006; sad.md §8 |
 | `Connect` | text is not a valid address | `Invalid_Address`, code 0 | kept | flow 3; AC-02 |
 | `Connect` | no free slot | `Resources_Exhausted`, code 0 | kept | flow 3; AC-02b |
 | `Connect` | no free descriptor | `Resources_Exhausted` with the kernel's code | kept | flow 3; AC-02b |
@@ -501,7 +502,7 @@ A `Can_Read` that reads until zero bytes keeps `not Stream.Is_Input_Closed` as a
 | # | Item | Owner | Due |
 |---|---|---|---|
 | ~~OQ-1~~ | Resolved 2026-12-12: sad.md §6 flow 6 has the `EINTR` branch, treated as a wait with no kernel events (§5). | `sequences` | done |
-| OQ-2 | sad.md §6 flow 1 shows only a successful `Initialize`; the failure (ADR-0006) has no branch. | `sequences` | before the contract is finalized |
+| ~~OQ-2~~ | Resolved 2026-12-12: sad.md §6 flow 8 shows the failing `Initialize` (ADR-0006). Applied here: `Initialize` comment (§5), §8 rows. | `sequences` | done |
 | ~~OQ-3~~ | Resolved 2026-12-12: spec AC-08a and ADR-0007 keep `Close_Input` without the discard; `Input_Closed` follows the first zero-byte read after it; `Close` and `Shutdown` still discard (sad.md §8 «Close operations», flow 5). Applied here: `Close_Input` `Post'Class`, §4 rules, §7 rules and error table. | `specify`, `design` | done |
 
 Deviations from defaults: none by ADR. The HTTP defaults of the `api` stage (OpenAPI, error envelope, pagination, authentication) do not apply to a `library-sdk` surface; the Error kind value plus code replaces the error envelope.
