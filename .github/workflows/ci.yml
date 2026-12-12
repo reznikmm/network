@@ -54,10 +54,12 @@ jobs:
           echo "library proof wall-clock: $((end - start)) s"
           echo "### Library proof: $((end - start)) s" >> "$GITHUB_STEP_SUMMARY"
 
-      # Step 3 (spec AC-13)
+      # Step 3 (spec AC-13). Alire writes config/testsuite_config.gpr, which
+      # testsuite.gpr imports, only when it builds the crate, so build first.
       - name: Prove the example client
         working-directory: testsuite
         run: |
+          alr build
           start=$(date +%s)
           alr exec -- gnatprove -P testsuite.gpr -u example_clients.adb \
             --level=0 --checks-as-errors=on --warnings=error
