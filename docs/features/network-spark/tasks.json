@@ -54,7 +54,7 @@
         "testsuite/src/stream_usage_proof.adb"
       ],
       "file": "docs/features/network-spark/tasks/t03-declare-stream-interface.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T4",

@@ -127,6 +127,7 @@ package Network.Streams with SPARK_Mode is
      Global     => null,
      Pre'Class  =>
        not Self.Is_Input_Closed
+       and then Data'Length > 0
        and then Data'First > Ada.Streams.Stream_Element_Offset'First,
      Post'Class =>
        (Last <= Data'Last
@@ -147,6 +148,7 @@ package Network.Streams with SPARK_Mode is
      Global     => null,
      Pre'Class  =>
        not Self.Is_Output_Closed
+       and then Data'Length > 0
        and then Data'First > Ada.Streams.Stream_Element_Offset'First,
      Post'Class =>
        (Last <= Data'Last
@@ -173,7 +175,7 @@ package Network.Streams with SPARK_Mode is
      Global     => null,
      Post'Class =>
        Self.Is_Output_Closed
-       and Self.Is_Input_Closed = Self.Is_Input_Closed'Old;
+       and (Self.Is_Input_Closed = Self.Is_Input_Closed'Old);
 
    procedure Close (Self : in out Stream) is abstract
    with
@@ -188,6 +190,7 @@ Rules:
 - **State stability (sad.md §6, §8).** `Read` and `Write` never change the closed state of either direction: an external cause (end of input, reset, error) changes it only between callbacks, right before the matching end event. A `Pre'Class` checked at the start of a callback therefore holds for the whole callback; the only change during a callback is the Listener's own `Close_Output` or `Close`, which their `Post'Class` states. `Close_Input` changes no closed state: `Is_Input_Closed` stays false until the Manager delivers `Input_Closed` (ADR-0007).
 - **Byte count only.** `Last` encodes the number of bytes (`Last - Data'First + 1`); the operation does not say why it moved zero bytes (spec AC-04, AC-05). Readiness for that direction is cleared when the kernel answers "try again" (ADR-0004).
 - **`Data` of `Read` is `in out`**, not `out`: SPARK requires an `out` array to be fully initialised on return, while a read fills only `Data'First .. Last`.
+- **`Data` of `Read` and `Write` is not empty** (`Pre'Class`): reading or writing zero bytes of a byte stream means nothing, and for a null array with `Data'Last < Data'First - 1` no `Last` could satisfy the `Post'Class` (owner decision, `implement` stage T3, 2026-12-12). An empty datagram is a concern of a future datagram interface, not of `Stream`.
 - **`Post'Class` is written without `Data'First - 1`**: a class-wide postcondition must be well-defined without its `Pre'Class` (an overriding may weaken the precondition), and the subtraction cannot be proved free of overflow there.
 - **Close operations return at once** without waiting for the peer; the end events follow after the running callback returns (spec AC-08a, sad.md flow 5). Calling a close operation on an already closed direction is allowed and changes nothing.
   - `Close_Input` shuts down reading and sets «input close requested» (sad.md §12). It discards nothing: data already received and data that arrives after the call stay readable, also inside the callback that called it. The first `Read` after the call that returns zero bytes, for any cause, ends the input: `Input_Closed` follows instead of a later `Can_Read`, with `No_Error`, or with the Error kind of a failure. Calling `Close_Input` again before that changes nothing (ADR-0007).

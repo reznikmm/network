@@ -9,8 +9,8 @@ files_hint: ["source/network-streams.ads", "testsuite/src/stream_usage_proof.ads
 owner: "Max Reznik"
 estimate: "S"
 context_budget: "M"
-status: "todo"
-step: ""
+status: "done"
+step: "COMMIT"
 ---
 
 <!-- The governing rule of this file: **inline the slice the task actually needs, name where it came
@@ -122,7 +122,7 @@ The interface encodes the "byte count only, zero is ambiguous" half of these ACs
 | Case | Behaviour |
 |---|---|
 | `Data'First = Stream_Element_Offset'First` | excluded by `Pre'Class` (no `Last` for zero bytes would exist) |
-| `Data` empty (`Data'Last < Data'First`) | allowed; `Last + 1 = Data'First` |
+| `Data` empty (`Data'Last < Data'First`) | excluded by `Pre'Class` (`Data'Length > 0`, owner decision at implement, 2026-12-12) |
 | a close operation on an already closed direction | allowed; `Post'Class` still holds |
 
 ## Definition of Done
