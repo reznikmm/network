@@ -9,7 +9,7 @@ contract_version: "0.1.0-dev"
 derived_from:
   - spec.md (US-01..US-08, AC-01..AC-18, N1..N6)
   - sad.md (§4, §5, §6 flows 1-7, §8)
-  - adr/0001, adr/0002, adr/0003, adr/0004, adr/0006, adr/0007
+  - adr/0001, adr/0002, adr/0003 (amended 2026-12-12), adr/0004, adr/0006, adr/0007
 ---
 
 # Public API contract — network-spark
@@ -25,7 +25,7 @@ Ada code that talks to the network through the socket package shipped with the c
 
 The contract is the set of public library units below, their declarations and their SPARK contracts (`Pre`, `Post`, `Pre'Class`, `Post'Class`, `Global`). Everything else is internal and may change without notice.
 
-**Legality check.** A sketch of the three public specifications in §3–§5, with stub bodies, a private `Network.Connections` reached through `private with`, the proof instantiation (§6) and the example client of §9 (all seven callbacks overridden), was run through `gnatprove` FSF 16.2.0 (Why3 1.8.2) at `--level=2` on 2026-12-12: 31 of 31 checks proved, no flow warning (33 of 33 after `Open_Manager` was introduced), including the absence of a memory leak for the owning Listener access in client code. After the `Close_Input` change (ADR-0007), `Network.Streams` and a client that calls `Close_Input` and then reads until a read returns zero bytes were proved again at `--level=2` (8 of 8 checks; the rest of the sketch is unchanged by it). The sketch is not part of the repository.
+**Legality check.** A sketch of the three public specifications in §3–§5, with stub bodies, a private `Network.Connections` reached through `private with`, the proof instantiation (§6) and the example client of §9 (all seven callbacks overridden), was run through `gnatprove` FSF 16.2.0 (Why3 1.8.2) at `--level=2` on 2026-12-12: 31 of 31 checks proved, no flow warning (33 of 33 after `Open_Manager` was introduced), including the absence of a memory leak for the owning Listener access in client code. After the `Close_Input` change (ADR-0007), `Network.Streams` and a client that calls `Close_Input` and then reads until a read returns zero bytes were proved again at `--level=2` (8 of 8 checks; the rest of the sketch is unchanged by it). A second sketch with the categorization of §2 (`Pure` and `Preelaborate` units, `Preelaborable_Initialization` on `Manager`, a `Preelaborate` `Network.Linux` with direct libc imports, `not Error'Constrained`) compiled with GNAT 16.1 and proved with no unproved check outside its stub `Read` body (2026-12-12). The sketch is not part of the repository.
 
 ## 2. Units
 
@@ -34,12 +34,14 @@ The contract is the set of public library units below, their declarations and th
 | `Network` | public | root package, `Pure` | sad.md §5 |
 | `Network.Errors` | public, `Pure` | Error kinds, operating-system code, `Description` | spec US-04, AC-09, AC-10; sad.md §5, §8 |
 | `Network.Streams` | public, `Pure` | `Stream` limited interface | ADR-0002; sad.md §5 |
-| `Network.Generic_Managers` | public, generic over `Context` | `Listener` interface, `Manager`, `Initialize`, `Connect`, `Process_Events`, `Shutdown` | ADR-0001, ADR-0004, ADR-0006; sad.md §5, §8 |
-| `Network.Proof_Instantiation` | public (Library maintainer) | dedicated proof instantiation with an arbitrary Context | spec US-07, N1; sad.md §5 |
-| `Network.Addresses` | **private** child | parsing of `"a.b.c.d:port"` | sad.md §5 |
-| `Network.Linux` | **private** child | trusted kernel binding; its specification is the trusted-contract list | ADR-0003 |
-| `Network.Polls` | **private** child | `epoll` set, edge events per slot | ADR-0004 |
-| `Network.Connections` | **private** child | TCP implementation of `Stream`, per-connection state machine | sad.md §5 |
+| `Network.Generic_Managers` | public, generic over `Context`, `Preelaborate` | `Listener` interface, `Manager`, `Initialize`, `Connect`, `Process_Events`, `Shutdown` | ADR-0001, ADR-0004, ADR-0006; sad.md §5, §8 |
+| `Network.Proof_Instantiation` | public (Library maintainer), `Preelaborate` | dedicated proof instantiation with an arbitrary Context | spec US-07, N1; sad.md §5 |
+| `Network.Addresses` | **private** child, `Preelaborate` | parsing of `"a.b.c.d:port"` | sad.md §5 |
+| `Network.Linux` | **private** child, `Preelaborate` | trusted kernel binding with direct libc imports; its specification is the trusted-contract list | ADR-0003 |
+| `Network.Polls` | **private** child, `Preelaborate` | `epoll` set, edge events per slot | ADR-0004 |
+| `Network.Connections` | **private** child, `Preelaborate` | TCP implementation of `Stream`, per-connection state machine | sad.md §5 |
+
+Every unit is `Pure` or `Preelaborate`, so an Application developer can instantiate `Network.Generic_Managers` and declare a `Manager` in a preelaborated unit. This needs every unit the library depends on, bodies included, to be preelaborated: `Network.Linux` therefore imports libc directly and does not use `GNAT.Sockets.Thin`, which is not preelaborated (ADR-0003, amended 2026-12-12).
 
 Private children are declared `private package`; `Network.Generic_Managers` reaches them through `private with` in its specification and `with` in its body (owner decision, `api` stage, 2026-12-12). Application developers cannot name them, so the trusted-contract list in `Network.Linux` stays reviewable without being part of the API.
 
@@ -207,6 +209,7 @@ generic
    type Context (<>) is limited private;
    --  The Application developer's state; no formal subprograms (spec §1).
 package Network.Generic_Managers with SPARK_Mode is
+   pragma Preelaborate;
 
    use type Network.Errors.Error_Kind;
    use type Network.Errors.Operating_System_Code;
@@ -290,9 +293,11 @@ package Network.Generic_Managers with SPARK_Mode is
    --  Manager  --
    ---------------
 
-   type Manager (Capacity : Positive) is limited private;
+   type Manager (Capacity : Positive) is limited private
+   with Preelaborable_Initialization;
    --  Capacity is the number of slots, one per connection (ADR-0001).
-   --  A new Manager is closed and holds no Listener.
+   --  A new Manager is closed and holds no Listener. A Manager object may
+   --  be declared in a preelaborated unit.
 
    function Is_Open (Self : Manager) return Boolean
    with Global => null;
@@ -391,6 +396,8 @@ Rules:
 with Network.Generic_Managers;
 
 package Network.Proof_Instantiation with SPARK_Mode is
+   pragma Preelaborate;
+
    type Arbitrary_Context is limited private;
 private
    type Arbitrary_Context is null record;
