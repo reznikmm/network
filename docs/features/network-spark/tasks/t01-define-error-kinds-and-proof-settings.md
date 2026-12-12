@@ -60,23 +60,38 @@ This task delivers the Error kind values themselves and `Description`; the errno
 ```ada
 package Network.Errors with SPARK_Mode is
    pragma Pure;
+
    type Error_Kind is
-     (Invalid_Address, Refused, Unreachable, Timed_Out, Reset,
-      Resources_Exhausted, Other);
+     (Invalid_Address,
+      Refused,
+      Unreachable,
+      Timed_Out,
+      Reset,
+      Resources_Exhausted,
+      Other);
+
    type Operating_System_Code is range 0 .. 2 ** 31 - 1;
+
    type Error is record
       Kind : Error_Kind;
       Code : Operating_System_Code;
    end record;
+
    type Optional_Error (Is_Error : Boolean := False) is record
       case Is_Error is
-         when True  => Value : Error;
-         when False => null;
+         when True =>
+            Value : Error;
+
+         when False =>
+            null;
       end case;
    end record;
+
    No_Error : constant Optional_Error := (Is_Error => False);
+
    function Description (Kind : Error_Kind) return String
    with Post => Description'Result'Length > 0;
+
 end Network.Errors;
 ```
 
