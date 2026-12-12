@@ -32,8 +32,8 @@ The contract is the set of public library units below, their declarations and th
 | Unit | Visibility | Contract role | Origin |
 |---|---|---|---|
 | `Network` | public | root package, `Pure` | sad.md §5 |
-| `Network.Errors` | public | Error kinds, operating-system code, `Description` | spec US-04, AC-09, AC-10; sad.md §5, §8 |
-| `Network.Streams` | public | `Stream` limited interface | ADR-0002; sad.md §5 |
+| `Network.Errors` | public, `Pure` | Error kinds, operating-system code, `Description` | spec US-04, AC-09, AC-10; sad.md §5, §8 |
+| `Network.Streams` | public, `Pure` | `Stream` limited interface | ADR-0002; sad.md §5 |
 | `Network.Generic_Managers` | public, generic over `Context` | `Listener` interface, `Manager`, `Initialize`, `Connect`, `Process_Events`, `Shutdown` | ADR-0001, ADR-0004, ADR-0006; sad.md §5, §8 |
 | `Network.Proof_Instantiation` | public (Library maintainer) | dedicated proof instantiation with an arbitrary Context | spec US-07, N1; sad.md §5 |
 | `Network.Addresses` | **private** child | parsing of `"a.b.c.d:port"` | sad.md §5 |
@@ -103,7 +103,7 @@ Rules:
 with Ada.Streams;
 
 package Network.Streams with SPARK_Mode is
-   pragma Preelaborate;
+   pragma Pure;
 
    use type Ada.Streams.Stream_Element_Offset;
 
@@ -348,7 +348,8 @@ package Network.Generic_Managers with SPARK_Mode is
      Pre    => Timeout in 0.0 .. Maximum_Timeout;
    --  Waits once for kernel events, no longer than Timeout (zero: does not
    --  wait; also zero when an event is already pending), then delivers
-   --  pending events one at a time until none remain (spec AC-17).
+   --  pending events one at a time until none remain (spec AC-17). May
+   --  return before Timeout when a signal interrupts the wait.
 
    procedure Shutdown
      (Self    : in out Manager;
@@ -376,7 +377,7 @@ Rules:
 - **Every callback is abstract.** GNAT requires an overriding for every inherited null primitive of an interface that carries a `Pre'Class` (RM 6.1.1); the owner kept `limited interface` (ADR-0001) and made all seven abstract, so each Listener type declares all seven (owner decision, `api` stage, 2026-12-12).
 - **`Connect` address grammar (spec AC-02).** Exactly four decimal octets `0..255` without leading zeros, separated by `.`, then `:` and a decimal port `1..65535` without leading zeros; no whitespace anywhere. Anything else returns `Invalid_Address` with code 0 before any socket is created.
 - **`Connect` order (sad.md §6 notes).** Free slot → socket and non-blocking connect → `epoll` registration → move the Listener in. Every step that can fail comes before the move.
-- **`Process_Events` and a failing `epoll_wait`.** The trusted contract of `epoll_wait` allows failure (spec AC-14), and `Process_Events` has no error output (spec AC-17, ADR-0006). A failed wait (for example `EINTR` after a signal) is treated as a wait that returned no kernel events: already pending events are still delivered, then the call returns (owner decision, `api` stage, 2026-12-12). sad.md §6 flow 6 has no branch for this yet: OQ-1 in §9.
+- **`Process_Events` and a failing `epoll_wait`.** The trusted contract of `epoll_wait` allows failure (spec AC-14), and `Process_Events` has no error output (spec AC-17, ADR-0006). The only failure that can happen while the Manager is open is `EINTR`: the kernel never restarts `epoll_wait` after a signal handler, and on Linux it also fails after a stop and continue (`SIGTSTP`/`SIGSTOP` then `SIGCONT`, a debugger), even without a handler (`signal(7)`). `EBADF`, `EINVAL` and `EFAULT` would mean a library bug: the `epoll` descriptor is valid while `Is_Open`, the event count is `Capacity`, and the buffer is the library's own. Any failed wait is treated as a wait that returned no kernel events: already pending events are still delivered, then the call returns, possibly before `Timeout`; the caller calls `Process_Events` again, so nothing is lost (owner decision, `api` stage, 2026-12-12; sad.md §6 flow 6).
 - **Callbacks only inside `Process_Events` and `Shutdown`**, never inside `Connect`, `Read`, `Write` or a close operation (spec AC-17). Operations called inside a callback only change state and set pending flags (ADR-0004).
 - **Proof of a client that ends a Manager's scope.** `Shutdown`'s postcondition `not Holds_Listeners (Self)` proves that no Listener leaks. The last `Shutdown` before the end of the Manager's scope is reported by flow analysis as "set but not used", and spec AC-13 (with N1) allows no flow warnings, so the example client keeps its Manager in a scope that outlives the call, for example as an `in out` parameter of the procedure that runs the event loop.
 
@@ -444,7 +445,7 @@ Derived from the `alt` branches of sad.md §6 flows 1, 3, 4 and 6 and from spec 
 | `Connect` | the `epoll` watch limit is reached | `Resources_Exhausted` with the kernel's code | kept | flow 3; AC-02b |
 | `Connect` | connect in progress | `No_Error` | moved in (`null`) | flow 1; AC-01 |
 | `Process_Events` | events delivered, or the timeout expired | — | — | flows 1, 4, 6; AC-17 |
-| `Process_Events` | `epoll_wait` fails | — (treated as no kernel events) | — | owner decision 2026-12-12; OQ-1 |
+| `Process_Events` | a signal interrupts the wait (`EINTR`; any other failure alike) | — (treated as no kernel events, may return before `Timeout`) | — | flow 6; owner decision 2026-12-12 |
 | `Shutdown` | always | — ; closed, no Listener held | all freed | flow 7; AC-18 |
 
 ## 9. Usage example (informative)
@@ -488,7 +489,7 @@ A `Can_Read` that reads until zero bytes keeps `not Stream.Is_Input_Closed` as a
 
 | # | Item | Owner | Due |
 |---|---|---|---|
-| OQ-1 | sad.md §6 flow 6 has no branch for a failed `epoll_wait`; this contract treats it as a wait with no kernel events (§5). Add the branch to flow 6, or change the decision. | `sequences` | before the contract is finalized |
+| ~~OQ-1~~ | Resolved 2026-12-12: sad.md §6 flow 6 has the `EINTR` branch, treated as a wait with no kernel events (§5). | `sequences` | done |
 | OQ-2 | sad.md §6 flow 1 shows only a successful `Initialize`; the failure (ADR-0006) has no branch. | `sequences` | before the contract is finalized |
 | ~~OQ-3~~ | Resolved 2026-12-12: spec AC-08a and ADR-0007 keep `Close_Input` without the discard; `Input_Closed` follows the first zero-byte read after it; `Close` and `Shutdown` still discard (sad.md §8 «Close operations», flow 5). Applied here: `Close_Input` `Post'Class`, §4 rules, §7 rules and error table. | `specify`, `design` | done |
 
