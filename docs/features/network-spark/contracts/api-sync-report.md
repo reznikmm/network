@@ -92,7 +92,7 @@ No **low** rows.
    - `Capacity : Positive`: the only constraint in the inputs is «fixed when the Manager is created» (spec §1, ADR-0001).
    - No conflicts, so the stricter-value rule was not needed.
 4. **Contract ↔ sequence** *(supporting)* — two sequence gaps, both saved as Open Questions with `sequences` as owner:
-   - **OQ-1:** a failed `epoll_wait` in `Process_Events` has no branch in flow 6. The owner chose to treat it as «no kernel events» (contract §5, §8).
+   - **OQ-1:** a failed `epoll_wait` in `Process_Events` has no branch in flow 6. The owner chose to treat it as «no kernel events» (contract §5, §8). Resolved 2026-12-12: flow 6 has the `EINTR` branch (R9).
    - **OQ-2:** a failed `Initialize` has no branch (flow 1 shows only success; ADR-0006 and sad.md §8 describe the outcome).
 
    Every `alt` branch of flows 2, 3, 4, 5, 6 and 7 has a row in contract §7 or §8. No orphan sequence. Flow 5 after the reconcile: close input → §4 rule + «After `Close_Input`» rule; its inner `alt` (a read returned zero bytes / the Listener stopped early) → the same rule; close output and close → §4 rules and the end-event rule.
@@ -134,6 +134,8 @@ Every public operation maps to a user story and at least one AC; every AC is cov
 | R5 | Failed `Initialize` has no §6 branch | Save-as-OQ OQ-2, owner `sequences` |
 | R7 | `Close_Input` drops input that has already arrived; the owner prefers `Input_Closed` after all input data is read (2026-12-12) | Save-as-OQ OQ-3, owner `specify` (AC-08a), then `design` (§8) and `sequences` (flow 5). **Resolved upstream** (spec AC-08a, ADR-0007); the contract followed in the reconcile of 2026-12-12 (R8) |
 | R8 | Reconcile: `Close_Input` `Post'Class` stated `Is_Input_Closed`, which ADR-0007 contradicts; the readiness rule said «one per transition» | Fix the contract: `Close_Input` keeps both closed states; readiness «at least once», extra allowed; new «After `Close_Input`» rule |
+| R9 | OQ-1: is a failed `epoll_wait` an abnormal case? Only `EINTR` can happen while the Manager is open, and it is ordinary (signals, stop and continue) | Fix upstream (owner): `EINTR` branch in sad.md flow 6 and §8; contract §5 rule, §8 row, `Process_Events` comment («may return before `Timeout`») |
+| R10 | `Network.Streams` depends only on `Ada.Streams` | Fix the contract: `pragma Pure` (owner, 2026-12-12; sketch compiles and proves) |
 | R6 | Flow warning «set but not used» on the final `Shutdown` of a local Manager, against spec AC-13/N1 | Accept: usage rule in contract §5 (keep the Manager in an outer scope); the example in §9 proves with no warning |
 
 Core points 1–3: ✓. No unresolved core finding.
