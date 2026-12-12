@@ -27,7 +27,7 @@ target_surfaces: [library-sdk]  # filled in §4 — subset of: backend-service |
 
 1. **Honest proof** — 0 unproved checks at Silver, every trusted contract listed in one place, and nothing but operating-system call bindings excluded from analysis (spec N1, N2, AC-14).
 2. **Exactly one terminal event, no leak** — every connection reaches exactly one terminal event (rejected or closed) and releases its descriptor, Listener and Manager registration; progress of a connection is not guaranteed (spec §2, AC-03, AC-06, AC-07, AC-18, N3).
-3. **Faithful event delivery under real I/O** — partial reads and writes, one readiness event per transition to ready, no re-entrant callbacks, stable against a real peer (spec AC-04, AC-05, AC-16, AC-17, N4, N5).
+3. **Faithful event delivery under real I/O** — partial reads and writes, at least one readiness event per transition to ready (extra ones allowed, a read or write then returns zero bytes), no re-entrant callbacks, stable against a real peer (spec AC-04, AC-05, AC-16, AC-17, N4, N5).
 
 When two options conflict in later sections, the higher goal wins. Proof time (spec N6) is tracked as a fourth scenario in §10.
 
@@ -299,7 +299,7 @@ sequenceDiagram
 
 **Critical flow 2: peer resets the connection (spec AC-07, AC-06)**
 
-Rule: the closed state a Listener can observe on its Stream (`Is_Input_Closed`, `Is_Output_Closed`) never changes for an external cause while a callback is running; only the Manager changes it, between callbacks, right before delivering the matching end event. A precondition a Listener checked at the start of a callback therefore holds for the whole callback (no "can write, write, precondition failed"). The only change during a callback is the Listener's own close of a direction, which that operation's postcondition states. Read and Write report only the number of bytes (spec AC-04, AC-05): zero means "try again", end of input or a failed connection, and the call does not say which. `Network.Connections` keeps the cause in the slot: "try again" clears the readiness flag of that direction; end of input sets a pending input closed without error; a failure (for example a reset) is kept with its operating-system code and sets pending end events that carry its Error kind.
+Rule: the closed state a Listener can observe on its Stream (`Is_Input_Closed`, `Is_Output_Closed`) never changes for an external cause while a callback is running; only the Manager changes it, between callbacks, right before delivering the matching end event. A precondition a Listener checked at the start of a callback therefore holds for the whole callback (no "can write, write, precondition failed"). The only change during a callback is the Listener's own close output or close (both directions), which that operation's postcondition states; close input changes no closed state: the input direction stays open until the Manager delivers input closed (spec AC-08a, ADR-0007). Read and Write report only the number of bytes (spec AC-04, AC-05): zero means "try again", end of input or a failed connection, and the call does not say which. `Network.Connections` keeps the cause in the slot: "try again" clears the readiness flag of that direction; end of input sets a pending input closed without error; a failure (for example a reset) is kept with its operating-system code and sets pending end events that carry its Error kind. After close input, any zero-byte read sets a pending input closed: without error, or with the Error kind for a failure (ADR-0007).
 
 ```mermaid
 sequenceDiagram
@@ -422,26 +422,49 @@ sequenceDiagram
     alt close input
         Listener->>Connections: close input
         Connections->>Linux: shutdown for reading
-        Connections->>Connections: mark input closed, discard unread data, set pending input closed
+        Connections->>Connections: mark input close requested, the input direction stays open
+        Connections-->>Listener: returns at once, without waiting for the peer
+        opt the Listener reads in the same callback
+            Listener->>Connections: read
+            Connections->>Linux: receive
+            Linux-->>Connections: bytes, or zero when nothing remains
+            Connections-->>Listener: number of bytes read
+            Note over Listener,Connections: the first zero-byte read after close input sets pending input closed
+        end
+        Listener-->>Managers: callback returns
+        opt no input closed is pending yet
+            Managers->>Connections: check for remaining input
+            Connections->>Linux: receive one byte with peek
+            Linux-->>Connections: zero or try again, one byte, or a failure
+            Note over Managers,Connections: nothing remains sets pending input closed, data remains sets no event, a failure sets both pending end events with its Error kind
+        end
+        loop while input closed is not pending and the kernel reports input ready
+            Note over Managers,Linux: the read shutdown itself reports input ready once (ADR-0007), later arrivals of data report it again
+            Managers->>Listener: can read
+            Listener->>Connections: read until a read returns zero bytes, or stop early
+        end
     else close output
         Listener->>Connections: close output
         Connections->>Linux: shutdown for writing
         Connections->>Connections: mark output closed, set pending output closed
+        Connections-->>Listener: returns at once, without waiting for the peer
+        Note over Listener,Connections: input still being read is not discarded
+        Listener-->>Managers: callback returns
     else close both directions
         Listener->>Connections: close
         Connections->>Linux: shutdown for reading and writing
         Connections->>Connections: mark both closed, discard unread data, set both pending end events
+        Connections-->>Listener: returns at once, without waiting for the peer
+        Listener-->>Managers: callback returns
     end
-    Connections-->>Listener: returns at once, without waiting for the peer
-    Note over Listener,Connections: the Stream reports the closed direction at once (the postcondition of the operation), no callback runs inside it
-    Listener-->>Managers: callback returns
-    Managers->>Listener: input closed and or output closed, each at most once, without error
+    Note over Listener,Connections: close output and close report the closed direction at once (the postcondition of the operation), after close input the Stream reports input open until input closed is delivered, no callback runs inside an operation
+    Managers->>Listener: input closed and or output closed, each at most once, without error unless a failure was found
     opt both directions are now closed
         Connections->>Linux: discard received data, remove from epoll, close the descriptor
         Managers->>Listener: closed, the last event
         Managers->>Managers: free the Listener and the slot
     end
-    Note over Managers,Listener: Postcondition: no can read after input closed, no can write after output closed, closed comes whether or not the peer has ended its output
+    Note over Managers,Listener: Postcondition: no can read after input closed, no can write after output closed, closed comes whether or not the peer has ended its output, and after close input a Listener that neither reads until zero nor calls close may get no closed until Shutdown (spec AC-08a, AC-18)
 ```
 
 **Critical flow 6: event processing with a timeout, without re-entrant callbacks (spec AC-11, AC-16, AC-17)**
@@ -590,10 +613,10 @@ The workflow file itself is a task for the `tasks` stage.
 | Error handling | No exception in library or client code. Every failure is an Error kind value with the operating-system code; the Error kinds are the closed set of spec AC-09; `Network.Errors.Description` returns a fixed, non-empty English text. Initialize returns "resources exhausted" if the kernel refuses the `epoll` set. Connect returns at once "invalid address" (code 0), "resources exhausted" (a full slot table with code 0, or the kernel's code), or the Error kind of a connect failure the kernel reports at once; in every such case the caller keeps the Listener, the socket (if one was created) is closed and no slot is taken: a slot is taken only after the kernel's connect is in progress or done. Later failures arrive with rejected or with the end events. Read and Write return only a byte count; a zero is deliberately ambiguous and its cause arrives with the end event (spec AC-04, AC-05). Events caused by Shutdown: rejected carries "other" with code 0; end events carry no error | spec AC-02, AC-02b, AC-03, AC-09, AC-10, AC-18; §6; ADR-0003 |
 | Operating-system codes to Error kinds | refused ← `ECONNREFUSED`; unreachable ← `ENETUNREACH`, `EHOSTUNREACH`, `ENETDOWN`, `EHOSTDOWN`; timed out ← `ETIMEDOUT`; reset ← `ECONNRESET`, `EPIPE`, `ECONNABORTED`; resources exhausted ← `EMFILE`, `ENFILE`, `ENOBUFS`, `ENOMEM`, `ENOSPC` (an `epoll` watch limit hit by Connect); invalid address only from the address parser (code 0); other ← every other code, kept as is. The mapping is an expression function in the SPARK specification of `Network.Linux` over named numbers from `System.OS_Constants`, plus local named numbers for `ENFILE` (23) and `ENOSPC` (28), which `System.OS_Constants` does not define (values from Linux `errno.h`); so it is analysed | spec AC-09; ADR-0003 |
 | Manager lifecycle | Initialize → Connect and event processing → `Shutdown (Manager, Context)`, which passes the Context to every callback it causes, as event processing does; every operation except Initialize requires `Is_Open (Manager)`, Initialize requires the Manager closed; after Shutdown the Manager is closed and may be opened again. Callbacks cannot call the Manager (they receive only the Stream and the Context). SPARK has no finalization, so a Manager that is never shut down keeps its descriptors until the process exits | ADR-0006; spec AC-17, AC-18 |
-| Event processing | `Process_Events (Manager, Context, Timeout)` with `Timeout : Duration` and a precondition `Timeout in 0.0 .. Maximum_Timeout`; if any slot already has pending events the wait uses a zero timeout; one `epoll_wait` per call, then pending events are delivered one at a time until none remain, including events caused by operations inside callbacks | spec AC-16, AC-17; ADR-0004 |
-| Close operations | Close input calls `shutdown` for reading, stops reading and discards unread data; close output calls `shutdown` for writing; close does both. The end events follow after the running callback returns. Once both directions are closed the library discards data already received, removes the descriptor from `epoll` and closes it | spec AC-06, AC-08, AC-08a |
-| Kernel I/O calls | Sockets are non-blocking; `send` uses `MSG_NOSIGNAL`, so a write to a reset connection returns `EPIPE` instead of raising `SIGPIPE` | ADR-0003 |
-| Stream state stability | An external cause (reset, error, end of input) changes a Stream's closed state only between callbacks, right before the matching end event; the Listener's own close of a direction is the only change during a callback | §6 |
+| Event processing | `Process_Events (Manager, Context, Timeout)` with `Timeout : Duration` and a precondition `Timeout in 0.0 .. Maximum_Timeout`; if any slot already has pending events the wait uses a zero timeout; one `epoll_wait` per call, then pending events are delivered one at a time until none remain, including events caused by operations inside callbacks. Can read and can write come at least once per transition to ready and may come with nothing ready, with no upper bound on their number; the delivery loop only clears readiness events, so each call ends | spec AC-16, AC-17; ADR-0004 |
+| Close operations | Close input calls `shutdown` for reading and marks the slot "input close requested"; it discards nothing: the input direction stays open, data received before or after the call stays readable, and the first zero-byte read after the call sets pending input closed; after the callback that called close input returns with no input closed pending, the library peeks one byte to learn whether input remains, and nothing remaining sets pending input closed. Close output calls `shutdown` for writing and does not discard input still being read. Close calls both and discards unread data, with input closed and output closed and no further can read. The end events follow after the running callback returns. Once both directions are closed the library discards data already received, removes the descriptor from `epoll` and closes it | spec AC-06, AC-08, AC-08a; ADR-0007 |
+| Kernel I/O calls | Sockets are non-blocking; `send` uses `MSG_NOSIGNAL`, so a write to a reset connection returns `EPIPE` instead of raising `SIGPIPE`; the check for remaining input after close input is a one-byte `recv` with `MSG_PEEK` | ADR-0003, ADR-0007 |
+| Stream state stability | An external cause (reset, error, end of input) changes a Stream's closed state only between callbacks, right before the matching end event; the Listener's own close output or close is the only change during a callback; close input changes no closed state until input closed is delivered | §6; ADR-0007 |
 | Ownership | A Listener is moved into the Manager by a successful Connect; a Listener type holds its state by value (no owning access components); the application never stores a Stream | ADR-0001, ADR-0002 |
 | Waking a connection | N/A in v1 — reads and writes happen only inside callbacks, and there is no request to deliver can read or can write again (ADR-0005 deprecated, §11 accepted debt) | ADR-0005 |
 | Global state | The Context is the only global path: Listener primitives and trusted kernel calls have `Global => null`; the library declares no library-level variables | ADR-0003, spec US-05 |
@@ -620,6 +643,7 @@ The workflow file itself is a task for the `tasks` stage.
 | 0004 | Deliver edge-triggered readiness through pending flags per slot | Accepted | §4 |
 | 0005 | Wake a connection for reading or writing by its connection identifier | Deprecated (2026-12-12: no wake-up in v1) | §8 |
 | 0006 | Open and shut down the Manager explicitly | Accepted | §4 |
+| 0007 | Shut down reading on close input and peek for remaining input after the callback | Accepted | §8 |
 
 ADR files live under `docs/features/network-spark/adr/NNNN-*.md`.
 
@@ -679,8 +703,9 @@ Each top-3 goal from §1 expanded into a full scenario, plus proof time:
 - Owning Listener values and the connection (Stream) state live in a plain bounded array of slot records; v1 uses no container (spec §1, §2, ADR-0001).
 - Stream layers are chosen at compile time only; a Listener cannot own another Listener through an access value (ADR-0002).
 - No in-memory stream implementation in v1 (ADR-0002).
-- No way to wake a connection: a Listener that returns from can write without writing, or stops reading before a read returns zero bytes, gets no further event for that direction until the kernel reports a new transition to ready; a proxy between two connections cannot be written in v1 (ADR-0005 deprecated, owner decision 2026-12-12; spec §2 does not guarantee progress).
+- No way to wake a connection: a Listener that returns from can write without writing, or stops reading before a read returns zero bytes, is not promised a further event for that direction until the kernel reports a new transition to ready (extra readiness events may come but are not guaranteed, spec US-02); a proxy between two connections cannot be written in v1 (ADR-0005 deprecated, owner decision 2026-12-12; spec §2 does not guarantee progress).
 - A Manager that is never shut down keeps its descriptors until the process exits; SPARK has no finalization (ADR-0006).
+- After close input, a Listener that neither reads until a read returns zero nor calls close may never receive closed; its connection and Listener are released only by Shutdown (spec AC-08a, AC-18).
 
 ## 12. Glossary
 
@@ -704,6 +729,7 @@ Terms from [CONTEXT.md](../../../CONTEXT.md) used in this document: Application 
 | Trusted contract | A contract on an operating-system call that the proof assumes (CONTEXT). |
 | Slot *(new)* | One entry of the Manager's bounded array: an owned Listener, its connection state, readiness and pending-event flags (ADR-0001, ADR-0004). |
 | Open Manager *(new)* | A Manager between a successful Initialize and Shutdown; every operation except Initialize requires it (ADR-0006). |
+| Input close requested *(new)* | The slot state after close input: the input direction is still open and readable until the first zero-byte read or a peek that finds nothing remaining (ADR-0007). |
 | Pending event *(new)* | A flag in a slot saying an event is due for delivery after the running callback returns (ADR-0004). |
 | Proof instantiation *(new)* | `Network.Proof_Instantiation`, the library's own instantiation of the generic package with an arbitrary Context (spec US-07, §5). |
 | Trusted-contract list *(new)* | The specification of `Network.Linux`, which holds every trusted contract (ADR-0003). |
