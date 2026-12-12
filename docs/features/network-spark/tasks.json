@@ -425,7 +425,7 @@
         "testsuite/src/test_closes.adb"
       ],
       "file": "docs/features/network-spark/tasks/t20-release-removes-from-epoll.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T21",

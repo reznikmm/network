@@ -67,11 +67,26 @@ is
 
    for C_Event'Size use 96;
 
+   pragma
+     Compile_Time_Error
+       (Long_Long_Float'Digits /= 18 or System.Word_Size /= 64,
+        "C_Event is struct epoll_event of x86-64 only");
+   --  sys/epoll.h packs struct epoll_event (12 bytes, data at offset 4) only
+   --  for x86-64; other 64-bit targets use 16 bytes with data at offset 8,
+   --  and epoll_wait would then write past Buffer. No static target name is
+   --  available, so the target is recognised by its 80-bit extended C long
+   --  double (Long_Long_Float'Digits = 18), found among 64-bit Linux targets
+   --  only on x86-64.
+
    type C_Event_Array is array (Positive range <>) of C_Event
    with Convention => C, Component_Size => 96;
 
    Close_On_Exec : constant := 8#2000000#;
-   --  EPOLL_CLOEXEC, equal to O_CLOEXEC (sys/epoll.h)
+   --  EPOLL_CLOEXEC and SOCK_CLOEXEC, both equal to O_CLOEXEC (sys/epoll.h,
+   --  bits/socket_type.h)
+
+   Socket_Non_Blocking : constant := 8#4000#;
+   --  SOCK_NONBLOCK, equal to O_NONBLOCK (bits/socket_type.h)
 
    Control_Add : constant := 1;
    --  EPOLL_CTL_ADD
@@ -87,12 +102,6 @@ is
       Kind     : Interfaces.C.int;
       Protocol : Interfaces.C.int) return Interfaces.C.int
    with Import, Convention => C, External_Name => "socket";
-
-   function C_Ioctl
-     (Socket   : Interfaces.C.int;
-      Request  : Interfaces.C.unsigned_long;
-      Argument : access Interfaces.C.int) return Interfaces.C.int
-   with Import, Convention => C_Variadic_2, External_Name => "ioctl";
 
    function C_Connect
      (Socket  : Interfaces.C.int;
@@ -208,6 +217,36 @@ is
       Socket := No_Descriptor;
    end Close;
 
+   ------------------
+   -- Close_Socket --
+   ------------------
+
+   procedure Close_Socket
+     (Poll : Descriptor; Socket : in out Descriptor; Drain : Boolean)
+   is
+      Buffer  : Ada.Streams.Stream_Element_Array (1 .. 4_096);
+      Read    : Signed_Size := 0;
+      Result  : Signed_Size;
+      Ignored : Interfaces.C.int;
+   begin
+      if Poll /= No_Descriptor then
+         Ignored := C_Epoll_Control (Poll, Control_Delete, Socket, null);
+      end if;
+
+      if Drain then
+         while Read < Drain_Limit loop
+            Result := C_Receive (Socket, Buffer'Address, Buffer'Length, 0);
+
+            exit when Result <= 0;
+
+            Read := Read + Result;
+         end loop;
+      end if;
+
+      Ignored := C_Close (Socket);
+      Socket := No_Descriptor;
+   end Close_Socket;
+
    -------------
    -- Connect --
    -------------
@@ -287,21 +326,18 @@ is
    procedure Open_Socket
      (Socket : out Descriptor; Code : out Network.Errors.Operating_System_Code)
    is
-      Enable  : aliased Interfaces.C.int := 1;
-      Ignored : Interfaces.C.int;
    begin
       Socket :=
         C_Socket
-          (System.OS_Constants.AF_INET, System.OS_Constants.SOCK_STREAM, 0);
+          (System.OS_Constants.AF_INET,
+           System.OS_Constants.SOCK_STREAM
+           + Socket_Non_Blocking
+           + Close_On_Exec,
+           0);
 
       if Socket < 0 then
          Socket := No_Descriptor;
          Code := Last_Error;
-      elsif C_Ioctl (Socket, System.OS_Constants.FIONBIO, Enable'Access) /= 0
-      then
-         Code := Last_Error;
-         Ignored := C_Close (Socket);
-         Socket := No_Descriptor;
       else
          Code := 0;
       end if;

@@ -21,7 +21,7 @@ is
    Maximum_Timeout : constant Duration := 2_147_483.647;
    --  The largest wait epoll_wait accepts: (2 ** 31 - 1) milliseconds
 
-   type Slot_Number is range 1 .. 2**31 - 1;
+   subtype Slot_Number is Positive;
    --  The slot a registered socket belongs to
 
    type Poll_Event is record
@@ -89,6 +89,17 @@ is
       Error  : out Network.Errors.Optional_Error)
    with Global => null, Pre => Is_Open (Set) and not Error'Constrained;
    --  Stop watching Socket
+
+   procedure Release
+     (Set    : Poll_Set;
+      Socket : in out Network.Linux.Descriptor;
+      Drain  : Boolean)
+   with
+     Global => null,
+     Pre    => Socket in Network.Linux.Open_Descriptor,
+     Post   => Socket = Network.Linux.No_Descriptor;
+   --  Network.Linux.Close_Socket of Socket: stop watching it if Set is open,
+   --  drain it when Drain, and close it
 
    procedure Wait
      (Set     : Poll_Set;

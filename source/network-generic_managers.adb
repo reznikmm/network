@@ -45,9 +45,9 @@ is
       Listener : in out Listener_Access;
       Error    : out Network.Errors.Optional_Error)
    is
-      Value : Network.Addresses.Address;
-      Valid : Boolean;
-      Free  : Natural := 0;
+      Value     : Network.Addresses.Address;
+      Valid     : Boolean;
+      Free_Slot : Natural := 0;
    begin
       Network.Addresses.Parse (Address, Value, Valid);
 
@@ -59,15 +59,15 @@ is
       end if;
 
       for Index in Self.Slots'Range loop
-         pragma Loop_Invariant (Free = 0);
+         pragma Loop_Invariant (Free_Slot = 0);
 
          if Self.Slots (Index).Listener = null then
-            Free := Index;
+            Free_Slot := Index;
             exit;
          end if;
       end loop;
 
-      if Free = 0 then
+      if Free_Slot = 0 then
          Error :=
            (Is_Error => True,
             Value    =>
@@ -77,7 +77,7 @@ is
 
       declare
          Connection : Network.Connections.Connection :=
-           Self.Slots (Free).Connection;
+           Self.Slots (Free_Slot).Connection;
          --  The closed connection of the free slot, opened apart and moved
          --  back together with the Listener, so that a free slot always
          --  holds a closed connection
@@ -88,19 +88,16 @@ is
             return;
          end if;
 
-         Network.Polls.Register
-           (Self.Poll,
-            Network.Connections.Socket (Connection),
-            Network.Polls.Slot_Number (Free),
-            Error);
+         Network.Connections.Watch (Connection, Self.Poll, Free_Slot, Error);
 
          if Error.Is_Error then
             Network.Connections.Abandon (Connection);
-            Self.Slots (Free).Connection := Connection;
+            Self.Slots (Free_Slot).Connection := Connection;
             return;
          end if;
 
-         Self.Slots (Free) := (Listener => Listener, Connection => Connection);
+         Self.Slots (Free_Slot) :=
+           (Listener => Listener, Connection => Connection);
          Listener := null;
       end;
    end Connect;
@@ -187,7 +184,7 @@ is
          declare
             Edge  : constant Network.Polls.Poll_Event :=
               Self.Events (Position);
-            Index : constant Positive := Positive (Edge.Slot);
+            Index : constant Positive := Edge.Slot;
          begin
             if Index <= Self.Capacity
               and then Self.Slots (Index).Listener /= null

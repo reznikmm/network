@@ -53,10 +53,22 @@ is
        and Self.Data.Pending (Rejected) = (Self.Data.State'Old = Connecting)
        and not Self.Data.Pending (Input_Closed)
        and not Self.Data.Pending (Output_Closed);
-   --  Close the held descriptor (the kernel then removes it from the epoll
-   --  set), set the closed flags of the ended directions, and make the
+   --  Close the held descriptor as Close_Socket does, draining it when
+   --  Connected, set the closed flags of the ended directions, and make the
    --  terminal event due: closed for a Connected connection, whose both end
    --  events are delivered, rejected for a Connecting one
+
+   procedure Close_Socket
+     (Socket : in out Network.Linux.Descriptor;
+      Poll   : in out Network.Polls.Poll_Set;
+      Drain  : Boolean)
+   with
+     Pre  => Socket in Network.Linux.Open_Descriptor,
+     Post =>
+       Socket = Network.Linux.No_Descriptor
+       and not Network.Polls.Is_Open (Poll);
+   --  Network.Polls.Release of Socket from Poll (stop watching, drain when
+   --  Drain, close), then forget Poll
 
    procedure Shut_Down
      (Self : in out Connection; Direction : Network.Linux.Shutdown_Direction)
@@ -79,11 +91,10 @@ is
 
    procedure Abandon (Self : in out Connection) is
       Socket : Network.Linux.Descriptor := Self.Data.Socket;
-      Code   : Network.Errors.Operating_System_Code;
+      Poll   : Network.Polls.Poll_Set := Self.Data.Poll;
    begin
       if Socket /= Network.Linux.No_Descriptor then
-         Network.Linux.Close (Socket, Code);
-         pragma Unreferenced (Code);
+         Close_Socket (Socket, Poll, Drain => False);
       end if;
 
       Self.Data :=
@@ -91,8 +102,24 @@ is
          with delta
            State   => Closed,
            Socket  => Socket,
+           Poll    => Poll,
            Pending => [others => False]);
    end Abandon;
+
+   ------------------
+   -- Close_Socket --
+   ------------------
+
+   procedure Close_Socket
+     (Socket : in out Network.Linux.Descriptor;
+      Poll   : in out Network.Polls.Poll_Set;
+      Drain  : Boolean)
+   is
+      Unwatched : Network.Polls.Poll_Set;
+   begin
+      Network.Polls.Release (Poll, Socket, Drain);
+      Poll := Unwatched;
+   end Close_Socket;
 
    -----------
    -- Close --
@@ -352,6 +379,7 @@ is
                Input_End_Due         => False,
                Output_End_Due        => False,
                Input_Close_Requested => False,
+               Poll                  => <>,
                Pending               => [others => False],
                Rejection             =>
                  (Kind => Network.Errors.Other, Code => 0),
@@ -402,21 +430,21 @@ is
      (Self : in out Connection; Input_Ended : Boolean; Output_Ended : Boolean)
    is
       Socket : Network.Linux.Descriptor := Self.Data.Socket;
-      Code   : Network.Errors.Operating_System_Code;
+      Poll   : Network.Polls.Poll_Set := Self.Data.Poll;
       Input  : constant Boolean := Self.Data.Input_Is_Closed or Input_Ended;
       Output : constant Boolean := Self.Data.Output_Is_Closed or Output_Ended;
       Both   : constant Boolean := Self.Data.State = Connected;
       --  A Connected connection is released only once both end events are
       --  delivered
    begin
-      Network.Linux.Close (Socket, Code);
-      pragma Unreferenced (Code);
+      Close_Socket (Socket, Poll, Drain => Both);
 
       Self.Data :=
         (Self.Data
          with delta
            State            => Released,
            Socket           => Socket,
+           Poll             => Poll,
            Input_Is_Closed  => Input,
            Output_Is_Closed => Output,
            Pending          =>
@@ -515,6 +543,23 @@ is
                with delta State => Closed, Pending => [others => False]);
       end case;
    end Take_Event;
+
+   -----------
+   -- Watch --
+   -----------
+
+   procedure Watch
+     (Self  : in out Connection;
+      Set   : Network.Polls.Poll_Set;
+      Slot  : Network.Polls.Slot_Number;
+      Error : out Network.Errors.Optional_Error) is
+   begin
+      Network.Polls.Register (Set, Self.Data.Socket, Slot, Error);
+
+      if not Error.Is_Error then
+         Self.Data.Poll := Set;
+      end if;
+   end Watch;
 
    -----------
    -- Write --

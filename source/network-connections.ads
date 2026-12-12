@@ -25,6 +25,7 @@ is
    --  freezes the tagged type Connection after the body of a primitive
 
    use type Network.Errors.Error_Kind;
+   use type Network.Linux.Descriptor;
 
    type Connection_State is (Closed, Connecting, Connected, Released);
    --  Closed: no descriptor is held and no event is due. Connecting: the
@@ -118,6 +119,27 @@ is
    --  at once (no free descriptor, refused, unreachable, ...) closes the
    --  socket, if one was created, and returns the Error kind with the
    --  kernel's code; no descriptor is held then.
+
+   procedure Watch
+     (Self  : in out Connection;
+      Set   : Network.Polls.Poll_Set;
+      Slot  : Network.Polls.Slot_Number;
+      Error : out Network.Errors.Optional_Error)
+   with
+     Global    => null,
+     Pre'Class =>
+       State (Self) = Connecting
+       and Network.Polls.Is_Open (Set)
+       and not Error'Constrained,
+     Post      =>
+       State (Self) = Connecting
+       and Socket (Self) = Socket (Self'Old)
+       and Next_Event (Self) = No_Event
+       and (if Error.Is_Error
+            then Error.Value.Kind /= Network.Errors.Invalid_Address);
+   --  Register the held descriptor in Set for edge events reported with
+   --  Slot, and remember Set, so that the descriptor is removed from it
+   --  before it is closed. On failure nothing is remembered.
 
    procedure Handle_Edge
      (Self : in out Connection; Edge : Network.Polls.Poll_Event)
@@ -240,11 +262,10 @@ is
 
    procedure Abandon (Self : in out Connection)
    with Global => null, Post => State (Self) = Closed;
-   --  Close the held descriptor, if any, without any event
+   --  Remove the held descriptor, if any, from the remembered epoll set and
+   --  close it, without any event
 
 private
-
-   use type Network.Linux.Descriptor;
 
    type Pending_Events is array (Pending_Event) of Boolean;
 
@@ -265,6 +286,8 @@ private
       Output_End_Due        : Boolean := False;
       --  Output closed is due or delivered
       Input_Close_Requested : Boolean := False;
+      Poll                  : Network.Polls.Poll_Set;
+      --  The epoll set that watches Socket, closed when none does
       Pending               : Pending_Events := [others => False];
       Rejection             : Network.Errors.Error :=
         (Kind => Network.Errors.Other, Code => 0);

@@ -71,6 +71,18 @@ is
       Error := Network.Linux.To_Optional_Error (Code);
    end Remove;
 
+   -------------
+   -- Release --
+   -------------
+
+   procedure Release
+     (Set    : Poll_Set;
+      Socket : in out Network.Linux.Descriptor;
+      Drain  : Boolean) is
+   begin
+      Network.Linux.Close_Socket (Set.Poll, Socket, Drain);
+   end Release;
+
    ---------------------
    -- To_Milliseconds --
    ---------------------

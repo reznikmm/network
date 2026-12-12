@@ -203,6 +203,9 @@ package body Loopback_Peers is
       procedure Receive_Until_End;
       --  Read and keep everything until the end of input
 
+      procedure Send_Reply (From, To : Ada.Streams.Stream_Element_Offset);
+      --  Send Reply (From .. To) fully
+
       procedure Serve;
       --  Serve the single connection according to Mode
 
@@ -281,6 +284,28 @@ package body Loopback_Peers is
          end loop;
       end Wait_Released;
 
+      ----------------
+      -- Send_Reply --
+      ----------------
+
+      procedure Send_Reply (From, To : Ada.Streams.Stream_Element_Offset) is
+         Sent : Ada.Streams.Stream_Element_Offset := From - 1;
+         Last : Ada.Streams.Stream_Element_Offset;
+      begin
+         while Sent < To loop
+            declare
+               Rest : Ada.Streams.Stream_Element_Array (Sent + 1 .. To);
+            begin
+               for Index in Rest'Range loop
+                  Rest (Index) := Reply.Element (Index);
+               end loop;
+
+               GNAT.Sockets.Send_Socket (Server, Rest, Last);
+               Sent := Last;
+            end;
+         end loop;
+      end Send_Reply;
+
       -----------
       -- Serve --
       -----------
@@ -307,6 +332,15 @@ package body Loopback_Peers is
             when Sink          =>
                Receive_Until_End;
 
+            when Hold_Output   =>
+               Send_Reply (1, Reply.Last_Index / 2);
+               Wait_Released;
+
+               if State.Is_Released then
+                  Send_Reply (Reply.Last_Index / 2 + 1, Reply.Last_Index);
+                  Receive_Until_End;
+               end if;
+
             when Slow_Reader   =>
                Wait_Released;
                Receive_Until_End;
@@ -316,7 +350,6 @@ package body Loopback_Peers is
                   Buffer   : Ada.Streams.Stream_Element_Array (1 .. 16_384);
                   Last     : Ada.Streams.Stream_Element_Offset;
                   Received : Ada.Streams.Stream_Element_Count := 0;
-                  Sent     : Ada.Streams.Stream_Element_Offset := 0;
                begin
                   while Received < Expected loop
                      if not Wait_Readable (Server) then
@@ -337,20 +370,7 @@ package body Loopback_Peers is
                      Received := Received + Last;
                   end loop;
 
-                  while Sent < Reply.Last_Index loop
-                     declare
-                        Rest :
-                          Ada.Streams.Stream_Element_Array
-                            (Sent + 1 .. Reply.Last_Index);
-                     begin
-                        for Index in Rest'Range loop
-                           Rest (Index) := Reply.Element (Index);
-                        end loop;
-
-                        GNAT.Sockets.Send_Socket (Server, Rest, Last);
-                        Sent := Last;
-                     end;
-                  end loop;
+                  Send_Reply (1, Reply.Last_Index);
 
                   GNAT.Sockets.Shutdown_Socket
                     (Server, GNAT.Sockets.Shut_Write);

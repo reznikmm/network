@@ -15,6 +15,9 @@
 --    failed call sets it to a positive value.
 --  * Code = 0 means the call succeeded; otherwise Code is the errno value,
 --    and a contract never excludes a failure that the manual page lists.
+--  * The target is x86-64 Linux: the body lays out struct epoll_event as
+--    sys/epoll.h packs it there, and rejects any other target at compile
+--    time.
 
 with Ada.Streams;
 with Interfaces.C;
@@ -107,12 +110,12 @@ is
        (if Code = 0
         then Socket in Open_Descriptor
         else Socket = No_Descriptor);
-   --  socket(2) for an IPv4 TCP stream socket (AF_INET, SOCK_STREAM), then
-   --  ioctl(2) FIONBIO to make it non-blocking. socket(2) may fail with
-   --  EACCES, EAFNOSUPPORT, EINVAL, EMFILE, ENFILE, ENOBUFS, ENOMEM,
-   --  EPROTONOSUPPORT; ioctl(2) with EBADF, EFAULT, EINVAL, ENOTTY. When
-   --  ioctl(2) fails, the socket is closed and Code is the ioctl(2) errno.
-   --  Assumes: a successful socket(2) returns a descriptor >= 0.
+   --  socket(2) for an IPv4 TCP stream socket, non-blocking and closed on
+   --  exec (AF_INET, SOCK_STREAM | SOCK_NONBLOCK | SOCK_CLOEXEC), so that a
+   --  child process inherits no socket and keeps no epoll watch alive.
+   --  socket(2) may fail with EACCES, EAFNOSUPPORT, EINVAL, EMFILE, ENFILE,
+   --  ENOBUFS, ENOMEM, EPROTONOSUPPORT. Assumes: a successful socket(2)
+   --  returns a descriptor >= 0.
 
    procedure Connect
      (Socket  : Open_Descriptor;
@@ -262,6 +265,28 @@ is
    with Global => null;
    --  epoll_ctl(2) EPOLL_CTL_DEL of Socket. May fail with EBADF, EINVAL,
    --  ELOOP, ENOENT, ENOMEM, EPERM. No code is excluded.
+
+   procedure Close_Socket
+     (Poll : Descriptor; Socket : in out Descriptor; Drain : Boolean)
+   with
+     Global => null,
+     Pre    => Socket in Open_Descriptor,
+     Post   => Socket = No_Descriptor;
+   --  Release a socket, in this order: epoll_ctl(2) EPOLL_CTL_DEL of Socket
+   --  from Poll, unless Poll is No_Descriptor; when Drain, recv(2) of the
+   --  input the kernel has queued, discarded, until a read returns no bytes
+   --  or Drain_Limit bytes are read; close(2) as Close does. Removing first
+   --  keeps the watch from outliving close(2) while another descriptor (of
+   --  a child process, for example) refers to the socket; draining keeps
+   --  close(2) from sending a reset that makes the peer lose data it has not
+   --  read yet (sad.md §8, §11). Failures are not reported: the descriptor
+   --  is released in every case. Assumes: the three calls change nothing
+   --  the proof sees besides Socket.
+
+   Drain_Limit : constant := 256 * 1_024;
+   --  The most bytes Close_Socket reads when draining, so that a peer that
+   --  keeps sending cannot hold it up; input left over is discarded with a
+   --  reset
 
    procedure Wait
      (Poll    : Open_Descriptor;

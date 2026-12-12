@@ -11,7 +11,11 @@ is
    pragma Preelaborate;
 
    type Arbitrary_Context is limited private;
+
 private
+
    type Arbitrary_Context is null record;
+
    package Managers is new Network.Generic_Managers (Arbitrary_Context);
+
 end Network.Proof_Instantiation;

@@ -11,7 +11,8 @@ package Network.Linux_Tests is
    --  and the code is kept (AC-09)
 
    procedure Test_Open_Close (Op : in out Trendy_Test.Operation'Class);
-   --  A socket is opened and closed without leaking a descriptor
+   --  A socket is opened non-blocking and close-on-exec, and closed without
+   --  leaking a descriptor
 
    procedure Test_Connect_Refused (Op : in out Trendy_Test.Operation'Class);
    --  A connect to an unused loopback port is in progress or refused

@@ -55,4 +55,13 @@ package Network.Connection_Tests is
    --  reply still unread: the reply stays readable and input closed comes
    --  without error (AC-08a)
 
+   procedure Test_Release_Removes_Watch
+     (Op : in out Trendy_Test.Operation'Class);
+   --  A released connection is no longer watched by its epoll set, even when
+   --  another descriptor still refers to its socket (sad.md §8)
+
+   procedure Test_Close_Drains (Op : in out Trendy_Test.Operation'Class);
+   --  Close with unread input discards it before the descriptor is closed,
+   --  so the peer sees an orderly end of input, not a reset (sad.md §8, §11)
+
 end Network.Connection_Tests;

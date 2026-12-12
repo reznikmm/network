@@ -10,10 +10,13 @@ with GNAT.Sockets;
 
 package Loopback_Peers is
 
-   type Peer_Mode is (Echo_Then_End, Reset, Slow_Reader, Sink);
+   type Peer_Mode is (Echo_Then_End, Hold_Output, Reset, Slow_Reader, Sink);
    --  How the peer serves its connection:
    --  * Echo_Then_End - receive Expected bytes, send Reply fully, shut down
    --    writing, read until the client ends, then close;
+   --  * Hold_Output - send the first half of Reply at once, wait for
+   --    Release, send the rest, read until the client ends, then close; the
+   --    peer never ends its output before the client;
    --  * Reset - accept, wait for Release, then set SO_LINGER to zero seconds
    --    and close, so the client sees a connection reset;
    --  * Slow_Reader - small receive buffer, read nothing until Release, then

@@ -29,6 +29,18 @@ package body Network.Linux_Tests is
      (Port : Network.Addresses.Port_Number) return Network.Addresses.Address
    is ((Host => [127, 0, 0, 1], Port => Port));
 
+   function Control
+     (Descriptor : Interfaces.C.int;
+      Command    : Interfaces.C.int;
+      Argument   : Interfaces.C.int := 0) return Interfaces.C.int
+   with Import, Convention => C, External_Name => "fcntl";
+
+   F_GETFD    : constant := 1;
+   F_GETFL    : constant := 3;
+   FD_CLOEXEC : constant := 1;
+   O_NONBLOCK : constant := 8#4000#;
+   --  fcntl(2) commands and flags (Linux fcntl.h)
+
    procedure Open_And_Connect
      (Op     : in out Trendy_Test.Operation'Class;
       Socket : out Network.Linux.Descriptor;
@@ -272,6 +284,12 @@ package body Network.Linux_Tests is
       Op.Assert (Code = 0);
       Op.Assert (Socket in Network.Linux.Open_Descriptor);
       Op.Assert (Descriptor_Counters.Count = Before + 1);
+      Op.Assert
+        ((Control (Interfaces.C.int (Socket), F_GETFD) / FD_CLOEXEC) mod 2
+         = 1);
+      Op.Assert
+        ((Control (Interfaces.C.int (Socket), F_GETFL) / O_NONBLOCK) mod 2
+         = 1);
 
       Network.Linux.Close (Socket, Code);
       Op.Assert (Code = 0);

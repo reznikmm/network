@@ -3,6 +3,10 @@
 --  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 with Ada.Streams;
+with Ada.Strings.Fixed;
+with Ada.Strings.Maps;
+with Ada.Text_IO;
+with Interfaces.C;
 
 with Descriptor_Counters;
 with Loopback_Peers;
@@ -19,6 +23,14 @@ package body Network.Connection_Tests is
    use type Network.Connections.Event_Kind;
    use type Network.Errors.Error_Kind;
    use type Network.Errors.Operating_System_Code;
+   use type Interfaces.C.int;
+
+   function Duplicate (Descriptor : Interfaces.C.int) return Interfaces.C.int
+   with Import, Convention => C, External_Name => "dup";
+
+   function Close_Descriptor
+     (Descriptor : Interfaces.C.int) return Interfaces.C.int
+   with Import, Convention => C, External_Name => "close";
 
    function Loopback
      (Port : Network.Addresses.Port_Number) return Network.Addresses.Address
@@ -39,6 +51,10 @@ package body Network.Connection_Tests is
       Error      : out Network.Errors.Optional_Error);
    --  The next event of Connection, handling edges from Set while none is
    --  pending; No_Event after five seconds without one
+
+   function Reset_Count return Natural;
+   --  The number of TCP resets the kernel has sent: OutRsts of the Tcp
+   --  lines in /proc/net/snmp
 
    procedure Expect
      (Op         : in out Trendy_Test.Operation'Class;
@@ -84,6 +100,81 @@ package body Network.Connection_Tests is
          Op.Assert (Error.Value.Code /= 0);
       end if;
    end Expect;
+
+   -----------------
+   -- Reset_Count --
+   -----------------
+
+   function Reset_Count return Natural is
+      File   : Ada.Text_IO.File_Type;
+      Result : Natural := 0;
+   begin
+      Ada.Text_IO.Open (File, Ada.Text_IO.In_File, "/proc/net/snmp");
+
+      while not Ada.Text_IO.End_Of_File (File) loop
+         declare
+            Names : constant String := Ada.Text_IO.Get_Line (File);
+         begin
+            if Names'Length > 4
+              and then Names (Names'First .. Names'First + 3) = "Tcp:"
+            then
+               declare
+                  Values : constant String := Ada.Text_IO.Get_Line (File);
+                  Name   : Natural := Names'First;
+                  Value  : Natural := Values'First;
+                  First  : Positive;
+                  Last   : Natural;
+               begin
+                  --  Walk the names and the values side by side, word by
+                  --  word, until the name is OutRsts
+
+                  loop
+                     Ada.Strings.Fixed.Find_Token
+                       (Names (Name .. Names'Last),
+                        Ada.Strings.Maps.To_Set (' '),
+                        Ada.Strings.Outside,
+                        First,
+                        Last);
+
+                     exit when Last = 0;
+
+                     declare
+                        Word : constant String := Names (First .. Last);
+                     begin
+                        Name := Last + 1;
+                        Ada.Strings.Fixed.Find_Token
+                          (Values (Value .. Values'Last),
+                           Ada.Strings.Maps.To_Set (' '),
+                           Ada.Strings.Outside,
+                           First,
+                           Last);
+                        Value := Last + 1;
+
+                        if Word = "OutRsts" then
+                           Result := Natural'Value (Values (First .. Last));
+
+                           exit;
+                        end if;
+                     end;
+                  end loop;
+               end;
+
+               exit;
+            end if;
+         end;
+      end loop;
+
+      Ada.Text_IO.Close (File);
+
+      return Result;
+   exception
+      when others =>
+         if Ada.Text_IO.Is_Open (File) then
+            Ada.Text_IO.Close (File);
+         end if;
+
+         raise;
+   end Reset_Count;
 
    ----------------
    -- Next_Event --
@@ -133,8 +224,7 @@ package body Network.Connection_Tests is
       Op.Assert (not Error.Is_Error);
       Network.Connections.Open (Connection, Loopback (Port), Error);
       Op.Assert (not Error.Is_Error);
-      Network.Polls.Register
-        (Set, Network.Connections.Socket (Connection), 1, Error);
+      Network.Connections.Watch (Connection, Set, 1, Error);
       Op.Assert (not Error.Is_Error);
    end Open_Watched;
 
@@ -659,6 +749,92 @@ package body Network.Connection_Tests is
       Network.Polls.Close (Set);
       Op.Assert (Descriptor_Counters.Count = Before);
    end Test_Reset_After_Close_Input;
+
+   -----------------------
+   -- Test_Close_Drains --
+   -----------------------
+
+   procedure Test_Close_Drains (Op : in out Trendy_Test.Operation'Class) is
+      Before     : constant Natural := Descriptor_Counters.Count;
+      Peer       : Loopback_Peers.Peer;
+      Connection : Network.Connections.Connection;
+      Set        : Network.Polls.Poll_Set;
+      Resets     : Natural;
+   begin
+      Op.Register (Parallelize => False);
+
+      Loopback_Peers.Start
+        (Peer, Loopback_Peers.Hold_Output, Reply => [1, 2, 3, 4, 5, 6, 7, 8]);
+      Open_Watched
+        (Op,
+         Connection,
+         Set,
+         Network.Addresses.Port_Number (Loopback_Peers.Port (Peer)));
+      Expect (Op, Connection, Set, Network.Connections.Connected);
+      Expect (Op, Connection, Set, Network.Connections.Can_Read);
+
+      --  Half of the reply has arrived unread, and the peer keeps its output
+      --  open, so the kernel has not closed the socket by itself
+
+      delay 0.1;
+      Resets := Reset_Count;
+
+      Connection.Close;
+      Expect (Op, Connection, Set, Network.Connections.Input_Closed);
+      Expect (Op, Connection, Set, Network.Connections.Output_Closed);
+      Expect (Op, Connection, Set, Network.Connections.Closed);
+      delay 0.1;
+      Op.Assert (Reset_Count = Resets);
+
+      Network.Polls.Close (Set);
+      Loopback_Peers.Stop (Peer);
+      Op.Assert (not Loopback_Peers.Has_Failed (Peer));
+      Op.Assert (Descriptor_Counters.Count = Before);
+   end Test_Close_Drains;
+
+   --------------------------------
+   -- Test_Release_Removes_Watch --
+   --------------------------------
+
+   procedure Test_Release_Removes_Watch
+     (Op : in out Trendy_Test.Operation'Class)
+   is
+      Before     : constant Natural := Descriptor_Counters.Count;
+      Watched    : constant Natural := Descriptor_Counters.Watch_Count;
+      Peer       : Loopback_Peers.Peer;
+      Connection : Network.Connections.Connection;
+      Set        : Network.Polls.Poll_Set;
+      Copy       : Interfaces.C.int;
+   begin
+      Op.Register (Parallelize => False);
+
+      Loopback_Peers.Start (Peer, Loopback_Peers.Sink);
+      Open_Watched
+        (Op,
+         Connection,
+         Set,
+         Network.Addresses.Port_Number (Loopback_Peers.Port (Peer)));
+      Expect (Op, Connection, Set, Network.Connections.Connected);
+      Op.Assert (Descriptor_Counters.Watch_Count = Watched + 1);
+
+      --  A second descriptor of the same socket, as a forked child holds
+      --  one: close(2) alone then leaves the socket in the epoll set
+
+      Copy :=
+        Duplicate (Interfaces.C.int (Network.Connections.Socket (Connection)));
+      Op.Assert (Copy >= 0);
+
+      Connection.Close;
+      Expect (Op, Connection, Set, Network.Connections.Input_Closed);
+      Expect (Op, Connection, Set, Network.Connections.Output_Closed);
+      Expect (Op, Connection, Set, Network.Connections.Closed);
+      Op.Assert (Descriptor_Counters.Watch_Count = Watched);
+
+      Op.Assert (Close_Descriptor (Copy) = 0);
+      Network.Polls.Close (Set);
+      Loopback_Peers.Wait (Peer);
+      Op.Assert (Descriptor_Counters.Count = Before);
+   end Test_Release_Removes_Watch;
 
    ----------------------------
    -- Test_Write_After_Reset --

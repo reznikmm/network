@@ -9,8 +9,8 @@ files_hint: ["source/network-linux.ads", "source/network-linux.adb", "source/net
 owner: "Max Reznik"
 estimate: "M"
 context_budget: "S"
-status: "todo"
-step: "—"
+status: "done"
+step: "COMMIT"
 ---
 
 # T20 — Open sockets close-on-exec, remove from epoll and drain before close, guard the epoll_event layout
@@ -35,14 +35,14 @@ Review 2026-12-12 returned CHANGES REQUESTED; the owner chose "Fix now" for F2, 
 
 ## Checklist
 
-- [ ] RED: an opened socket has FD_CLOEXEC (fcntl F_GETFD) — `testsuite/src/network-linux_tests.adb`
-- [ ] RED: after a connection is released its descriptor is no longer in the epoll set (`/proc/self/fdinfo/<epoll fd>` has no `tfd:` line for it), at Manager level
-- [ ] RED: Close with unread data — the peer sees an orderly end of input, not a reset — `testsuite/src/test_closes.adb`
-- [ ] GREEN: F2 in `network-linux`, `network-polls`, `network-connections`, `network-generic_managers`
-- [ ] F8, F20, F21, F22 (no behaviour change)
-- [ ] `alr exec -- gnatprove -P network.gpr` proves everything (Silver)
+- [x] RED: an opened socket has FD_CLOEXEC (fcntl F_GETFD) — `testsuite/src/network-linux_tests.adb`
+- [x] RED: after a connection is released its descriptor is no longer in the epoll set (`/proc/self/fdinfo/<epoll fd>` has no `tfd:` line for it), at Manager level
+- [x] RED: Close with unread data — the peer sees an orderly end of input, not a reset — `testsuite/src/test_closes.adb`
+- [x] GREEN: F2 in `network-linux`, `network-polls`, `network-connections`, `network-generic_managers`
+- [x] F8, F20, F21, F22 (no behaviour change)
+- [x] `alr exec -- gnatprove -P network.gpr` proves everything (Silver)
 
 ## Definition of Done
 
-- [ ] new tests fail before and pass after; library proof clean; testsuite green; `gnatformat` leaves no diff
-- [ ] no `null;` exception handler; `gnatformat` leaves no diff
+- [x] new tests fail before and pass after; library proof clean; testsuite green; `gnatformat` leaves no diff
+- [x] no `null;` exception handler; `gnatformat` leaves no diff

@@ -17,7 +17,6 @@ package body Network.Poll_Tests is
    use type Ada.Real_Time.Time_Span;
    use type Network.Errors.Operating_System_Code;
    use type Network.Linux.Milliseconds;
-   use type Network.Polls.Slot_Number;
 
    No_Event : constant Network.Polls.Poll_Event :=
      (Slot    => 1,
