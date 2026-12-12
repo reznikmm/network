@@ -25,7 +25,7 @@ Ada code that talks to the network through the socket package shipped with the c
 
 The contract is the set of public library units below, their declarations and their SPARK contracts (`Pre`, `Post`, `Pre'Class`, `Post'Class`, `Global`). Everything else is internal and may change without notice.
 
-**Legality check.** A sketch of the three public specifications in §3–§5, with stub bodies, a private `Network.Connections` reached through `private with`, the proof instantiation (§6) and the example client of §9 (all seven callbacks overridden), was run through `gnatprove` FSF 16.2.0 (Why3 1.8.2) at `--level=2` on 2026-12-12: 31 of 31 checks proved, no flow warning, including the absence of a memory leak for the owning Listener access in client code. The sketch is not part of the repository.
+**Legality check.** A sketch of the three public specifications in §3–§5, with stub bodies, a private `Network.Connections` reached through `private with`, the proof instantiation (§6) and the example client of §9 (all seven callbacks overridden), was run through `gnatprove` FSF 16.2.0 (Why3 1.8.2) at `--level=2` on 2026-12-12: 31 of 31 checks proved, no flow warning (33 of 33 after `Open_Manager` was introduced), including the absence of a memory leak for the owning Listener access in client code. The sketch is not part of the repository.
 
 ## 2. Units
 
@@ -296,6 +296,12 @@ package Network.Generic_Managers with SPARK_Mode is
    --  True while any slot owns a Listener. Lets client code prove that no
    --  Listener leaks when a Manager goes out of scope.
 
+   subtype Open_Manager is Manager
+   with Dynamic_Predicate => Is_Open (Open_Manager);
+   --  A Manager between a successful Initialize and Shutdown. Operations
+   --  that need an open Manager take this subtype, so the predicate is both
+   --  their precondition and their postcondition on Self.
+
    Maximum_Timeout : constant Duration := 2_147_483.647;
    --  The largest wait epoll_wait accepts: (2 ** 31 - 1) milliseconds.
 
@@ -310,16 +316,15 @@ package Network.Generic_Managers with SPARK_Mode is
    --  Creates the epoll set (ADR-0006).
 
    procedure Connect
-     (Self     : in out Manager;
+     (Self     : in out Open_Manager;
       Address  : String;
       Listener : in out Listener_Access;
       Error    : out Network.Errors.Optional_Error)
    with
      Global => null,
-     Pre    => Is_Open (Self) and Listener /= null,
+     Pre    => Listener /= null,
      Post   =>
-       Is_Open (Self)
-       and (if Error.Is_Error then Listener /= null else Listener = null)
+       (if Error.Is_Error then Listener /= null else Listener = null)
        and (if Error.Is_Error
               and then Error.Value.Kind = Network.Errors.Invalid_Address
             then Error.Value.Code = 0);
@@ -330,13 +335,12 @@ package Network.Generic_Managers with SPARK_Mode is
    --  Listener receives no event (spec AC-02, AC-02b, AC-03).
 
    procedure Process_Events
-     (Self    : in out Manager;
+     (Self    : in out Open_Manager;
       Context : in out Generic_Managers.Context;
       Timeout : Duration)
    with
      Global => null,
-     Pre    => Is_Open (Self) and Timeout in 0.0 .. Maximum_Timeout,
-     Post   => Is_Open (Self);
+     Pre    => Timeout in 0.0 .. Maximum_Timeout;
    --  Waits once for kernel events, no longer than Timeout (zero: does not
    --  wait; also zero when an event is already pending), then delivers
    --  pending events one at a time until none remain (spec AC-17).
@@ -361,6 +365,7 @@ end Network.Generic_Managers;
 Rules:
 
 - **Ownership (ADR-0001).** The Application developer allocates a Listener (`new My_Listener'(...)`) and passes the owning access `in out` to `Connect`. Without error the access is `null` afterwards, so client code that touches a handed-over Listener fails its proof. With an error the caller still owns it and either retries or calls `Free`. The Manager frees a Listener right after its terminal callback (`Rejected` or `Closed`) returns.
+- **`Open_Manager` instead of `Is_Open` in every contract.** A parameter of a subtype with a `Dynamic_Predicate` is checked on the way in and on the way out (`in out`), so `Connect` and `Process_Events` state «the Manager is open and stays open» once, in the parameter subtype. A client object of type `Manager` is passed to them after `Initialize`; the proof checks the predicate at the call. Bodies must repeat `Open_Manager` (full conformance). `Initialize` and `Shutdown` change the state and keep `Manager` with explicit `Pre`/`Post`. The `Modifies` aspect (SPARK Pro 27 / FSF 17) would be an alternative; the installed FSF 16.2 does not have it (`api` stage, 2026-12-12).
 - **No access to the Manager from callbacks (ADR-0006).** Callbacks receive only `Self`, the Stream and the Context. `Context` is a generic formal fixed before `Manager` exists, so it cannot hold a Manager; `Process_Events` and `Shutdown` cannot be called re-entrantly.
 - **`Global => null` everywhere (ADR-0003, spec US-05).** The Context is the only path to application state. An overriding callback inherits `Global => null` and must not read or write a global variable.
 - **Every callback is abstract.** GNAT requires an overriding for every inherited null primitive of an interface that carries a `Pre'Class` (RM 6.1.1); the owner kept `limited interface` (ADR-0001) and made all seven abstract, so each Listener type declares all seven (owner decision, `api` stage, 2026-12-12).
