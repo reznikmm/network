@@ -464,7 +464,7 @@
         "testsuite/src/test_closes.ads"
       ],
       "file": "docs/features/network-spark/tasks/t22-close-input-and-peer-reset-scenarios.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T23",

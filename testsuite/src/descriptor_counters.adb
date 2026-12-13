@@ -2,8 +2,6 @@
 --
 --  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-with Ada.Text_IO;
-
 with GNAT.Directory_Operations;
 with GNAT.OS_Lib;
 
@@ -50,11 +48,12 @@ package body Descriptor_Counters is
    -----------------
 
    function Watch_Count return Natural is
+      use type GNAT.OS_Lib.File_Descriptor;
+
       Directory : GNAT.Directory_Operations.Dir_Type;
       Name      : String (1 .. 256);
       Last      : Natural;
       Result    : Natural := 0;
-      File      : Ada.Text_IO.File_Type;
    begin
       GNAT.Directory_Operations.Open (Directory, "/proc/self/fdinfo");
 
@@ -63,31 +62,46 @@ package body Descriptor_Counters is
 
          exit when Last = 0;
 
-         --  An entry may be gone already: the descriptor of a file opened and
-         --  closed by an earlier iteration of this loop
+         if Name (1 .. Last) not in "." | ".." then
+            declare
+               --  Another task may close the descriptor at any moment: the
+               --  file is then missing or empty, which Open_Read and Read
+               --  report as values, so it counts no watch
 
-         if Name (1 .. Last) not in "." | ".."
-           and then GNAT.OS_Lib.Is_Readable_File
-                      ("/proc/self/fdinfo/" & Name (1 .. Last))
-         then
-            Ada.Text_IO.Open
-              (File,
-               Ada.Text_IO.In_File,
-               "/proc/self/fdinfo/" & Name (1 .. Last));
+               File   : constant GNAT.OS_Lib.File_Descriptor :=
+                 GNAT.OS_Lib.Open_Read
+                   ("/proc/self/fdinfo/" & Name (1 .. Last), GNAT.OS_Lib.Text);
+               Buffer : String (1 .. 65_536);
+               Length : Natural := 0;
+               Count  : Integer;
+            begin
+               if File /= GNAT.OS_Lib.Invalid_FD then
+                  loop
+                     Count :=
+                       GNAT.OS_Lib.Read
+                         (File,
+                          Buffer (Length + 1)'Address,
+                          Buffer'Length - Length);
 
-            while not Ada.Text_IO.End_Of_File (File) loop
-               declare
-                  Line : constant String := Ada.Text_IO.Get_Line (File);
-               begin
-                  if Line'Length >= 4
-                    and then Line (Line'First .. Line'First + 3) = "tfd:"
-                  then
-                     Result := Result + 1;
-                  end if;
-               end;
-            end loop;
+                     exit when Count <= 0;
 
-            Ada.Text_IO.Close (File);
+                     Length := Length + Count;
+
+                     exit when Length = Buffer'Length;
+                  end loop;
+
+                  GNAT.OS_Lib.Close (File);
+
+                  for Index in 1 .. Length - 3 loop
+                     if Buffer (Index .. Index + 3) = "tfd:"
+                       and then (Index = 1
+                                 or else Buffer (Index - 1) = ASCII.LF)
+                     then
+                        Result := Result + 1;
+                     end if;
+                  end loop;
+               end if;
+            end;
          end if;
       end loop;
 
@@ -96,10 +110,6 @@ package body Descriptor_Counters is
       return Result;
    exception
       when others =>
-         if Ada.Text_IO.Is_Open (File) then
-            Ada.Text_IO.Close (File);
-         end if;
-
          if GNAT.Directory_Operations.Is_Open (Directory) then
             GNAT.Directory_Operations.Close (Directory);
          end if;

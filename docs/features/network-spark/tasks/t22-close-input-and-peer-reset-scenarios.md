@@ -9,8 +9,8 @@ files_hint: ["testsuite/src/loopback_peers.ads", "testsuite/src/loopback_peers.a
 owner: "Max Reznik"
 estimate: "S"
 context_budget: "S"
-status: "todo"
-step: "—"
+status: "done"
+step: "COMMIT"
 ---
 
 # T22 — Test Close_Input against data sent after the call and make the echo peer tolerate a client reset
@@ -32,11 +32,11 @@ Review 2026-12-12 returned CHANGES REQUESTED; the owner chose "Fix now" for F5, 
 
 ## Checklist
 
-- [ ] New peer mode + `Test_Close_Input` rewritten — fails with a no-op Close_Input (check by temporarily stubbing it, then revert)
-- [ ] F12 handler in the `Echo_Then_End` branch
-- [ ] `Test_Closes` green 20 consecutive runs
+- [x] New peer mode + `Test_Close_Input` rewritten — fails with a no-op Close_Input (check by temporarily stubbing it, then revert)
+- [x] F12 handler in the `Echo_Then_End` branch
+- [x] `Test_Closes` green 20 consecutive runs
 
 ## Definition of Done
 
-- [ ] test_closes green 20 consecutive runs; the strengthened test fails against a no-op Close_Input
-- [ ] no `null;` exception handler; `gnatformat` leaves no diff
+- [x] test_closes green 20 consecutive runs; the strengthened test fails against a no-op Close_Input
+- [x] no `null;` exception handler; `gnatformat` leaves no diff

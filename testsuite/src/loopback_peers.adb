@@ -370,10 +370,25 @@ package body Loopback_Peers is
                      Received := Received + Last;
                   end loop;
 
-                  Send_Reply (1, Reply.Last_Index);
+                  begin
+                     Send_Reply (1, Reply.Last_Index);
 
-                  GNAT.Sockets.Shutdown_Socket
-                    (Server, GNAT.Sockets.Shut_Write);
+                     GNAT.Sockets.Shutdown_Socket
+                       (Server, GNAT.Sockets.Shut_Write);
+                  exception
+                     when Error : GNAT.Sockets.Socket_Error =>
+                        case GNAT.Sockets.Resolve_Exception (Error) is
+                           when GNAT.Sockets.Connection_Reset_By_Peer
+                              | GNAT.Sockets.Transport_Endpoint_Not_Connected
+                              | GNAT.Sockets.Broken_Pipe =>
+                              State.Set_Reset;
+                              return;
+
+                           when others                   =>
+                              raise;
+                        end case;
+                  end;
+
                   Receive_Until_End;
                end;
          end case;

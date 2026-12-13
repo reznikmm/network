@@ -51,6 +51,8 @@ package body Test_Closes is
       Received_Length : Ada.Streams.Stream_Element_Count := 0;
       Done_Once       : Boolean := False;
       --  The scenario action has been done
+      Hold_Reads      : Boolean := False;
+      --  A can read after Close_Input does not read yet
       Flags_Wrong     : Boolean := False;
       --  Is_Input_Closed or Is_Output_Closed had an unexpected value
       Misplaced       : Boolean := False;
@@ -135,7 +137,10 @@ package body Test_Closes is
       Scenario : Scenario_Kind;
       Context  : in out Test_Context);
    --  Connect to an Echo_Then_End peer that sends Reply at once and ends
-   --  its output, run the Scenario until closed and check the common rules
+   --  its output, run the Scenario until closed and check the common rules.
+   --  Close_Input_After_Partial_Read uses a Hold_Output peer instead: the
+   --  second half of Reply is sent only after Close_Input was called, and
+   --  the peer never ends its output before the client does.
 
    --------------
    -- Can_Read --
@@ -159,7 +164,9 @@ package body Test_Closes is
 
          when Close_Input_After_Partial_Read                             =>
             if Context.Done_Once then
-               Read_Until_Zero (Stream, Context);
+               if not Context.Hold_Reads then
+                  Read_Until_Zero (Stream, Context);
+               end if;
             else
                Read_Some (Stream, Context, 2);
                Stream.Close_Input;
@@ -415,8 +422,15 @@ package body Test_Closes is
         new Recording_Listener'(Managers.Listener with Scenario => Scenario);
       Error    : Network.Errors.Optional_Error;
    begin
-      Loopback_Peers.Start
-        (Peer, Loopback_Peers.Echo_Then_End, Expected => 0, Reply => Reply);
+      if Scenario = Close_Input_After_Partial_Read then
+         Loopback_Peers.Start
+           (Peer, Loopback_Peers.Hold_Output, Expected => 0, Reply => Reply);
+         Context.Hold_Reads := True;
+      else
+         Loopback_Peers.Start
+           (Peer, Loopback_Peers.Echo_Then_End, Expected => 0, Reply => Reply);
+      end if;
+
       Managers.Initialize (Manager, Error);
       Op.Assert (not Error.Is_Error);
 
@@ -436,6 +450,25 @@ package body Test_Closes is
          Op.Assert (Context.Counts (Input_Closed) = 0);
          Op.Assert (Managers.Holds_Listeners (Manager));
          Op.Assert (Context.Counts (Can_Read) > 0);
+      elsif Scenario = Close_Input_After_Partial_Read then
+         --  The first half arrives and Close_Input is called in can read
+         Process_Until (Op, Manager, Context, Can_Read);
+         Op.Assert (Context.Done_Once);
+
+         --  The peer has not ended its output and the second half is not
+         --  sent yet, so there is no input closed
+         for Attempt in 1 .. 3 loop
+            Managers.Process_Events (Manager, Context, 0.1);
+         end loop;
+
+         Op.Assert (Context.Counts (Input_Closed) = 0);
+         Op.Assert (Context.Counts (Closed) = 0);
+
+         --  The second half is sent after Close_Input and must be read
+         Loopback_Peers.Release (Peer);
+         Context.Hold_Reads := False;
+         Process_Until (Op, Manager, Context, Closed);
+         Managers.Process_Events (Manager, Context, 0.2);
       else
          Process_Until (Op, Manager, Context, Closed);
 
