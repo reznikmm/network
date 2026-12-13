@@ -338,7 +338,7 @@
     },
     {
       "id": "T17",
-      "title": "Add the 1000-cycle descriptor-leak scenario and the 1 MiB partial-write scenario",
+      "title": "Add the 1000-cycle descriptor-leak scenario and the 16 MiB partial-write scenario",
       "layer": "tests",
       "deps": [
         "T6",
@@ -512,7 +512,7 @@
         "docs/features/network-spark/tasks/t17-descriptor-leak-and-large-payload-scenarios.md"
       ],
       "file": "docs/features/network-spark/tasks/t24-sync-sad-with-n4-and-release.md",
-      "status": "todo"
+      "status": "done"
     }
   ]
 }

@@ -9,8 +9,8 @@ files_hint: ["docs/features/network-spark/sad.md", "docs/features/network-spark/
 owner: "Max Reznik"
 estimate: "S"
 context_budget: "S"
-status: "todo"
-step: "—"
+status: "done"
+step: "COMMIT"
 ---
 
 # T24 — Sync sad.md and T17 with the 16 MiB upload of N4 and with the release behaviour
@@ -31,10 +31,10 @@ Review 2026-12-12 returned CHANGES REQUESTED; the owner chose "Fix now" for F6.
 
 ## Checklist
 
-- [ ] sad.md §7, §10 and the T17 title (tasks.json, tracker, task file) say 16 MiB
-- [ ] sad.md §8/§11 match T20
+- [x] sad.md §7, §10 and the T17 title (tasks.json, tracker, task file) say 16 MiB
+- [x] sad.md §8/§11 match T20
 
 ## Definition of Done
 
-- [ ] no "1 MiB" left for N4 in the feature documents
-- [ ] no `null;` exception handler; `gnatformat` leaves no diff
+- [x] no "1 MiB" left for N4 in the feature documents
+- [x] no `null;` exception handler; `gnatformat` leaves no diff

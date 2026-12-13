@@ -1,6 +1,6 @@
 ---
 id: T17
-title: "Add the 1000-cycle descriptor-leak scenario and the 1 MiB partial-write scenario"
+title: "Add the 1000-cycle descriptor-leak scenario and the 16 MiB partial-write scenario"
 layer: "tests"
 deps: ["T6", "T13"]
 blocks: ["T18"]
@@ -34,7 +34,7 @@ truth lives.
 or contradicts the code in front of you, open the named file for the full text and follow that.
 Do not invent the missing part. -->
 
-# T17 — Add the 1000-cycle descriptor-leak scenario and the 1 MiB partial-write scenario
+# T17 — Add the 1000-cycle descriptor-leak scenario and the 16 MiB partial-write scenario
 
 ## Place in the sequence
 
