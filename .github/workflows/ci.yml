@@ -99,10 +99,11 @@ jobs:
           path: proof-reports/
           if-no-files-found: warn
 
-      # Step 4 (spec N2, N1, AC-13): SPARK_Mode in every library unit and Off
-      # only in source/network-linux.adb; no GNATprove annotations, pragma
-      # Assume or pragma Warnings (GNATprove); no exception handler in the
-      # example client.
+      # Step 4 (spec N2, N1, AC-13): SPARK_Mode in every library unit and
+      # both proved clients, Off only in source/network-linux.adb; no
+      # GNATprove annotations, pragma Assume, pragma Warnings (GNATprove) or
+      # pragma Warnings (Off) beyond the System.OS_Constants pair in
+      # source/network-linux.ads; no exception handler in the example client.
       - name: Scan for units out of proof and proof annotations
         run: scripts/check-proof-annotations.sh
 

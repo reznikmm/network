@@ -12,6 +12,11 @@
 #  - a GNATprove annotation (pragma Annotate (GNATprove, ...) or the aspect
 #    Annotate => (GNATprove, ...)), a pragma Assume, or a pragma
 #    Warnings (GNATprove, ...) appears in source/ or in a proved client;
+#  - a pragma Warnings (Off ...) appears in source/ or in a proved client,
+#    since it silences GNATprove warnings too; the only exceptions are the
+#    two System.OS_Constants warnings in source/network-linux.ads;
+#  - a proved client (example_clients.ad?, stream_usage_proof.ad?) has no
+#    SPARK_Mode, which leaves it out of the analysis;
 #  - the example client has an exception handler (spec AC-13).
 #  Ada comments (from "--" to the end of line) are ignored, and a construct
 #  may be split over several lines. The scanned tree is the repository, or
@@ -23,6 +28,7 @@ root="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 cd "$root"
 
 allowed_off="source/network-linux.adb"
+allowed_warnings_file="source/network-linux.ads"
 client_pattern='example_clients.ad?'
 
 files=()
@@ -87,31 +93,41 @@ scan "pragma Assume (unproved fact) is not allowed" \
 scan "pragma Warnings (GNATprove, ...) is not allowed" \
    '\bwarnings\s*\(\s*gnatprove\b' "" ""
 
+scan "pragma Warnings (Off ...) is not allowed" \
+   '\bpragma\s+warnings\s*\(\s*off\b' "$allowed_warnings_file" ""
+
+#  The two warnings the trusted specification silences on purpose, around
+#  "with System.OS_Constants" (ADR-0003); any other one is rejected
+scan "pragma Warnings (Off ...) is not allowed" \
+   '\bpragma\s+warnings\s*\(\s*off\b(?!\s*,\s*"(?:\* is an internal GNAT unit|use of this unit is non-portable\*)"\s*\))' \
+   "" "$allowed_warnings_file"
+
 scan "the example client must not handle exceptions (spec AC-13)" \
    '\bexception\b' "" "$client_pattern"
 
-#  Every library unit except the trusted body states its SPARK_Mode
+#  Every library unit except the trusted body, and every proved client,
+#  states its SPARK_Mode. grep reads a process substitution, not a pipe:
+#  with pipefail, sed could die of SIGPIPE when grep -q stops at the first
+#  match, and the unit would be reported as having no SPARK_Mode.
 missing=0
 for file in "${files[@]}"; do
-   case "$file" in
-      source/*)
-         if [ "$file" != "$allowed_off" ] \
-            && ! sed 's/--.*//' "$file" | grep -qi 'spark_mode'
-         then
-            [ "$missing" -eq 0 ] \
-               && echo "error: unit without SPARK_Mode is left out of proof" >&2
-            echo "$file:1: no SPARK_Mode" >&2
-            missing=1
-            status=1
-         fi
-         ;;
-   esac
+   if [ "$file" != "$allowed_off" ] \
+      && ! grep -qi 'spark_mode' <(sed 's/--.*//' "$file")
+   then
+      [ "$missing" -eq 0 ] \
+         && echo "error: unit without SPARK_Mode is left out of proof" >&2
+      echo "$file:1: no SPARK_Mode" >&2
+      missing=1
+      status=1
+   fi
 done
 
 if [ "$status" -eq 0 ]; then
-   echo "ok: ${#files[@]} files scanned, every library unit in SPARK except" \
-      "$allowed_off, no proof annotations, assumptions or GNATprove" \
-      "warning switches, no exception handler in the example client"
+   echo "ok: ${#files[@]} files scanned, SPARK_Mode in every unit except" \
+      "$allowed_off (both proved clients included), no proof annotations," \
+      "assumptions, GNATprove warning switches or pragma Warnings (Off)" \
+      "beyond the System.OS_Constants pair, no exception handler in the" \
+      "example client"
 fi
 
 exit "$status"

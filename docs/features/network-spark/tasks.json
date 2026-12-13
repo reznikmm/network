@@ -528,7 +528,7 @@
         "scripts/check-proof-annotations.sh"
       ],
       "file": "docs/features/network-spark/tasks/t25-harden-proof-scan.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T26",

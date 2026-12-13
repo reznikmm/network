@@ -9,8 +9,8 @@ files_hint: ["scripts/check-proof-annotations.sh"]
 owner: "Max Reznik"
 estimate: "S"
 context_budget: "S"
-status: "todo"
-step: "—"
+status: "done"
+step: "COMMIT"
 ---
 
 # T25 — Make the SPARK_Mode check pipefail-safe, cover the proved clients and reject any pragma Warnings (Off
@@ -33,11 +33,13 @@ Review 2026-12-13 returned CHANGES REQUESTED; the owner chose "Fix now" for R2, 
 
 ## Checklist
 
-- [ ] RED: on planted samples (each reverted) the current scan passes or misreports: a `source/` unit over 4 KiB with `SPARK_Mode` near the top (R2, run in a loop), `example_clients.ads` and `stream_usage_proof.ads` without `SPARK_Mode` (R3), `pragma Warnings (Off)` and `pragma Warnings (Off, "some text")` in a `source/` unit and in the example client (R4)
-- [ ] GREEN: process substitution instead of the pipe; presence check over `source/*` (except `network-linux.adb`) and both clients; a `Warnings (Off` scan with the two `network-linux.ads` patterns as the only allowed matches
-- [ ] the scan passes on the current tree and fails on every planted sample, naming file and line
+- [x] RED: on planted samples (each reverted) the current scan passes or misreports: a `source/` unit over 4 KiB with `SPARK_Mode` near the top (R2, run in a loop), `example_clients.ads` and `stream_usage_proof.ads` without `SPARK_Mode` (R3), `pragma Warnings (Off)` and `pragma Warnings (Off, "some text")` in a `source/` unit and in the example client (R4)
+- [x] GREEN: process substitution instead of the pipe; presence check over `source/*` (except `network-linux.adb`) and both clients; a `Warnings (Off` scan with the two `network-linux.ads` patterns as the only allowed matches
+- [x] the scan passes on the current tree and fails on every planted sample, naming file and line
 
 ## Definition of Done
 
-- [ ] scan passes on the tree, fails on each planted sample (R2 sample: 100 runs, no false report); library and client proofs clean locally
-- [ ] no perl; `bash -n` clean; the `ok:` summary line names the clients
+- [x] scan passes on the tree, fails on each planted sample (R2 sample: 100 runs, no false report); library and client proofs clean locally
+- [x] no perl; `bash -n` clean; the `ok:` summary line names the clients
+
+Implementation note (2026-12-13): on planted trees (each a copy of `source/` and `testsuite/src/`), the old scan passed six samples: `example_clients.ads` and `stream_usage_proof.ads` without `SPARK_Mode`, `pragma Warnings (Off)` and a split `pragma Warnings (Off, "some text")` in `network-polls.adb`, `pragma Warnings (Off)` in `example_clients.adb`, a third `pragma Warnings (Off, "other")` in `network-linux.ads`; and it reported "no SPARK_Mode" for a 54 KiB `network-polls.ads` in 200 of 200 runs. The new scan fails on each sample, naming file and line, and has 0 false reports in 200 runs. The step 4 comment in `ci.yml` names the new checks. No Ada source changed, so the proofs are rerun at the T27 gate.

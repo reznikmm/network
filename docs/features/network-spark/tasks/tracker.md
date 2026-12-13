@@ -32,7 +32,7 @@
 | T22 | Test Close_Input against data sent after the call and make the echo peer tolerate a client reset | tests | Max Reznik | S | T19, T20 | done | COMMIT |
 | T23 | Assert end events before Shutdown, same-call delivery, reset on write and tighter leak checks | tests | Max Reznik | M | T20 | done | COMMIT |
 | T24 | Sync sad.md and T17 with the 16 MiB upload of N4 and with the release behaviour | docs | Max Reznik | S | T20 | done | COMMIT |
-| T25 | Make the SPARK_Mode check pipefail-safe, cover the proved clients and reject any pragma Warnings (Off | wiring | Max Reznik | S | — | todo | — |
+| T25 | Make the SPARK_Mode check pipefail-safe, cover the proved clients and reject any pragma Warnings (Off | wiring | Max Reznik | S | — | done | COMMIT |
 | T26 | Check Close drains on the peer side, correct the reset-on-write comment, fix fcntl convention and redundant conversions | tests | Max Reznik | M | — | todo | — |
 | T27 | Record the CI pins in sad.md, drop the readiness flag from public-api.md, quote the current N4 in T17, correct the x86-64 guard comment | docs | Max Reznik | S | — | todo | — |
 
