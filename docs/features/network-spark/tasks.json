@@ -548,7 +548,7 @@
         "testsuite/src/network-linux_tests.adb"
       ],
       "file": "docs/features/network-spark/tasks/t26-peer-side-drain-check-and-test-nits.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T27",
@@ -568,7 +568,7 @@
         "source/network-linux.adb"
       ],
       "file": "docs/features/network-spark/tasks/t27-sync-documents-and-guard-comment.md",
-      "status": "todo"
+      "status": "in_progress"
     }
   ]
 }

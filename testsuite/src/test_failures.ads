@@ -19,8 +19,11 @@ package Test_Failures is
    --  (AC-07)
 
    procedure Test_Reset_On_Write (Op : in out Trendy_Test.Operation'Class);
-   --  The same when the Listener writes on every can write after the peer
-   --  reset: one input closed and one output closed, each with Reset and a
-   --  nonzero code, then closed (AC-07)
+   --  The reset arrives as one edge (error, hang-up and writable together),
+   --  so the pending can write is cleared and a Listener that would write on
+   --  every can write never writes after the reset. The test checks the same
+   --  end events as Test_Reset: one input closed and one output closed, each
+   --  with Reset and a nonzero code, then closed (AC-07). The write after a
+   --  reset is covered by Network.Connection_Tests.Test_Write_After_Reset.
 
 end Test_Failures;

@@ -33,7 +33,7 @@ package body Network.Linux_Tests is
      (Descriptor : Interfaces.C.int;
       Command    : Interfaces.C.int;
       Argument   : Interfaces.C.int := 0) return Interfaces.C.int
-   with Import, Convention => C, External_Name => "fcntl";
+   with Import, Convention => C_Variadic_2, External_Name => "fcntl";
 
    F_GETFD    : constant := 1;
    F_GETFL    : constant := 3;
@@ -284,12 +284,8 @@ package body Network.Linux_Tests is
       Op.Assert (Code = 0);
       Op.Assert (Socket in Network.Linux.Open_Descriptor);
       Op.Assert (Descriptor_Counters.Count = Before + 1);
-      Op.Assert
-        ((Control (Interfaces.C.int (Socket), F_GETFD) / FD_CLOEXEC) mod 2
-         = 1);
-      Op.Assert
-        ((Control (Interfaces.C.int (Socket), F_GETFL) / O_NONBLOCK) mod 2
-         = 1);
+      Op.Assert ((Control (Socket, F_GETFD) / FD_CLOEXEC) mod 2 = 1);
+      Op.Assert ((Control (Socket, F_GETFL) / O_NONBLOCK) mod 2 = 1);
 
       Network.Linux.Close (Socket, Code);
       Op.Assert (Code = 0);

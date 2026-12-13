@@ -9,8 +9,8 @@ files_hint: ["testsuite/src/loopback_peers.ads", "testsuite/src/loopback_peers.a
 owner: "Max Reznik"
 estimate: "M"
 context_budget: "S"
-status: "todo"
-step: "—"
+status: "done"
+step: "COMMIT"
 ---
 
 # T26 — Check Close drains on the peer side, correct the reset-on-write comment, fix fcntl convention and redundant conversions
@@ -34,11 +34,13 @@ Review 2026-12-13 returned CHANGES REQUESTED; the owner chose "Fix now" for R1 (
 
 ## Checklist
 
-- [ ] R5: new `Loopback_Peers.Peer_Mode` value (sends half the reply, reads to the end of input, records a reset) and `Was_Reset (Peer)`; `Test_Close_Drains` asserts `not Was_Reset (Peer)`; `Reset_Count` and its `/proc/net/snmp` parsing removed
-- [ ] RED for R5: the new assertion fails when the drain before close in `Network.Connections` is disabled (reverted)
-- [ ] R1 comment, N5 convention, N6 conversions
+- [x] R5: new `Loopback_Peers.Peer_Mode` value (sends half the reply, reads to the end of input, records a reset) and `Was_Reset (Peer)`; `Test_Close_Drains` asserts `not Was_Reset (Peer)`; `Reset_Count` and its `/proc/net/snmp` parsing removed
+- [x] RED for R5: the new assertion fails when the drain before close in `Network.Connections` is disabled (reverted)
+- [x] R1 comment, N5 convention, N6 conversions
 
 ## Definition of Done
 
-- [ ] testsuite green 20 consecutive runs; the R5 test fails against a library without the drain
-- [ ] no `null;` exception handler; no added type conversions; `gnatformat` leaves no diff
+- [x] testsuite green 20 consecutive runs; the R5 test fails against a library without the drain
+- [x] no `null;` exception handler; no added type conversions; `gnatformat` leaves no diff
+
+Implementation note (2026-12-13): the new mode is `Loopback_Peers.Half_Reply_Then_Read`; `Was_Reset` already existed and now also reports a reset seen while sending. The peer reads to the end of input and then sends one probe byte after 0.1 s: the client's `Close` shuts down its output first, so the peer sees an orderly end of input either way, and only the probe tells a drained close (send succeeds) from a close with unread data (the client's reset makes the send fail with ECONNRESET or EPIPE). RED: with `Drain => False` in `Network.Connections` the test failed at `Op.Assert (not Loopback_Peers.Was_Reset (Peer))`; the library change was reverted. Testsuite 54/54, 20 consecutive runs green.

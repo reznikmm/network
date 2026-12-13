@@ -10,10 +10,20 @@ with GNAT.Sockets;
 
 package Loopback_Peers is
 
-   type Peer_Mode is (Echo_Then_End, Hold_Output, Reset, Slow_Reader, Sink);
+   type Peer_Mode is
+     (Echo_Then_End,
+      Half_Reply_Then_Read,
+      Hold_Output,
+      Reset,
+      Slow_Reader,
+      Sink);
    --  How the peer serves its connection:
    --  * Echo_Then_End - receive Expected bytes, send Reply fully, shut down
    --    writing, read until the client ends, then close;
+   --  * Half_Reply_Then_Read - send the first half of Reply at once, keep the
+   --    output open, read until the end of input, then wait a little and send
+   --    one byte; that send fails when the client closed with data left
+   --    unread, which Was_Reset reports;
    --  * Hold_Output - send the first half of Reply at once, wait for
    --    Release, send the rest, read until the client ends, then close; the
    --    peer never ends its output before the client;
@@ -58,8 +68,9 @@ package Loopback_Peers is
    --  Information about the unexpected exception, empty if none
 
    function Was_Reset (Self : Peer) return Boolean;
-   --  The peer saw a connection reset while reading; it counts as the end of
-   --  input, not as a failure
+   --  The peer saw a connection reset (while reading, or while sending in the
+   --  Half_Reply_Then_Read mode); it counts as the end of input, not as a
+   --  failure
 
    function Unused_Port return GNAT.Sockets.Port_Type;
    --  A loopback port with nothing listening

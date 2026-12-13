@@ -320,7 +320,7 @@ package body Loopback_Peers is
          GNAT.Sockets.Accept_Socket (Listener, Server, Address);
 
          case Mode is
-            when Reset         =>
+            when Reset                =>
                Wait_Released;
                GNAT.Sockets.Set_Socket_Option
                  (Server,
@@ -329,10 +329,10 @@ package body Loopback_Peers is
                    Enabled => True,
                    Seconds => 0));
 
-            when Sink          =>
+            when Sink                 =>
                Receive_Until_End;
 
-            when Hold_Output   =>
+            when Hold_Output          =>
                Send_Reply (1, Reply.Last_Index / 2);
                Wait_Released;
 
@@ -341,11 +341,38 @@ package body Loopback_Peers is
                   Receive_Until_End;
                end if;
 
-            when Slow_Reader   =>
+            when Half_Reply_Then_Read =>
+               Send_Reply (1, Reply.Last_Index / 2);
+               Receive_Until_End;
+
+               --  The client ends its output first, so the peer sees the end
+               --  of input, not the reset sent when the client closes with
+               --  data left unread. That reset makes the next send fail at
+               --  once, while after an orderly close the send succeeds.
+
+               delay 0.1;
+
+               declare
+                  Last : Ada.Streams.Stream_Element_Offset;
+               begin
+                  GNAT.Sockets.Send_Socket (Server, [0], Last);
+               exception
+                  when Error : GNAT.Sockets.Socket_Error =>
+                     case GNAT.Sockets.Resolve_Exception (Error) is
+                        when GNAT.Sockets.Connection_Reset_By_Peer
+                           | GNAT.Sockets.Broken_Pipe =>
+                           State.Set_Reset;
+
+                        when others                   =>
+                           raise;
+                     end case;
+               end;
+
+            when Slow_Reader          =>
                Wait_Released;
                Receive_Until_End;
 
-            when Echo_Then_End =>
+            when Echo_Then_End        =>
                declare
                   Buffer   : Ada.Streams.Stream_Element_Array (1 .. 16_384);
                   Last     : Ada.Streams.Stream_Element_Offset;
