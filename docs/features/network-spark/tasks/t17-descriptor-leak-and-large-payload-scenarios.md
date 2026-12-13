@@ -54,7 +54,7 @@ This task proves the large-payload and no-leak behaviour against the real kernel
 ## Inlined context
 
 > **N3 No descriptor leak** — after 1000 connect/close cycles on loopback, the process's open-descriptor count equals the count before the cycles; the cycles mix graceful close, peer reset and refused connect, and the Manager exists before the first count
-> **N4 Large payloads** — a 1 MiB payload (larger than the socket buffer) is transferred intact in each direction, with at least one partial or zero-byte write observed
+> **N4 Large payloads** — a 16 MiB payload (larger than the largest send buffer Linux grows to by default, `net.ipv4.tcp_wmem` maximum 4 MiB) is written from the client to the peer intact, with at least one partial or zero-byte write observed, and a 1 MiB payload is read from the peer intact (owner decision, `implement` stage, 2026-12-12: a 1 MiB write is accepted at once on loopback)
 >
 > — `spec.md §6, N3 + N4, abridged` · full text: [spec.md](../spec.md)
 

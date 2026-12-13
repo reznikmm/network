@@ -54,7 +54,7 @@ When two options conflict in later sections, the higher goal wins. Proof time (s
 
 **Technical.**
 - Ada 2022 (`alire.toml`: `Ada_Version = "Ada2022"`), built with Alire (`alr`); crate `network` 0.1.0-dev, library project `network.gpr` (static by default).
-- SPARK, proved at the Silver level with the `gnatprove` found on `PATH` (FSF 16.2 with Why3 1.8.2 and Alt-Ergo 2.6.5 on the Library maintainer's machine, 2026-12-11); the version is not pinned. There is no CI yet (only the `alr` test action in `alire.toml`); the planned GitHub Actions workflow (§7) will install its own `gnatprove` separately.
+- SPARK, proved at the Silver level. The maintainer's machine runs FSF `gnatprove` 16.2 with Why3 1.8.2 and Alt-Ergo 2.6.5 (2026-12-11). CI (§7, `.github/workflows/ci.yml`) pins the same versions: Alire 2.1.1, toolchain `gnat_native=16.1.0 gprbuild=26.0.1`, and `gnatprove=16.2.0` installed with its own prefix; a new release changes the proof result only through a change in the repository (review 2026-12-12, F14).
 - No `sparklib` container in v1 (spec §1). Evidence from design, gnatprove on 2026-12-11 (scratch sketch): `SPARK.Containers.Formal.Vectors` instantiated with an owning access-to-class-wide element is rejected («equality on access types» is not allowed in SPARK), and a record wrapping that access with a user-defined `"="` is rejected by the container's own `Copy_Element` instantiation check («"Item" is not writable»). A plain bounded array of records holding owning `Listener'Class` access values inside the Manager proved (13 of 13 checks, generic formal Context). Owning Listener values and the connection state therefore live together in one slot record of a plain bounded array (ADR-0001); a `sparklib` or library-own container may come later.
 - Linux only: non-blocking BSD sockets, `epoll`, `errno`.
 - Testsuite: separate crate `testsuite/` (`trendy_test`), pinned to the library by path.
@@ -632,7 +632,7 @@ The workflow file itself is a task for the `tasks` stage.
 
 **Monitoring:**
 - Proof report: `gnatprove.out` summary (unproved checks, units analysed) kept as a CI artifact.
-- Tool version: `gnatprove --version` printed into the CI log, so a proof difference between CI and the maintainer's machine can be traced (§11).
+- Tool version: the toolchain and `gnatprove` are pinned (§2), and `gnatprove --version` is printed into the CI log, so a proof difference between CI and the maintainer's machine can be traced (§11).
 - Proof wall-clock time recorded by CI for trend only; the maintainer's run is the reference for the limit (spec N6).
 
 **Scaling thresholds:**
@@ -731,10 +731,10 @@ Each top-3 goal from §1 expanded into a full scenario, plus proof time:
 | Risk / debt | Severity | Mitigation | Owner |
 |---|---|---|---|
 | Vacuous Silver: a trusted contract in `Network.Linux` hides a failure the kernel can report | High | Contracts allow every documented failure (ADR-0003); each subprogram cites its manual page and its assumptions, including `Global => null`; review before merge; CI scan for units outside analysis (QG-1) | Max Reznik |
-| A bookkeeping bug in edge-triggered readiness flags stalls a Listener silently | Medium | Per-slot state machine proved (ADR-0004); AC-05 and N4 scenarios; AC-15 repeated 100 times in CI | Max Reznik |
+| A bookkeeping bug in the pending can read and can write flags of edge-triggered readiness stalls a Listener silently | Medium | Per-slot state machine proved (ADR-0004); AC-05 and N4 scenarios; AC-15 repeated 100 times in CI | Max Reznik |
 | Spec AC-04 and N4 need an observed partial or zero-byte write, but Linux grows loopback socket buffers automatically and may accept a whole 1 MiB payload at once | Medium | The test peer sets a small receive buffer and does not read at first (QG-3); if a partial write is still not observed, add a send-buffer setting to the library, which needs a spec change. Occurred at `implement` (2026-12-12): Linux accepted 1 MiB at once; the owner chose a 16 MiB upload, larger than the default send-buffer maximum (spec N4), over a send-buffer setting | Max Reznik |
 | `System.OS_Constants` is GNAT-internal and may change between GNAT versions; the `sockaddr_in` layout and the C profiles of the imported libc functions are written by hand | Medium | Used only in `Network.Linux` (`System.OS_Constants` also in its specification for the errno mapping, ADR-0003); the body checks the record size against `SIZEOF_sockaddr_in`; CI builds with a fresh toolchain on every push and runs the loopback scenarios | Max Reznik |
-| `gnatprove` is taken from `PATH` without a pinned version, so CI and the maintainer's machine may prove differently or at different speeds | Medium | CI prints `gnatprove --version`; the maintainer's machine is the reference for N6 (§2, §7) | Max Reznik |
+| The maintainer's machine and CI may prove differently or at different speeds | Low | CI pins the toolchain and `gnatprove` to the maintainer's versions (§2) and prints `gnatprove --version`; the maintainer's machine stays the reference for N6 (§7) | Max Reznik |
 | Data that arrives after both directions are closed makes Linux answer the peer with a reset, which can discard bytes still waiting in the send buffer | Low | The library discards data already received right before closing the descriptor (§8 Close operations); Listeners that need every byte delivered close output first and wait for input closed | Max Reznik |
 | gnatprove FSF 16.2 fails («ill-formed JSON file … for data representation») on tagged records with components declared inside a generic package | Low | Keep such types outside the generic (§5); report upstream if it blocks | Max Reznik |
 | Code ported from the MIT-licensed prototype must carry this crate's licence | Low | Relicense on porting (sole author), SPDX headers checked by REUSE (§2) | Max Reznik |

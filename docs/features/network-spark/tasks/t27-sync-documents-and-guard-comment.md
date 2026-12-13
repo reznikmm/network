@@ -9,8 +9,8 @@ files_hint: ["docs/features/network-spark/sad.md", "docs/features/network-spark/
 owner: "Max Reznik"
 estimate: "S"
 context_budget: "S"
-status: "todo"
-step: "—"
+status: "done"
+step: "COMMIT"
 ---
 
 # T27 — Record the CI pins in sad.md, drop the readiness flag from public-api.md, quote the current N4 in T17, correct the x86-64 guard comment
@@ -34,12 +34,14 @@ Review 2026-12-13 returned CHANGES REQUESTED; the owner chose "Fix now" for N1, 
 
 ## Checklist
 
-- [ ] sad.md §2 names the pinned `gnat_native`, `gprbuild` and `gnatprove` versions from `ci.yml`; the §11 "not pinned" risk lowered or closed
-- [ ] public-api.md byte-count paragraph matches ADR-0004 (no readiness flag cleared on "try again")
-- [ ] T17 quotes spec N4 verbatim (16 MiB)
-- [ ] `network-linux.adb` guard comment corrected; compile check of the unit and library proof clean
+- [x] sad.md §2 names the pinned `gnat_native`, `gprbuild` and `gnatprove` versions from `ci.yml`; the §11 "not pinned" risk lowered or closed
+- [x] public-api.md byte-count paragraph matches ADR-0004 (no readiness flag cleared on "try again")
+- [x] T17 quotes spec N4 verbatim (16 MiB)
+- [x] `network-linux.adb` guard comment corrected; compile check of the unit and library proof clean
 
 ## Definition of Done
 
-- [ ] no "not pinned" for the toolchain and no readiness flag cleared on "try again" left in the feature documents; T17 N4 quote equals spec N4
-- [ ] `alr build` and the library proof clean; `gnatformat` leaves no diff
+- [x] no "not pinned" for the toolchain and no readiness flag cleared on "try again" left in the feature documents; T17 N4 quote equals spec N4
+- [x] `alr build` and the library proof clean; `gnatformat` leaves no diff
+
+Implementation note (2026-12-13): sad.md §2 records the CI pins (Alire 2.1.1, `gnat_native=16.1.0 gprbuild=26.0.1`, `gnatprove=16.2.0`); the §11 risk is lowered to Low, and §7 "Tool version" mentions the pins. The §11 risk row about "edge-triggered readiness flags" now names the pending can read and can write flags. With FSF `gnatprove` 16.2.0: library 311 checks and clients (`example_clients`, `stream_usage_proof`) 479 checks proved; `alr build` clean; the T25 scan passes.

@@ -34,6 +34,6 @@
 | T24 | Sync sad.md and T17 with the 16 MiB upload of N4 and with the release behaviour | docs | Max Reznik | S | T20 | done | COMMIT |
 | T25 | Make the SPARK_Mode check pipefail-safe, cover the proved clients and reject any pragma Warnings (Off | wiring | Max Reznik | S | — | done | COMMIT |
 | T26 | Check Close drains on the peer side, correct the reset-on-write comment, fix fcntl convention and redundant conversions | tests | Max Reznik | M | — | done | COMMIT |
-| T27 | Record the CI pins in sad.md, drop the readiness flag from public-api.md, quote the current N4 in T17, correct the x86-64 guard comment | docs | Max Reznik | S | — | in_progress | GREEN |
+| T27 | Record the CI pins in sad.md, drop the readiness flag from public-api.md, quote the current N4 in T17, correct the x86-64 guard comment | docs | Max Reznik | S | — | done | COMMIT |
 
 **Total:** 27 tasks (T19–T24: review 2026-12-12 follow-up; T25–T27: review 2026-12-13 follow-up), ~20 person-days (S = ½ day, M = 1 day).

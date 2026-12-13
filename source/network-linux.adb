@@ -73,10 +73,13 @@ is
         "C_Event is struct epoll_event of x86-64 only");
    --  sys/epoll.h packs struct epoll_event (12 bytes, data at offset 4) only
    --  for x86-64; other 64-bit targets use 16 bytes with data at offset 8,
-   --  and epoll_wait would then write past Buffer. No static target name is
-   --  available, so the target is recognised by its 80-bit extended C long
-   --  double (Long_Long_Float'Digits = 18), found among 64-bit Linux targets
-   --  only on x86-64.
+   --  and epoll_wait would then write past Buffer.
+   --  System.OS_Constants.Target_Name is static, but x86-64 Linux targets
+   --  have several names (x86_64-linux-gnu, x86_64-pc-linux-gnu, ...), and
+   --  a slice of a string, needed to match a prefix, is not static. So the
+   --  target is recognised by its 80-bit extended C long double
+   --  (Long_Long_Float'Digits = 18), found among 64-bit Linux targets only
+   --  on x86-64.
 
    type C_Event_Array is array (Positive range <>) of C_Event
    with Convention => C, Component_Size => 96;
