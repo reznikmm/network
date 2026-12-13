@@ -513,6 +513,62 @@
       ],
       "file": "docs/features/network-spark/tasks/t24-sync-sad-with-n4-and-release.md",
       "status": "done"
+    },
+    {
+      "id": "T25",
+      "title": "Make the SPARK_Mode check pipefail-safe, cover the proved clients and reject any pragma Warnings (Off",
+      "layer": "wiring",
+      "deps": [],
+      "acs": [
+        "AC-13",
+        "AC-14"
+      ],
+      "dod": "scan passes on the tree and fails on each planted sample (SPARK_Mode over 4 KiB, clients without SPARK_Mode, tool-less pragma Warnings (Off)); library and client proofs clean locally",
+      "files_hint": [
+        "scripts/check-proof-annotations.sh"
+      ],
+      "file": "docs/features/network-spark/tasks/t25-harden-proof-scan.md",
+      "status": "todo"
+    },
+    {
+      "id": "T26",
+      "title": "Check Close drains on the peer side, correct the reset-on-write comment, fix fcntl convention and redundant conversions",
+      "layer": "tests",
+      "deps": [],
+      "acs": [
+        "AC-07",
+        "AC-08a"
+      ],
+      "dod": "testsuite green 20 consecutive runs; the peer-side drain check fails against a library without the drain; `gnatformat` leaves no diff",
+      "files_hint": [
+        "testsuite/src/loopback_peers.ads",
+        "testsuite/src/loopback_peers.adb",
+        "testsuite/src/network-connection_tests.adb",
+        "testsuite/src/test_failures.ads",
+        "testsuite/src/network-linux_tests.adb"
+      ],
+      "file": "docs/features/network-spark/tasks/t26-peer-side-drain-check-and-test-nits.md",
+      "status": "todo"
+    },
+    {
+      "id": "T27",
+      "title": "Record the CI pins in sad.md, drop the readiness flag from public-api.md, quote the current N4 in T17, correct the x86-64 guard comment",
+      "layer": "docs",
+      "deps": [],
+      "acs": [
+        "AC-04",
+        "AC-05",
+        "AC-14"
+      ],
+      "dod": "no 'not pinned' toolchain and no readiness flag cleared on 'try again' left in the feature documents; T17 quotes spec N4; `alr build` and library proof clean",
+      "files_hint": [
+        "docs/features/network-spark/sad.md",
+        "docs/features/network-spark/contracts/public-api.md",
+        "docs/features/network-spark/tasks/t17-descriptor-leak-and-large-payload-scenarios.md",
+        "source/network-linux.adb"
+      ],
+      "file": "docs/features/network-spark/tasks/t27-sync-documents-and-guard-comment.md",
+      "status": "todo"
     }
   ]
 }
