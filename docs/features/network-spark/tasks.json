@@ -492,7 +492,7 @@
         "testsuite/src/test_closes.adb"
       ],
       "file": "docs/features/network-spark/tasks/t23-strengthen-manager-and-stress-assertions.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T24",

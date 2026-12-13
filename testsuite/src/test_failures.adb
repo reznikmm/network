@@ -2,6 +2,8 @@
 --
 --  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
+with Ada.Streams;
+
 with GNAT.Sockets;
 
 with Descriptor_Counters;
@@ -46,7 +48,10 @@ package body Test_Failures is
 
    use type Managers.Listener_Access;
 
-   type Recording_Listener is new Managers.Listener with null record;
+   type Recording_Listener is new Managers.Listener with record
+      Writes : Boolean := False;
+      --  Write a byte on every can write
+   end record;
    --  Counts its callbacks in the Context
 
    procedure Enter (Context : in out Test_Context; Kind : Callback_Kind);
@@ -111,6 +116,10 @@ package body Test_Failures is
    --  Process events until Connected or Rejected is called, at most 5
    --  seconds
 
+   procedure Run_Reset
+     (Op : in out Trendy_Test.Operation'Class; Writes : Boolean);
+   --  A peer reset, with a Listener that writes on every can write or not
+
    --------------
    -- Can_Read --
    --------------
@@ -132,9 +141,16 @@ package body Test_Failures is
    procedure Can_Write
      (Self    : in out Recording_Listener;
       Stream  : in out Network.Streams.Stream'Class;
-      Context : in out Test_Context) is
+      Context : in out Test_Context)
+   is
+      Last : Ada.Streams.Stream_Element_Offset;
+
    begin
       Enter (Context, Can_Write);
+
+      if Self.Writes and not Stream.Is_Output_Closed then
+         Stream.Write ([1 .. 16 => 42], Last);
+      end if;
    end Can_Write;
 
    ------------
@@ -322,23 +338,31 @@ package body Test_Failures is
       Op.Assert (Descriptor_Counters.Count = Before);
    end Test_Refused;
 
-   ----------------
-   -- Test_Reset --
-   ----------------
+   ---------------
+   -- Run_Reset --
+   ---------------
 
-   procedure Test_Reset (Op : in out Trendy_Test.Operation'Class) is
-      Before   : constant Natural := Descriptor_Counters.Count;
-      Peer     : Loopback_Peers.Peer;
-      Manager  : Managers.Manager (Capacity => 2);
-      Listener : Managers.Listener_Access := new Recording_Listener;
-      Context  : Test_Context;
-      Error    : Network.Errors.Optional_Error;
+   procedure Run_Reset
+     (Op : in out Trendy_Test.Operation'Class; Writes : Boolean)
+   is
+      Before  : constant Natural := Descriptor_Counters.Count;
+      Peer    : Loopback_Peers.Peer;
+      Manager : Managers.Manager (Capacity => 2);
+
+      Listener : Managers.Listener_Access :=
+        new Recording_Listener'(Managers.Listener with Writes => Writes);
+
+      Context : Test_Context;
+      Error   : Network.Errors.Optional_Error;
+      Open    : Natural;
+
    begin
-      Op.Register (Parallelize => False);
-
-      Loopback_Peers.Start (Peer, Loopback_Peers.Reset);
       Managers.Initialize (Manager, Error);
       Op.Assert (not Error.Is_Error);
+
+      Open := Descriptor_Counters.Count;
+
+      Loopback_Peers.Start (Peer, Loopback_Peers.Reset);
 
       Managers.Connect
         (Manager, Text (Loopback_Peers.Port (Peer)), Listener, Error);
@@ -350,6 +374,13 @@ package body Test_Failures is
 
       Loopback_Peers.Release (Peer);
       Process_Until (Op, Manager, Context, Closed);
+
+      --  The connection descriptor is closed with the closed event, before
+      --  Shutdown; once the peer has closed its own sockets, only the
+      --  Manager descriptors are open
+
+      Loopback_Peers.Wait (Peer);
+      Op.Assert (Descriptor_Counters.Count = Open);
 
       --  Nothing more arrives
       Managers.Process_Events (Manager, Context, 0.2);
@@ -382,7 +413,29 @@ package body Test_Failures is
       Loopback_Peers.Stop (Peer);
       Op.Assert (Context.Counts (Closed) = 1);
       Op.Assert (Descriptor_Counters.Count = Before);
+   end Run_Reset;
+
+   ----------------
+   -- Test_Reset --
+   ----------------
+
+   procedure Test_Reset (Op : in out Trendy_Test.Operation'Class) is
+   begin
+      Op.Register (Parallelize => False);
+
+      Run_Reset (Op, Writes => False);
    end Test_Reset;
+
+   ------------------------
+   -- Test_Reset_On_Write --
+   ------------------------
+
+   procedure Test_Reset_On_Write (Op : in out Trendy_Test.Operation'Class) is
+   begin
+      Op.Register (Parallelize => False);
+
+      Run_Reset (Op, Writes => True);
+   end Test_Reset_On_Write;
 
    ----------
    -- Text --

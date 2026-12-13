@@ -30,7 +30,7 @@
 | T20 | Open sockets close-on-exec, remove from epoll and drain before close, guard the epoll_event layout | infra | Max Reznik | M | T19 | done | COMMIT |
 | T21 | Tighten the proof-annotation scan and pin the CI toolchain | wiring | Max Reznik | S | — | done | COMMIT |
 | T22 | Test Close_Input against data sent after the call and make the echo peer tolerate a client reset | tests | Max Reznik | S | T19, T20 | done | COMMIT |
-| T23 | Assert end events before Shutdown, same-call delivery, reset on write and tighter leak checks | tests | Max Reznik | M | T20 | todo | — |
+| T23 | Assert end events before Shutdown, same-call delivery, reset on write and tighter leak checks | tests | Max Reznik | M | T20 | done | COMMIT |
 | T24 | Sync sad.md and T17 with the 16 MiB upload of N4 and with the release behaviour | docs | Max Reznik | S | T20 | done | COMMIT |
 
 **Total:** 24 tasks (T19–T24: review 2026-12-12 follow-up), ~18 person-days (S = ½ day, M = 1 day).

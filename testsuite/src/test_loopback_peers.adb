@@ -122,8 +122,10 @@ package body Test_Loopback_Peers is
             Client : GNAT.Sockets.Socket_Type;
             Reply  : Ada.Streams.Stream_Element_Array (1 .. 4);
             Last   : Ada.Streams.Stream_Element_Offset;
+
             Unused : constant GNAT.Sockets.Port_Type :=
               Loopback_Peers.Unused_Port;
+
             pragma Unreferenced (Unused);
          begin
             Loopback_Peers.Start
@@ -257,11 +259,13 @@ package body Test_Loopback_Peers is
    ----------------------
 
    procedure Test_Slow_Reader (Op : in out Trendy_Test.Operation'Class) is
-      Peer    : Loopback_Peers.Peer;
-      Client  : GNAT.Sockets.Socket_Type;
-      Data    : constant Ada.Streams.Stream_Element_Array :=
-        Payload (1_048_576);
-      Last    : Ada.Streams.Stream_Element_Offset;
+      Peer   : Loopback_Peers.Peer;
+      Client : GNAT.Sockets.Socket_Type;
+
+      Data : constant Ada.Streams.Stream_Element_Array := Payload (1_048_576);
+
+      Last : Ada.Streams.Stream_Element_Offset;
+
       Request : GNAT.Sockets.Request_Type :=
         (Name => GNAT.Sockets.Non_Blocking_IO, Enabled => True);
    begin

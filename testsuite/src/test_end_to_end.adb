@@ -63,6 +63,7 @@ package body Test_End_To_End is
       Op.Assert (Context.Counts (Example_Clients.Rejected) = 0);
       Op.Assert (Context.Counts (Example_Clients.Input_Closed) = 1);
       Op.Assert (Context.Counts (Example_Clients.Output_Closed) = 1);
+      Op.Assert (Context.Closed_Before_Shutdown);
       Op.Assert (Context.Counts (Example_Clients.Closed) = 1);
       Op.Assert (Context.Last_Event = Example_Clients.Closed);
       Op.Assert (Context.Log (Context.Log_Length) = Example_Clients.Closed);

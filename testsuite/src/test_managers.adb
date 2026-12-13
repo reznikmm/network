@@ -319,12 +319,14 @@ package body Test_Managers is
    -------------------------
 
    procedure Test_Close_In_Write (Op : in out Trendy_Test.Operation'Class) is
-      Peer     : Loopback_Peers.Peer;
-      Manager  : Managers.Manager (Capacity => 2);
+      Peer    : Loopback_Peers.Peer;
+      Manager : Managers.Manager (Capacity => 2);
+
       Listener : Managers.Listener_Access :=
         new Recording_Listener'(Close_On_Write => True);
-      Context  : Test_Context;
-      Error    : Network.Errors.Optional_Error;
+
+      Context : Test_Context;
+      Error   : Network.Errors.Optional_Error;
    begin
       Op.Register (Parallelize => False);
       Total_Callbacks := 0;
@@ -337,9 +339,21 @@ package body Test_Managers is
         (Manager, Text (Loopback_Peers.Port (Peer)), Listener, Error);
       Op.Assert (not Error.Is_Error);
 
-      Process_Until (Op, Manager, Context, Closed);
-      Op.Assert (not Context.Nested);
+      for Attempt in 1 .. 50 loop
+         Managers.Process_Events (Manager, Context, 0.1);
+         Op.Assert (Context.Callbacks = Total_Callbacks);
+
+         if Context.Counts (Can_Write) > 0 then
+            --  The ends and closed come in the same call as can write
+            Op.Assert (Context.Counts (Output_Closed) = 1);
+            Op.Assert (Context.Counts (Closed) = 1);
+
+            exit;
+         end if;
+      end loop;
+
       Op.Assert (Context.Counts (Can_Write) = 1);
+      Op.Assert (not Context.Nested);
       Op.Assert (Context.Counts (Input_Closed) = 1);
       Op.Assert (Context.Counts (Output_Closed) = 1);
       Op.Assert (Context.Counts (Closed) = 1);
@@ -507,6 +521,10 @@ package body Test_Managers is
 
       Op.Assert (not Managers.Holds_Listeners (Manager));
       Managers.Free (Listener);
+
+      Managers.Process_Events (Manager, Context, 0.0);
+      Op.Assert (Context.Callbacks = 0);
+
       Managers.Shutdown (Manager, Context);
    end Test_Invalid_Address;
 

@@ -64,6 +64,7 @@ procedure Testsuite is
       Test_End_To_End.Test_Echo_Then_End'Access,
       Test_Failures.Test_Refused'Access,
       Test_Failures.Test_Reset'Access,
+      Test_Failures.Test_Reset_On_Write'Access,
       Test_Closes.Test_Graceful'Access,
       Test_Closes.Test_Close_Input'Access,
       Test_Closes.Test_Close_Input_Abandoned'Access,

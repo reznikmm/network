@@ -17,6 +17,7 @@ package body Test_Stress is
 
    use type Ada.Streams.Stream_Element_Array;
    use type Ada.Streams.Stream_Element_Offset;
+   use type Network.Errors.Error_Kind;
 
    Size : constant Ada.Streams.Stream_Element_Count := 2**24;
    --  16 MiB, larger than the largest send buffer Linux grows to by default
@@ -66,6 +67,7 @@ package body Test_Stress is
       --  More bytes arrived than expected
       Input_Error     : Network.Errors.Optional_Error;
       Output_Error    : Network.Errors.Optional_Error;
+      Rejection       : Network.Errors.Optional_Error;
    end record;
 
    package Managers is new Network.Generic_Managers (Test_Context);
@@ -341,10 +343,11 @@ package body Test_Stress is
       Error   : Network.Errors.Error;
       Context : in out Test_Context)
    is
-      pragma Unreferenced (Self, Error);
+      pragma Unreferenced (Self);
 
    begin
       Enter (Context, Rejected);
+      Context.Rejection := (Is_Error => True, Value => Error);
    end Rejected;
 
    ---------------
@@ -356,11 +359,13 @@ package body Test_Stress is
       Kind    : Cycle_Kind;
       Success : out Boolean)
    is
-      Peer     : Loopback_Peers.Peer;
+      Peer : Loopback_Peers.Peer;
+
       Listener : Managers.Listener_Access :=
         new Recording_Listener'(Managers.Listener with Scenario => Plain);
-      Context  : Test_Context;
-      Error    : Network.Errors.Optional_Error;
+
+      Context : Test_Context;
+      Error   : Network.Errors.Optional_Error;
 
    begin
       case Kind is
@@ -376,7 +381,9 @@ package body Test_Stress is
 
             Success :=
               not Error.Is_Error
-              and then Process_Until (Manager, Context, Closed);
+              and then Process_Until (Manager, Context, Closed)
+              and then not Context.Input_Error.Is_Error
+              and then not Context.Output_Error.Is_Error;
 
          when Reset_By_Peer =>
             Loopback_Peers.Start (Peer, Loopback_Peers.Reset);
@@ -391,7 +398,13 @@ package body Test_Stress is
             if Success then
                Loopback_Peers.Release (Peer);
 
-               Success := Process_Until (Manager, Context, Closed);
+               Success :=
+                 Process_Until (Manager, Context, Closed)
+                 and then Context.Input_Error.Is_Error
+                 and then Context.Input_Error.Value.Kind = Network.Errors.Reset
+                 and then Context.Output_Error.Is_Error
+                 and then Context.Output_Error.Value.Kind
+                          = Network.Errors.Reset;
             end if;
 
          when Refused       =>
@@ -402,9 +415,13 @@ package body Test_Stress is
                --  Connect itself reported the refusal
                Managers.Free (Listener);
 
-               Success := True;
+               Success := Error.Value.Kind = Network.Errors.Refused;
             else
-               Success := Process_Until (Manager, Context, Rejected);
+               Success :=
+                 Process_Until (Manager, Context, Rejected)
+                 and then Context.Rejection.Is_Error
+                 and then Context.Rejection.Value.Kind
+                          = Network.Errors.Refused;
             end if;
       end case;
 
@@ -425,11 +442,13 @@ package body Test_Stress is
       Scenario : Scenario_Kind;
       Context  : in out Test_Context)
    is
-      Before   : constant Natural := Descriptor_Counters.Count;
-      Peer     : Loopback_Peers.Peer;
-      Manager  : Managers.Manager (Capacity => 2);
+      Before  : constant Natural := Descriptor_Counters.Count;
+      Peer    : Loopback_Peers.Peer;
+      Manager : Managers.Manager (Capacity => 2);
+
       Listener : Managers.Listener_Access :=
         new Recording_Listener'(Managers.Listener with Scenario => Scenario);
+
       Error    : Network.Errors.Optional_Error;
       Released : Boolean := False;
 
@@ -464,6 +483,11 @@ package body Test_Stress is
 
          exit when Context.Counts (Closed) > 0;
       end loop;
+
+      --  The end events were delivered by Process_Events, not by Shutdown
+      Op.Assert (Context.Counts (Input_Closed) = 1);
+      Op.Assert (Context.Counts (Output_Closed) = 1);
+      Op.Assert (Context.Counts (Closed) = 1);
 
       Managers.Shutdown (Manager, Context);
       Loopback_Peers.Stop (Peer);

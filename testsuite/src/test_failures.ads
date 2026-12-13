@@ -18,4 +18,9 @@ package Test_Failures is
    --  write after the end of its direction; no descriptor stays open
    --  (AC-07)
 
+   procedure Test_Reset_On_Write (Op : in out Trendy_Test.Operation'Class);
+   --  The same when the Listener writes on every can write after the peer
+   --  reset: one input closed and one output closed, each with Reset and a
+   --  nonzero code, then closed (AC-07)
+
 end Test_Failures;

@@ -267,6 +267,8 @@ is
             exit when
               Context.Counts (Closed) > 0 or Context.Counts (Rejected) > 0;
          end loop;
+
+         Context.Closed_Before_Shutdown := Context.Counts (Closed) > 0;
       end if;
 
       Managers.Shutdown (Manager, Context);

@@ -45,23 +45,26 @@ is
    type Event_Log is array (1 .. Log_Capacity) of Event_Kind;
 
    type Counter_Context is record
-      Log          : Event_Log := [others => Connected];
+      Log                    : Event_Log := [others => Connected];
       --  The events in order; an event equal to the previous one is not
       --  logged again
-      Log_Length   : Natural range 0 .. Log_Capacity := 0;
-      Log_Dropped  : Boolean := False;
+      Log_Length             : Natural range 0 .. Log_Capacity := 0;
+      Log_Dropped            : Boolean := False;
       --  An event did not fit into the log
-      Counts       : Event_Counts := [others => 0];
+      Counts                 : Event_Counts := [others => 0];
       --  The number of events of each kind, repeats included
-      Seen_Any     : Boolean := False;
-      Last_Event   : Event_Kind := Connected;
+      Seen_Any               : Boolean := False;
+      Last_Event             : Event_Kind := Connected;
       --  The last event, whether logged or not
-      Reply        : Ada.Streams.Stream_Element_Array (1 .. Reply_Capacity) :=
-        [others => 0];
-      Reply_Length : Reply_Count := 0;
+      Reply                  :
+        Ada.Streams.Stream_Element_Array (1 .. Reply_Capacity) :=
+          [others => 0];
+      Reply_Length           : Reply_Count := 0;
       --  The bytes read from the peer, in order
-      Reply_Lost   : Boolean := False;
+      Reply_Lost             : Boolean := False;
       --  A byte did not fit into Reply
+      Closed_Before_Shutdown : Boolean := False;
+      --  Closed was delivered by Process_Events, before Shutdown
    end record;
 
    package Managers is new Network.Generic_Managers (Counter_Context);

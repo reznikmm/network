@@ -9,8 +9,8 @@ files_hint: ["testsuite/src/example_clients.ads", "testsuite/src/example_clients
 owner: "Max Reznik"
 estimate: "M"
 context_budget: "S"
-status: "todo"
-step: "—"
+status: "done"
+step: "COMMIT"
 ---
 
 # T23 — Assert end events before Shutdown, same-call delivery, reset on write and tighter leak checks
@@ -37,11 +37,11 @@ Review 2026-12-12 returned CHANGES REQUESTED; the owner chose "Fix now" for F11,
 
 ## Checklist
 
-- [ ] F11, F13, F15, F16, F17, F19 assertions; F22 blank lines
-- [ ] Example client still proves (`gnatprove -P testsuite.gpr -u example_clients.adb --level=0 --checks-as-errors=on --warnings=error`)
-- [ ] testsuite green 20 consecutive runs
+- [x] F11, F13, F15, F16, F17, F19 assertions; F22 blank lines
+- [x] Example client still proves (`gnatprove -P testsuite.gpr -u example_clients.adb --level=0 --checks-as-errors=on --warnings=error`)
+- [x] testsuite green 20 consecutive runs
 
 ## Definition of Done
 
-- [ ] testsuite green 20 consecutive runs; example client proof clean; `gnatformat` leaves no diff
-- [ ] no `null;` exception handler; `gnatformat` leaves no diff
+- [x] testsuite green 20 consecutive runs; example client proof clean; `gnatformat` leaves no diff
+- [x] no `null;` exception handler; `gnatformat` leaves no diff

@@ -415,12 +415,14 @@ package body Test_Closes is
       Scenario : Scenario_Kind;
       Context  : in out Test_Context)
    is
-      Before   : constant Natural := Descriptor_Counters.Count;
-      Peer     : Loopback_Peers.Peer;
-      Manager  : Managers.Manager (Capacity => 2);
+      Before  : constant Natural := Descriptor_Counters.Count;
+      Peer    : Loopback_Peers.Peer;
+      Manager : Managers.Manager (Capacity => 2);
+
       Listener : Managers.Listener_Access :=
         new Recording_Listener'(Managers.Listener with Scenario => Scenario);
-      Error    : Network.Errors.Optional_Error;
+
+      Error : Network.Errors.Optional_Error;
    begin
       if Scenario = Close_Input_After_Partial_Read then
          Loopback_Peers.Start

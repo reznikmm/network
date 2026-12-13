@@ -327,10 +327,12 @@ package body Network.Linux_Tests is
       Peer   : Loopback_Peers.Peer;
       Poll   : Network.Linux.Descriptor;
       Socket : Network.Linux.Descriptor;
+
       Events : Network.Linux.Event_Array (1 .. 4) :=
         [others => (Flags => 0, Key => 0)];
-      Last   : Natural;
-      Code   : Network.Errors.Operating_System_Code;
+
+      Last : Natural;
+      Code : Network.Errors.Operating_System_Code;
    begin
       Op.Register (Parallelize => False);
 
@@ -377,10 +379,12 @@ package body Network.Linux_Tests is
    -----------------------
 
    procedure Test_Poll_Refused (Op : in out Trendy_Test.Operation'Class) is
-      Poll    : Network.Linux.Descriptor;
-      Socket  : Network.Linux.Descriptor;
-      Events  : Network.Linux.Event_Array (1 .. 4) :=
+      Poll   : Network.Linux.Descriptor;
+      Socket : Network.Linux.Descriptor;
+
+      Events : Network.Linux.Event_Array (1 .. 4) :=
         [others => (Flags => 0, Key => 0)];
+
       Last    : Natural;
       Code    : Network.Errors.Operating_System_Code;
       Pending : Network.Errors.Operating_System_Code;
