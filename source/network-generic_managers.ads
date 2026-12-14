@@ -1,0 +1,205 @@
+--  SPDX-FileCopyrightText: 2026 Max Reznik <reznikmm@gmail.com>
+--
+--  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+------------------------------------------------------------------
+
+with Ada.Unchecked_Deallocation;
+
+with Network.Errors;
+with Network.Streams;
+
+private with Network.Connections;
+private with Network.Polls;
+
+generic
+   type Context (<>) is limited private;
+   --  The Application developer's state; no formal subprograms (spec §1).
+package Network.Generic_Managers with SPARK_Mode is
+   pragma Preelaborate;
+
+   use type Network.Errors.Error_Kind;
+   use type Network.Errors.Operating_System_Code;
+
+   ----------------
+   --  Listener  --
+   ----------------
+
+   type Listener is limited interface;
+   --  Every callback is abstract: a Listener overrides all seven (an
+   --  overriding may be "is null"). Callbacks are called only from
+   --  Process_Events and Shutdown, one at a time (spec AC-16, AC-17).
+
+   type Listener_Access is access Listener'Class;
+   --  Owning access: Connect moves it into the Manager (ADR-0001).
+
+   procedure Connected
+     (Self    : in out Listener;
+      Stream  : in out Network.Streams.Stream'Class;
+      Context : in out Generic_Managers.Context)
+   is abstract
+   with
+     Global    => null,
+     Pre'Class => not Stream.Is_Input_Closed and not Stream.Is_Output_Closed;
+
+   procedure Rejected
+     (Self    : in out Listener;
+      Error   : Network.Errors.Error;
+      Context : in out Generic_Managers.Context)
+   is abstract
+   with Global => null;
+   --  Terminal: no other event follows; the Manager then frees the Listener.
+
+   procedure Can_Read
+     (Self    : in out Listener;
+      Stream  : in out Network.Streams.Stream'Class;
+      Context : in out Generic_Managers.Context)
+   is abstract
+   with Global => null, Pre'Class => not Stream.Is_Input_Closed;
+
+   procedure Can_Write
+     (Self    : in out Listener;
+      Stream  : in out Network.Streams.Stream'Class;
+      Context : in out Generic_Managers.Context)
+   is abstract
+   with Global => null, Pre'Class => not Stream.Is_Output_Closed;
+
+   procedure Input_Closed
+     (Self    : in out Listener;
+      Stream  : in out Network.Streams.Stream'Class;
+      Error   : Network.Errors.Optional_Error;
+      Context : in out Generic_Managers.Context)
+   is abstract
+   with Global => null, Pre'Class => Stream.Is_Input_Closed;
+
+   procedure Output_Closed
+     (Self    : in out Listener;
+      Stream  : in out Network.Streams.Stream'Class;
+      Error   : Network.Errors.Optional_Error;
+      Context : in out Generic_Managers.Context)
+   is abstract
+   with Global => null, Pre'Class => Stream.Is_Output_Closed;
+
+   procedure Closed
+     (Self : in out Listener; Context : in out Generic_Managers.Context)
+   is abstract
+   with Global => null;
+   --  Terminal: the last event of a connected Stream; the Manager then
+   --  frees the Listener.
+
+   procedure Free is new
+     Ada.Unchecked_Deallocation (Listener'Class, Listener_Access);
+   --  For a Listener that Connect handed back with an error. Declared after
+   --  every Listener primitive: the instantiation freezes Listener.
+
+   ---------------
+   --  Manager  --
+   ---------------
+
+   type Manager (Capacity : Positive) is limited private
+   with Preelaborable_Initialization;
+   --  Capacity is the number of slots, one per connection (ADR-0001).
+   --  A new Manager is closed and holds no Listener. A Manager object may
+   --  be declared in a preelaborated unit.
+
+   function Is_Open (Self : Manager) return Boolean
+   with Global => null;
+
+   function Holds_Listeners (Self : Manager) return Boolean
+   with Global => null;
+   --  True while any slot owns a Listener. Lets client code prove that no
+   --  Listener leaks when a Manager goes out of scope.
+
+   subtype Open_Manager is Manager
+   with Dynamic_Predicate => Is_Open (Open_Manager);
+   --  A Manager between a successful Initialize and Shutdown. Operations
+   --  that need an open Manager take this subtype, so the predicate is both
+   --  their precondition and their postcondition on Self.
+
+   Maximum_Timeout : constant Duration := 2_147_483.647;
+   --  The largest wait epoll_wait accepts: (2 ** 31 - 1) milliseconds.
+
+   procedure Initialize
+     (Self : in out Manager; Error : out Network.Errors.Optional_Error)
+   with
+     Global => null,
+     Pre    =>
+       not Is_Open (Self)
+       and not Holds_Listeners (Self)
+       and not Error'Constrained,
+     Post   =>
+       (Is_Open (Self) = not Error.Is_Error) and not Holds_Listeners (Self);
+   --  Creates the epoll set (ADR-0006). On failure no descriptor of this
+   --  Manager stays open and Initialize may be called again (sad.md flow 8).
+
+   procedure Connect
+     (Self     : in out Open_Manager;
+      Address  : String;
+      Listener : in out Listener_Access;
+      Error    : out Network.Errors.Optional_Error)
+   with
+     Global => null,
+     Pre    => Listener /= null and not Error'Constrained,
+     Post   =>
+       (if Error.Is_Error then Listener /= null else Listener = null)
+       and (if Error.Is_Error
+              and then Error.Value.Kind = Network.Errors.Invalid_Address
+            then Error.Value.Code = 0);
+   --  Starts a non-blocking connect to Address and returns at once. Without
+   --  error, the Listener now belongs to the Manager (Listener = null) and
+   --  later receives Connected or Rejected. With an error, the caller keeps
+   --  the Listener, no slot is taken, no descriptor stays open, and the
+   --  Listener receives no event (spec AC-02, AC-02b, AC-03).
+
+   procedure Process_Events
+     (Self    : in out Open_Manager;
+      Context : in out Generic_Managers.Context;
+      Timeout : Duration)
+   with Global => null, Pre => Timeout in 0.0 .. Maximum_Timeout;
+   --  Waits once for kernel events, no longer than Timeout (zero: does not
+   --  wait; also zero when an event is already pending), then delivers
+   --  pending events one at a time until none remain (spec AC-17). May
+   --  return before Timeout when a signal interrupts the wait.
+
+   procedure Shutdown
+     (Self : in out Manager; Context : in out Generic_Managers.Context)
+   with
+     Global => null,
+     Pre    => Is_Open (Self),
+     Post   => not Is_Open (Self) and not Holds_Listeners (Self);
+   --  Ends every connection, frees every Listener, closes every descriptor
+   --  and the epoll set; the Manager may be opened again (spec AC-18).
+
+private
+
+   use type Network.Connections.Connection_State;
+
+   type Slot is record
+      Listener   : Listener_Access;
+      --  The owned Listener; null when the slot is free
+      Connection : Network.Connections.Connection;
+   end record
+   with
+     Predicate =>
+       (if Slot.Listener = null
+        then
+          Network.Connections.State (Slot.Connection)
+          = Network.Connections.Closed);
+   --  One connection and its Listener (ADR-0001)
+
+   type Slot_Array is array (Positive range <>) of Slot;
+
+   type Manager (Capacity : Positive) is limited record
+      Poll   : Network.Polls.Poll_Set;
+      Slots  : Slot_Array (1 .. Capacity);
+      Events : Network.Polls.Poll_Event_Array (1 .. Capacity);
+      --  The buffer of one wait
+   end record;
+
+   function Is_Open (Self : Manager) return Boolean
+   is (Network.Polls.Is_Open (Self.Poll));
+
+   function Holds_Listeners (Self : Manager) return Boolean
+   is (for some Index in Self.Slots'Range =>
+         Self.Slots (Index).Listener /= null);
+
+end Network.Generic_Managers;

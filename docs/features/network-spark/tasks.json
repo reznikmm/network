@@ -1,0 +1,574 @@
+{
+  "slug": "network-spark",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Define Error kinds and their descriptions in Network.Errors and store the proof settings in network.gpr",
+      "layer": "domain",
+      "deps": [],
+      "acs": [
+        "AC-10"
+      ],
+      "dod": "`Test_Errors.Test_Description` passes in `alr -C testsuite/ run`",
+      "files_hint": [
+        "source/network-errors.ads",
+        "source/network-errors.adb",
+        "network.gpr",
+        "testsuite/src/test_errors.ads",
+        "testsuite/src/test_errors.adb"
+      ],
+      "file": "docs/features/network-spark/tasks/t01-define-error-kinds-and-proof-settings.md",
+      "status": "done"
+    },
+    {
+      "id": "T2",
+      "title": "Parse the \"a.b.c.d:port\" address text in Network.Addresses",
+      "layer": "domain",
+      "deps": [],
+      "acs": [
+        "AC-02"
+      ],
+      "dod": "`Network.Address_Tests` passes every row above in `alr -C testsuite/ run`",
+      "files_hint": [
+        "source/network-addresses.ads",
+        "source/network-addresses.adb",
+        "testsuite/src/network-address_tests.ads",
+        "testsuite/src/network-address_tests.adb"
+      ],
+      "file": "docs/features/network-spark/tasks/t02-parse-ipv4-address-text.md",
+      "status": "done"
+    },
+    {
+      "id": "T3",
+      "title": "Declare the Stream limited interface in Network.Streams",
+      "layer": "domain",
+      "deps": [],
+      "acs": [
+        "AC-04",
+        "AC-05"
+      ],
+      "dod": "`gnatprove` proves `Network.Streams` and `Stream_Usage_Proof` with 0 unproved checks and no flow warning",
+      "files_hint": [
+        "source/network-streams.ads",
+        "testsuite/src/stream_usage_proof.ads",
+        "testsuite/src/stream_usage_proof.adb"
+      ],
+      "file": "docs/features/network-spark/tasks/t03-declare-stream-interface.md",
+      "status": "done"
+    },
+    {
+      "id": "T4",
+      "title": "Bind the socket calls with trusted contracts and map errno to Error kinds in Network.Linux",
+      "layer": "infra",
+      "deps": [
+        "T1",
+        "T2"
+      ],
+      "acs": [
+        "AC-09",
+        "AC-14"
+      ],
+      "dod": "`Network.Linux_Tests` passes in `alr -C testsuite/ run`",
+      "files_hint": [
+        "source/network-linux.ads",
+        "source/network-linux.adb",
+        "testsuite/src/network-linux_tests.ads",
+        "testsuite/src/network-linux_tests.adb"
+      ],
+      "file": "docs/features/network-spark/tasks/t04-bind-socket-calls-and-map-errno.md",
+      "status": "done"
+    },
+    {
+      "id": "T5",
+      "title": "Bind the epoll calls with trusted contracts in Network.Linux",
+      "layer": "infra",
+      "deps": [
+        "T4"
+      ],
+      "acs": [
+        "AC-14"
+      ],
+      "dod": "the new `Network.Linux_Tests` cases pass in `alr -C testsuite/ run`",
+      "files_hint": [
+        "source/network-linux.ads",
+        "source/network-linux.adb",
+        "testsuite/src/network-linux_tests.ads",
+        "testsuite/src/network-linux_tests.adb"
+      ],
+      "file": "docs/features/network-spark/tasks/t05-bind-epoll-calls.md",
+      "status": "done"
+    },
+    {
+      "id": "T6",
+      "title": "Build the loopback test peer and the open-descriptor counter in the testsuite",
+      "layer": "tests",
+      "deps": [],
+      "acs": [
+        "AC-15"
+      ],
+      "dod": "the peer and counter self-tests pass in `alr -C testsuite/ run`",
+      "files_hint": [
+        "testsuite/src/loopback_peers.ads",
+        "testsuite/src/loopback_peers.adb",
+        "testsuite/src/descriptor_counters.ads",
+        "testsuite/src/descriptor_counters.adb"
+      ],
+      "file": "docs/features/network-spark/tasks/t06-build-loopback-test-peer.md",
+      "status": "done"
+    },
+    {
+      "id": "T7",
+      "title": "Wrap the epoll set in Network.Polls: create, register, wait with a timeout, close",
+      "layer": "infra",
+      "deps": [
+        "T5"
+      ],
+      "acs": [
+        "AC-17"
+      ],
+      "dod": "`Network.Poll_Tests` passes in `alr -C testsuite/ run`",
+      "files_hint": [
+        "source/network-polls.ads",
+        "source/network-polls.adb",
+        "testsuite/src/network-poll_tests.ads",
+        "testsuite/src/network-poll_tests.adb"
+      ],
+      "file": "docs/features/network-spark/tasks/t07-wrap-epoll-set-in-polls.md",
+      "status": "done"
+    },
+    {
+      "id": "T8",
+      "title": "Open and abandon a non-blocking TCP connection in Network.Connections",
+      "layer": "infra",
+      "deps": [
+        "T4",
+        "T6"
+      ],
+      "acs": [
+        "AC-02b",
+        "AC-03"
+      ],
+      "dod": "`Network.Connection_Tests` open/abandon cases pass in `alr -C testsuite/ run`, with the descriptor count unchanged",
+      "files_hint": [
+        "source/network-connections.ads",
+        "source/network-connections.adb",
+        "testsuite/src/network-connection_tests.ads",
+        "testsuite/src/network-connection_tests.adb"
+      ],
+      "file": "docs/features/network-spark/tasks/t08-open-and-abandon-connection.md",
+      "status": "done"
+    },
+    {
+      "id": "T9",
+      "title": "Turn kernel edges into readiness and pending events per connection, in end-event order",
+      "layer": "infra",
+      "deps": [
+        "T7",
+        "T8"
+      ],
+      "acs": [
+        "AC-03",
+        "AC-06",
+        "AC-07"
+      ],
+      "dod": "the state-machine cases of `Network.Connection_Tests` pass in `alr -C testsuite/ run`, descriptor count unchanged",
+      "files_hint": [
+        "source/network-connections.ads",
+        "source/network-connections.adb",
+        "testsuite/src/network-connection_tests.ads",
+        "testsuite/src/network-connection_tests.adb"
+      ],
+      "file": "docs/features/network-spark/tasks/t09-connection-state-machine.md",
+      "status": "done"
+    },
+    {
+      "id": "T10",
+      "title": "Implement Stream on the connection: read, write and the three close operations",
+      "layer": "infra",
+      "deps": [
+        "T3",
+        "T9"
+      ],
+      "acs": [
+        "AC-04",
+        "AC-05",
+        "AC-08a"
+      ],
+      "dod": "the Stream cases of `Network.Connection_Tests` pass in `alr -C testsuite/ run`",
+      "files_hint": [
+        "source/network-connections.ads",
+        "source/network-connections.adb",
+        "testsuite/src/network-connection_tests.ads",
+        "testsuite/src/network-connection_tests.adb"
+      ],
+      "file": "docs/features/network-spark/tasks/t10-implement-stream-on-connection.md",
+      "status": "done"
+    },
+    {
+      "id": "T11",
+      "title": "Declare the Listener interface and the Manager with Initialize and Connect, plus the proof instantiation",
+      "layer": "app",
+      "deps": [
+        "T1",
+        "T2",
+        "T7",
+        "T8"
+      ],
+      "acs": [
+        "AC-02",
+        "AC-02b"
+      ],
+      "dod": "`Test_Managers` Initialize/Connect cases pass in `alr -C testsuite/ run`",
+      "files_hint": [
+        "source/network-generic_managers.ads",
+        "source/network-generic_managers.adb",
+        "source/network-proof_instantiation.ads",
+        "testsuite/src/test_managers.ads",
+        "testsuite/src/test_managers.adb"
+      ],
+      "file": "docs/features/network-spark/tasks/t11-manager-initialize-and-connect.md",
+      "status": "done"
+    },
+    {
+      "id": "T12",
+      "title": "Implement Process_Events: one bounded wait, then deliver pending events one callback at a time",
+      "layer": "app",
+      "deps": [
+        "T10",
+        "T11"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-11",
+        "AC-16",
+        "AC-17"
+      ],
+      "dod": "the AC-01, AC-11, AC-16, AC-17 cases of `Test_Managers` pass in `alr -C testsuite/ run`",
+      "files_hint": [
+        "source/network-generic_managers.ads",
+        "source/network-generic_managers.adb",
+        "testsuite/src/test_managers.ads",
+        "testsuite/src/test_managers.adb"
+      ],
+      "file": "docs/features/network-spark/tasks/t12-process-events-delivery-loop.md",
+      "status": "done"
+    },
+    {
+      "id": "T13",
+      "title": "Implement Shutdown: end every connection, free every Listener, close the epoll set",
+      "layer": "app",
+      "deps": [
+        "T12"
+      ],
+      "acs": [
+        "AC-18"
+      ],
+      "dod": "the AC-18 case of `Test_Managers` passes in `alr -C testsuite/ run`, descriptor count equal before `Initialize` and after `Shutdown`",
+      "files_hint": [
+        "source/network-generic_managers.ads",
+        "source/network-generic_managers.adb",
+        "testsuite/src/test_managers.ads",
+        "testsuite/src/test_managers.adb"
+      ],
+      "file": "docs/features/network-spark/tasks/t13-manager-shutdown.md",
+      "status": "done"
+    },
+    {
+      "id": "T14",
+      "title": "Write the example client proved at Silver and the connect-write-read-close scenario on loopback",
+      "layer": "tests",
+      "deps": [
+        "T6",
+        "T13"
+      ],
+      "acs": [
+        "AC-13",
+        "AC-15"
+      ],
+      "dod": "`gnatprove` over `Example_Clients` reports 0 unproved checks and no flow warning; `grep -n \"exception\" testsuite/src/example_clients.ad?` finds no handler",
+      "files_hint": [
+        "testsuite/src/example_clients.ads",
+        "testsuite/src/example_clients.adb",
+        "testsuite/src/test_end_to_end.ads",
+        "testsuite/src/test_end_to_end.adb",
+        "testsuite/testsuite.gpr"
+      ],
+      "file": "docs/features/network-spark/tasks/t14-example-client-and-end-to-end-scenario.md",
+      "status": "done"
+    },
+    {
+      "id": "T15",
+      "title": "Add loopback scenarios for a refused connect and a peer reset",
+      "layer": "tests",
+      "deps": [
+        "T6",
+        "T13"
+      ],
+      "acs": [
+        "AC-03",
+        "AC-07"
+      ],
+      "dod": "`Test_Refused` and `Test_Reset` pass in `alr -C testsuite/ run`, 20 consecutive runs locally",
+      "files_hint": [
+        "testsuite/src/test_failures.ads",
+        "testsuite/src/test_failures.adb"
+      ],
+      "file": "docs/features/network-spark/tasks/t15-refused-and-reset-scenarios.md",
+      "status": "done"
+    },
+    {
+      "id": "T16",
+      "title": "Add loopback scenarios for graceful close and the three close operations",
+      "layer": "tests",
+      "deps": [
+        "T6",
+        "T13"
+      ],
+      "acs": [
+        "AC-08",
+        "AC-08a"
+      ],
+      "dod": "the four `Test_Closes` cases pass in `alr -C testsuite/ run`, 20 consecutive runs locally",
+      "files_hint": [
+        "testsuite/src/test_closes.ads",
+        "testsuite/src/test_closes.adb"
+      ],
+      "file": "docs/features/network-spark/tasks/t16-close-operation-scenarios.md",
+      "status": "done"
+    },
+    {
+      "id": "T17",
+      "title": "Add the 1000-cycle descriptor-leak scenario and the 16 MiB partial-write scenario",
+      "layer": "tests",
+      "deps": [
+        "T6",
+        "T13"
+      ],
+      "acs": [
+        "AC-04"
+      ],
+      "dod": "`Test_Large_Payload` and `Test_No_Leak` pass in `alr -C testsuite/ run`",
+      "files_hint": [
+        "testsuite/src/test_stress.ads",
+        "testsuite/src/test_stress.adb"
+      ],
+      "file": "docs/features/network-spark/tasks/t17-descriptor-leak-and-large-payload-scenarios.md",
+      "status": "done"
+    },
+    {
+      "id": "T18",
+      "title": "Add the GitHub Actions workflow: build, proofs, analysis scans, testsuite and 100 end-to-end runs",
+      "layer": "wiring",
+      "deps": [
+        "T14",
+        "T15",
+        "T16",
+        "T17"
+      ],
+      "acs": [
+        "AC-09",
+        "AC-14"
+      ],
+      "dod": "the workflow passes on a pushed branch, with `gnatprove.out` attached and the version in the log",
+      "files_hint": [
+        ".github/workflows/ci.yml",
+        "scripts/check-proof-annotations.sh"
+      ],
+      "file": "docs/features/network-spark/tasks/t18-ci-workflow.md",
+      "status": "done"
+    },
+    {
+      "id": "T19",
+      "title": "Fix a failed read after Close_Input and ENOTCONN from shutdown, drop the unused readiness flags",
+      "layer": "infra",
+      "deps": [],
+      "acs": [
+        "AC-05",
+        "AC-07",
+        "AC-08a"
+      ],
+      "dod": "both new tests fail before the change and pass after; library proof is clean; testsuite green",
+      "files_hint": [
+        "source/network-connections.ads",
+        "source/network-connections.adb",
+        "testsuite/src/network-connection_tests.adb",
+        "testsuite/src/network-connection_tests.ads"
+      ],
+      "file": "docs/features/network-spark/tasks/t19-fix-read-and-shutdown-after-close-input.md",
+      "status": "done"
+    },
+    {
+      "id": "T20",
+      "title": "Open sockets close-on-exec, remove from epoll and drain before close, guard the epoll_event layout",
+      "layer": "infra",
+      "deps": [
+        "T19"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-03",
+        "AC-07",
+        "AC-08",
+        "AC-14"
+      ],
+      "dod": "new tests fail before and pass after; library proof clean; testsuite green; `gnatformat` leaves no diff",
+      "files_hint": [
+        "source/network-linux.ads",
+        "source/network-linux.adb",
+        "source/network-polls.ads",
+        "source/network-polls.adb",
+        "source/network-connections.ads",
+        "source/network-connections.adb",
+        "source/network-generic_managers.adb",
+        "source/network-proof_instantiation.ads",
+        "testsuite/src/network-linux_tests.adb",
+        "testsuite/src/test_closes.adb"
+      ],
+      "file": "docs/features/network-spark/tasks/t20-release-removes-from-epoll.md",
+      "status": "done"
+    },
+    {
+      "id": "T21",
+      "title": "Tighten the proof-annotation scan and pin the CI toolchain",
+      "layer": "wiring",
+      "deps": [],
+      "acs": [
+        "AC-13",
+        "AC-14"
+      ],
+      "dod": "scan passes on the tree and fails on each planted sample; library and client proofs clean locally",
+      "files_hint": [
+        "scripts/check-proof-annotations.sh",
+        ".github/workflows/ci.yml",
+        "source/network.ads"
+      ],
+      "file": "docs/features/network-spark/tasks/t21-tighten-proof-scan-and-ci.md",
+      "status": "done"
+    },
+    {
+      "id": "T22",
+      "title": "Test Close_Input against data sent after the call and make the echo peer tolerate a client reset",
+      "layer": "tests",
+      "deps": [
+        "T19",
+        "T20"
+      ],
+      "acs": [
+        "AC-08a"
+      ],
+      "dod": "test_closes green 20 consecutive runs; the strengthened test fails against a no-op Close_Input",
+      "files_hint": [
+        "testsuite/src/loopback_peers.ads",
+        "testsuite/src/loopback_peers.adb",
+        "testsuite/src/test_closes.adb",
+        "testsuite/src/test_closes.ads"
+      ],
+      "file": "docs/features/network-spark/tasks/t22-close-input-and-peer-reset-scenarios.md",
+      "status": "done"
+    },
+    {
+      "id": "T23",
+      "title": "Assert end events before Shutdown, same-call delivery, reset on write and tighter leak checks",
+      "layer": "tests",
+      "deps": [
+        "T20"
+      ],
+      "acs": [
+        "AC-02",
+        "AC-07",
+        "AC-15",
+        "AC-17"
+      ],
+      "dod": "testsuite green 20 consecutive runs; example client proof clean; `gnatformat` leaves no diff",
+      "files_hint": [
+        "testsuite/src/example_clients.ads",
+        "testsuite/src/example_clients.adb",
+        "testsuite/src/test_end_to_end.adb",
+        "testsuite/src/test_stress.adb",
+        "testsuite/src/test_managers.adb",
+        "testsuite/src/test_failures.adb",
+        "testsuite/src/test_loopback_peers.adb",
+        "testsuite/src/network-linux_tests.adb",
+        "testsuite/src/test_closes.adb"
+      ],
+      "file": "docs/features/network-spark/tasks/t23-strengthen-manager-and-stress-assertions.md",
+      "status": "done"
+    },
+    {
+      "id": "T24",
+      "title": "Sync sad.md and T17 with the 16 MiB upload of N4 and with the release behaviour",
+      "layer": "docs",
+      "deps": [
+        "T20"
+      ],
+      "acs": [
+        "AC-04"
+      ],
+      "dod": "no \"1 MiB\" left for N4 in the feature documents",
+      "files_hint": [
+        "docs/features/network-spark/sad.md",
+        "docs/features/network-spark/tasks.json",
+        "docs/features/network-spark/tasks/tracker.md",
+        "docs/features/network-spark/tasks/t17-descriptor-leak-and-large-payload-scenarios.md"
+      ],
+      "file": "docs/features/network-spark/tasks/t24-sync-sad-with-n4-and-release.md",
+      "status": "done"
+    },
+    {
+      "id": "T25",
+      "title": "Make the SPARK_Mode check pipefail-safe, cover the proved clients and reject any pragma Warnings (Off",
+      "layer": "wiring",
+      "deps": [],
+      "acs": [
+        "AC-13",
+        "AC-14"
+      ],
+      "dod": "scan passes on the tree and fails on each planted sample (SPARK_Mode over 4 KiB, clients without SPARK_Mode, tool-less pragma Warnings (Off)); library and client proofs clean locally",
+      "files_hint": [
+        "scripts/check-proof-annotations.sh"
+      ],
+      "file": "docs/features/network-spark/tasks/t25-harden-proof-scan.md",
+      "status": "done"
+    },
+    {
+      "id": "T26",
+      "title": "Check Close drains on the peer side, correct the reset-on-write comment, fix fcntl convention and redundant conversions",
+      "layer": "tests",
+      "deps": [],
+      "acs": [
+        "AC-07",
+        "AC-08a"
+      ],
+      "dod": "testsuite green 20 consecutive runs; the peer-side drain check fails against a library without the drain; `gnatformat` leaves no diff",
+      "files_hint": [
+        "testsuite/src/loopback_peers.ads",
+        "testsuite/src/loopback_peers.adb",
+        "testsuite/src/network-connection_tests.adb",
+        "testsuite/src/test_failures.ads",
+        "testsuite/src/network-linux_tests.adb"
+      ],
+      "file": "docs/features/network-spark/tasks/t26-peer-side-drain-check-and-test-nits.md",
+      "status": "done"
+    },
+    {
+      "id": "T27",
+      "title": "Record the CI pins in sad.md, drop the readiness flag from public-api.md, quote the current N4 in T17, correct the x86-64 guard comment",
+      "layer": "docs",
+      "deps": [],
+      "acs": [
+        "AC-04",
+        "AC-05",
+        "AC-14"
+      ],
+      "dod": "no 'not pinned' toolchain and no readiness flag cleared on 'try again' left in the feature documents; T17 quotes spec N4; `alr build` and library proof clean",
+      "files_hint": [
+        "docs/features/network-spark/sad.md",
+        "docs/features/network-spark/contracts/public-api.md",
+        "docs/features/network-spark/tasks/t17-descriptor-leak-and-large-payload-scenarios.md",
+        "source/network-linux.adb"
+      ],
+      "file": "docs/features/network-spark/tasks/t27-sync-documents-and-guard-comment.md",
+      "status": "done"
+    }
+  ]
+}

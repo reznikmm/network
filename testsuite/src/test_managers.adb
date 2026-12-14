@@ -1,0 +1,581 @@
+--  SPDX-FileCopyrightText: 2026 Max Reznik <reznikmm@gmail.com>
+--
+--  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+with Ada.Calendar;
+with Ada.Streams;
+
+with GNAT.Sockets;
+
+with Descriptor_Counters;
+with Loopback_Peers;
+with Network.Errors;
+with Network.Generic_Managers;
+with Network.Streams;
+
+package body Test_Managers is
+
+   use type Network.Errors.Error_Kind;
+   use type Network.Errors.Operating_System_Code;
+
+   type Callback_Kind is
+     (None,
+      Connected,
+      Rejected,
+      Can_Read,
+      Can_Write,
+      Input_Closed,
+      Output_Closed,
+      Closed);
+
+   type Callback_Counts is array (Callback_Kind) of Natural;
+
+   type Test_Context is record
+      Callbacks : Natural := 0;
+      --  The number of Listener callbacks called
+      Counts    : Callback_Counts := [others => 0];
+      First     : Callback_Kind := None;
+      --  The first callback called
+      Running   : Boolean := False;
+      --  A callback is running now
+      Nested    : Boolean := False;
+      --  A callback was called while another was running
+      Rejection : Network.Errors.Optional_Error;
+      --  The error of the last rejected
+      End_Error : Boolean := False;
+      --  An input closed or output closed came with an error
+   end record;
+
+   package Managers is new Network.Generic_Managers (Test_Context);
+
+   use type Managers.Listener_Access;
+
+   type Recording_Listener is new Managers.Listener with record
+      Close_On_Write : Boolean := False;
+      --  On can write, write a few bytes and close the Stream
+   end record;
+   --  Counts its callbacks in the Context
+
+   Total_Callbacks : Natural := 0;
+   --  Every callback of every Recording_Listener, counted apart from the
+   --  Context
+
+   procedure Enter (Context : in out Test_Context; Kind : Callback_Kind);
+   --  Record the start of a callback
+
+   procedure Leave (Context : in out Test_Context);
+   --  Record the end of a callback
+
+   overriding
+   procedure Connected
+     (Self    : in out Recording_Listener;
+      Stream  : in out Network.Streams.Stream'Class;
+      Context : in out Test_Context);
+
+   overriding
+   procedure Rejected
+     (Self    : in out Recording_Listener;
+      Error   : Network.Errors.Error;
+      Context : in out Test_Context);
+
+   overriding
+   procedure Can_Read
+     (Self    : in out Recording_Listener;
+      Stream  : in out Network.Streams.Stream'Class;
+      Context : in out Test_Context);
+
+   overriding
+   procedure Can_Write
+     (Self    : in out Recording_Listener;
+      Stream  : in out Network.Streams.Stream'Class;
+      Context : in out Test_Context);
+
+   overriding
+   procedure Input_Closed
+     (Self    : in out Recording_Listener;
+      Stream  : in out Network.Streams.Stream'Class;
+      Error   : Network.Errors.Optional_Error;
+      Context : in out Test_Context);
+
+   overriding
+   procedure Output_Closed
+     (Self    : in out Recording_Listener;
+      Stream  : in out Network.Streams.Stream'Class;
+      Error   : Network.Errors.Optional_Error;
+      Context : in out Test_Context);
+
+   overriding
+   procedure Closed
+     (Self : in out Recording_Listener; Context : in out Test_Context);
+
+   function Text (Port : GNAT.Sockets.Port_Type) return String;
+   --  "127.0.0.1:Port"
+
+   procedure Process_Until
+     (Op      : in out Trendy_Test.Operation'Class;
+      Manager : in out Managers.Manager;
+      Context : in out Test_Context;
+      Kind    : Callback_Kind);
+   --  Process events until a Kind callback is called, at most 5 seconds;
+   --  after each call the Context counter equals the callbacks called
+   --  (AC-11)
+
+   --------------
+   -- Can_Read --
+   --------------
+
+   overriding
+   procedure Can_Read
+     (Self    : in out Recording_Listener;
+      Stream  : in out Network.Streams.Stream'Class;
+      Context : in out Test_Context) is
+   begin
+      Enter (Context, Can_Read);
+      Leave (Context);
+   end Can_Read;
+
+   ---------------
+   -- Can_Write --
+   ---------------
+
+   overriding
+   procedure Can_Write
+     (Self    : in out Recording_Listener;
+      Stream  : in out Network.Streams.Stream'Class;
+      Context : in out Test_Context)
+   is
+      Data : constant Ada.Streams.Stream_Element_Array (1 .. 3) := [1, 2, 3];
+      Last : Ada.Streams.Stream_Element_Offset;
+   begin
+      Enter (Context, Can_Write);
+
+      if Self.Close_On_Write then
+         Stream.Write (Data, Last);
+         Stream.Close;
+      end if;
+
+      Leave (Context);
+   end Can_Write;
+
+   ------------
+   -- Closed --
+   ------------
+
+   overriding
+   procedure Closed
+     (Self : in out Recording_Listener; Context : in out Test_Context) is
+   begin
+      Enter (Context, Closed);
+      Leave (Context);
+   end Closed;
+
+   ---------------
+   -- Connected --
+   ---------------
+
+   overriding
+   procedure Connected
+     (Self    : in out Recording_Listener;
+      Stream  : in out Network.Streams.Stream'Class;
+      Context : in out Test_Context) is
+   begin
+      Enter (Context, Connected);
+      Leave (Context);
+   end Connected;
+
+   ------------------
+   -- Input_Closed --
+   ------------------
+
+   overriding
+   procedure Input_Closed
+     (Self    : in out Recording_Listener;
+      Stream  : in out Network.Streams.Stream'Class;
+      Error   : Network.Errors.Optional_Error;
+      Context : in out Test_Context) is
+   begin
+      Enter (Context, Input_Closed);
+      Context.End_Error := Context.End_Error or Error.Is_Error;
+      Leave (Context);
+   end Input_Closed;
+
+   -------------------
+   -- Output_Closed --
+   -------------------
+
+   overriding
+   procedure Output_Closed
+     (Self    : in out Recording_Listener;
+      Stream  : in out Network.Streams.Stream'Class;
+      Error   : Network.Errors.Optional_Error;
+      Context : in out Test_Context) is
+   begin
+      Enter (Context, Output_Closed);
+      Context.End_Error := Context.End_Error or Error.Is_Error;
+      Leave (Context);
+   end Output_Closed;
+
+   --------------
+   -- Rejected --
+   --------------
+
+   overriding
+   procedure Rejected
+     (Self    : in out Recording_Listener;
+      Error   : Network.Errors.Error;
+      Context : in out Test_Context) is
+   begin
+      Enter (Context, Rejected);
+      Context.Rejection := (Is_Error => True, Value => Error);
+      Leave (Context);
+   end Rejected;
+
+   -----------
+   -- Enter --
+   -----------
+
+   procedure Enter (Context : in out Test_Context; Kind : Callback_Kind) is
+   begin
+      if Context.Running then
+         Context.Nested := True;
+      end if;
+
+      if Context.First = None then
+         Context.First := Kind;
+      end if;
+
+      Context.Running := True;
+      Context.Callbacks := Context.Callbacks + 1;
+      Context.Counts (Kind) := Context.Counts (Kind) + 1;
+      Total_Callbacks := Total_Callbacks + 1;
+   end Enter;
+
+   -----------
+   -- Leave --
+   -----------
+
+   procedure Leave (Context : in out Test_Context) is
+   begin
+      Context.Running := False;
+   end Leave;
+
+   -------------------
+   -- Process_Until --
+   -------------------
+
+   procedure Process_Until
+     (Op      : in out Trendy_Test.Operation'Class;
+      Manager : in out Managers.Manager;
+      Context : in out Test_Context;
+      Kind    : Callback_Kind) is
+   begin
+      for Attempt in 1 .. 50 loop
+         Managers.Process_Events (Manager, Context, 0.1);
+         Op.Assert (Context.Callbacks = Total_Callbacks);
+
+         exit when Context.Counts (Kind) > 0;
+      end loop;
+
+      Op.Assert (Context.Counts (Kind) > 0);
+   end Process_Until;
+
+   --------------------
+   -- Test_Connected --
+   --------------------
+
+   procedure Test_Connected (Op : in out Trendy_Test.Operation'Class) is
+      Peer     : Loopback_Peers.Peer;
+      Manager  : Managers.Manager (Capacity => 2);
+      Listener : Managers.Listener_Access := new Recording_Listener;
+      Context  : Test_Context;
+      Error    : Network.Errors.Optional_Error;
+   begin
+      Op.Register (Parallelize => False);
+      Total_Callbacks := 0;
+
+      Loopback_Peers.Start (Peer, Loopback_Peers.Sink);
+      Managers.Initialize (Manager, Error);
+      Op.Assert (not Error.Is_Error);
+
+      Managers.Connect
+        (Manager, Text (Loopback_Peers.Port (Peer)), Listener, Error);
+      Op.Assert (not Error.Is_Error);
+      Op.Assert (Context.Callbacks = 0);
+
+      Process_Until (Op, Manager, Context, Can_Write);
+      Op.Assert (Context.First = Connected);
+      Op.Assert (Context.Counts (Connected) = 1);
+      Op.Assert (Context.Counts (Rejected) = 0);
+
+      Managers.Process_Events (Manager, Context, 0.0);
+      Op.Assert (Context.Counts (Connected) = 1);
+      Op.Assert (Context.Callbacks = Total_Callbacks);
+      Managers.Shutdown (Manager, Context);
+      Loopback_Peers.Stop (Peer);
+   end Test_Connected;
+
+   -------------------------
+   -- Test_Close_In_Write --
+   -------------------------
+
+   procedure Test_Close_In_Write (Op : in out Trendy_Test.Operation'Class) is
+      Peer    : Loopback_Peers.Peer;
+      Manager : Managers.Manager (Capacity => 2);
+
+      Listener : Managers.Listener_Access :=
+        new Recording_Listener'(Close_On_Write => True);
+
+      Context : Test_Context;
+      Error   : Network.Errors.Optional_Error;
+   begin
+      Op.Register (Parallelize => False);
+      Total_Callbacks := 0;
+
+      Loopback_Peers.Start (Peer, Loopback_Peers.Sink);
+      Managers.Initialize (Manager, Error);
+      Op.Assert (not Error.Is_Error);
+
+      Managers.Connect
+        (Manager, Text (Loopback_Peers.Port (Peer)), Listener, Error);
+      Op.Assert (not Error.Is_Error);
+
+      for Attempt in 1 .. 50 loop
+         Managers.Process_Events (Manager, Context, 0.1);
+         Op.Assert (Context.Callbacks = Total_Callbacks);
+
+         if Context.Counts (Can_Write) > 0 then
+            --  The ends and closed come in the same call as can write
+            Op.Assert (Context.Counts (Output_Closed) = 1);
+            Op.Assert (Context.Counts (Closed) = 1);
+
+            exit;
+         end if;
+      end loop;
+
+      Op.Assert (Context.Counts (Can_Write) = 1);
+      Op.Assert (not Context.Nested);
+      Op.Assert (Context.Counts (Input_Closed) = 1);
+      Op.Assert (Context.Counts (Output_Closed) = 1);
+      Op.Assert (Context.Counts (Closed) = 1);
+      Op.Assert (not Managers.Holds_Listeners (Manager));
+      Managers.Shutdown (Manager, Context);
+      Loopback_Peers.Stop (Peer);
+   end Test_Close_In_Write;
+
+   -------------------
+   -- Test_Shutdown --
+   -------------------
+
+   procedure Test_Shutdown (Op : in out Trendy_Test.Operation'Class) is
+      Before     : constant Natural := Descriptor_Counters.Count;
+      Peer       : Loopback_Peers.Peer;
+      Manager    : Managers.Manager (Capacity => 2);
+      Connecting : Managers.Listener_Access := new Recording_Listener;
+      Connected  : Managers.Listener_Access := new Recording_Listener;
+      Context    : Test_Context;
+      Error      : Network.Errors.Optional_Error;
+   begin
+      Op.Register (Parallelize => False);
+      Total_Callbacks := 0;
+
+      Loopback_Peers.Start (Peer, Loopback_Peers.Sink);
+      Managers.Initialize (Manager, Error);
+      Op.Assert (not Error.Is_Error);
+
+      Managers.Connect
+        (Manager, Text (Loopback_Peers.Port (Peer)), Connected, Error);
+      Op.Assert (not Error.Is_Error);
+      Process_Until (Op, Manager, Context, Can_Write);
+
+      --  No event processing after this Connect: the connection is still
+      --  connecting for the library.
+      Managers.Connect
+        (Manager, Text (Loopback_Peers.Port (Peer)), Connecting, Error);
+      Op.Assert (not Error.Is_Error);
+
+      Context.Counts := [others => 0];
+      Managers.Shutdown (Manager, Context);
+      Op.Assert (not Context.Nested);
+      Op.Assert (not Managers.Is_Open (Manager));
+      Op.Assert (not Managers.Holds_Listeners (Manager));
+      Op.Assert (Context.Counts (Rejected) = 1);
+      Op.Assert (Context.Rejection.Is_Error);
+
+      if Context.Rejection.Is_Error then
+         Op.Assert (Context.Rejection.Value.Kind = Network.Errors.Other);
+         Op.Assert (Context.Rejection.Value.Code = 0);
+      end if;
+
+      Op.Assert (Context.Counts (Input_Closed) = 1);
+      Op.Assert (Context.Counts (Output_Closed) = 1);
+      Op.Assert (Context.Counts (Closed) = 1);
+      Op.Assert (Context.Counts (Can_Read) = 0);
+      Op.Assert (Context.Counts (Can_Write) = 0);
+      Op.Assert (not Context.End_Error);
+
+      Loopback_Peers.Stop (Peer);
+      Op.Assert (Descriptor_Counters.Count = Before);
+
+      Managers.Initialize (Manager, Error);
+      Op.Assert (not Error.Is_Error);
+      Op.Assert (Managers.Is_Open (Manager));
+      Managers.Shutdown (Manager, Context);
+      Op.Assert (Descriptor_Counters.Count = Before);
+   end Test_Shutdown;
+
+   ------------------
+   -- Test_Timeout --
+   ------------------
+
+   procedure Test_Timeout (Op : in out Trendy_Test.Operation'Class) is
+      use type Ada.Calendar.Time;
+
+      Manager : Managers.Manager (Capacity => 1);
+      Context : Test_Context;
+      Error   : Network.Errors.Optional_Error;
+      Start   : Ada.Calendar.Time;
+      Elapsed : Duration;
+   begin
+      Op.Register (Parallelize => False);
+
+      Managers.Initialize (Manager, Error);
+      Op.Assert (not Error.Is_Error);
+
+      Start := Ada.Calendar.Clock;
+      Managers.Process_Events (Manager, Context, 0.0);
+      Elapsed := Ada.Calendar.Clock - Start;
+      Op.Assert (Elapsed < 0.05);
+
+      Start := Ada.Calendar.Clock;
+      Managers.Process_Events (Manager, Context, 0.2);
+      Elapsed := Ada.Calendar.Clock - Start;
+      Op.Assert (Elapsed >= 0.2);
+      Op.Assert (Elapsed < 0.5);
+      Op.Assert (Context.Callbacks = 0);
+      Managers.Shutdown (Manager, Context);
+   end Test_Timeout;
+
+   ---------------------
+   -- Test_Initialize --
+   ---------------------
+
+   procedure Test_Initialize (Op : in out Trendy_Test.Operation'Class) is
+      Manager : Managers.Manager (Capacity => 2);
+      Error   : Network.Errors.Optional_Error;
+      Context : Test_Context;
+   begin
+      Op.Register (Parallelize => False);
+
+      Op.Assert (not Managers.Is_Open (Manager));
+      Op.Assert (not Managers.Holds_Listeners (Manager));
+
+      Managers.Initialize (Manager, Error);
+      Op.Assert (not Error.Is_Error);
+      Op.Assert (Managers.Is_Open (Manager));
+      Op.Assert (not Managers.Holds_Listeners (Manager));
+      Managers.Shutdown (Manager, Context);
+   end Test_Initialize;
+
+   --------------------------
+   -- Test_Invalid_Address --
+   --------------------------
+
+   procedure Test_Invalid_Address (Op : in out Trendy_Test.Operation'Class) is
+      Manager  : Managers.Manager (Capacity => 2);
+      Listener : Managers.Listener_Access := new Recording_Listener;
+      Error    : Network.Errors.Optional_Error;
+      Context  : Test_Context;
+
+      procedure Check (Address : String);
+      --  Connect to Address gives Invalid_Address with code 0
+
+      -----------
+      -- Check --
+      -----------
+
+      procedure Check (Address : String) is
+      begin
+         Managers.Connect (Manager, Address, Listener, Error);
+         Op.Assert (Error.Is_Error);
+         Op.Assert (Listener /= null);
+
+         if Error.Is_Error then
+            Op.Assert (Error.Value.Kind = Network.Errors.Invalid_Address);
+            Op.Assert (Error.Value.Code = 0);
+         end if;
+      end Check;
+
+   begin
+      Op.Register (Parallelize => False);
+
+      Managers.Initialize (Manager, Error);
+      Op.Assert (not Error.Is_Error);
+
+      Check ("localhost:80");
+      Check ("300.1.1.1:80");
+      Check ("127.0.0.1");
+      Check ("127.0.0.1:0");
+      Check ("127.0.0.01:80");
+      Check (" 127.0.0.1:80");
+      Check ("127.0.0.1 :80");
+
+      Op.Assert (not Managers.Holds_Listeners (Manager));
+      Managers.Free (Listener);
+
+      Managers.Process_Events (Manager, Context, 0.0);
+      Op.Assert (Context.Callbacks = 0);
+
+      Managers.Shutdown (Manager, Context);
+   end Test_Invalid_Address;
+
+   -----------------------
+   -- Test_No_Free_Slot --
+   -----------------------
+
+   procedure Test_No_Free_Slot (Op : in out Trendy_Test.Operation'Class) is
+      Peer    : Loopback_Peers.Peer;
+      Manager : Managers.Manager (Capacity => 1);
+      First   : Managers.Listener_Access := new Recording_Listener;
+      Second  : Managers.Listener_Access := new Recording_Listener;
+      Error   : Network.Errors.Optional_Error;
+      Context : Test_Context;
+   begin
+      Op.Register (Parallelize => False);
+
+      Loopback_Peers.Start (Peer, Loopback_Peers.Sink);
+      Managers.Initialize (Manager, Error);
+      Op.Assert (not Error.Is_Error);
+
+      Managers.Connect
+        (Manager, Text (Loopback_Peers.Port (Peer)), First, Error);
+      Op.Assert (not Error.Is_Error);
+      Op.Assert (First = null);
+      Op.Assert (Managers.Holds_Listeners (Manager));
+
+      Managers.Connect
+        (Manager, Text (Loopback_Peers.Port (Peer)), Second, Error);
+      Op.Assert (Error.Is_Error);
+      Op.Assert (Second /= null);
+
+      if Error.Is_Error then
+         Op.Assert (Error.Value.Kind = Network.Errors.Resources_Exhausted);
+         Op.Assert (Error.Value.Code = 0);
+      end if;
+
+      Managers.Free (Second);
+      Managers.Shutdown (Manager, Context);
+      Op.Assert (Context.Counts (Rejected) = 1);
+      Loopback_Peers.Stop (Peer);
+   end Test_No_Free_Slot;
+
+   ----------
+   -- Text --
+   ----------
+
+   function Text (Port : GNAT.Sockets.Port_Type) return String is
+      Image : constant String := GNAT.Sockets.Port_Type'Image (Port);
+   begin
+      return "127.0.0.1:" & Image (Image'First + 1 .. Image'Last);
+   end Text;
+
+end Test_Managers;
