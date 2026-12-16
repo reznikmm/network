@@ -21,5 +21,6 @@ Update Status and Step after each implementation step. Record a blocking reason 
 | T15 | [Verify reset isolation](reset-isolation.md) | tests | lead | — | T14 | done | COMMIT |
 | T16 | [Verify progress during accept failures](accept-progress.md) | tests | lead | — | T14 | done | COMMIT |
 | T17 | [Report fatal echo server errors](echo-errors.md) | app | lead | — | T14 | done | COMMIT |
+| T18 | [Document the listener factory contract](factory-contract.md) | docs | lead | — | T17 | done | COMMIT |
 
-**Total** 17 tasks including review follow-ups.
+**Total** 18 tasks including review follow-ups.

@@ -173,8 +173,11 @@ package Network.Generic_Managers with SPARK_Mode is
       Listener       : out Listener_Access)
    is abstract
    with Global => null, Post'Class => Listener /= null;
-   --  Supply a fresh owner after successful registration. Remote_Address
-   --  is in written order. Connected follows with both directions open.
+   --  After successful registration, return normally and transfer ownership
+   --  of a fresh listener to the manager. Provide sufficient storage for the
+   --  configured capacity. An escaping exception can leak the accepted socket
+   --  descriptor. Remote_Address is in written order. Connected follows with
+   --  both directions open.
 
    procedure Accept_Failed
      (Self    : in out Server_Listener;
