@@ -28,7 +28,7 @@ private package Network.Listening_Sockets with SPARK_Mode is
    with
      Global => null,
      Pre => Network.Polls.Is_Open (Set) and not Error'Constrained,
-     Post => Is_Open (Self) = not Error.Is_Error
+     Post => (Is_Open (Self) = not Error.Is_Error)
        and (if Error.Is_Error
             then Error.Value.Kind /= Network.Errors.Invalid_Address);
 

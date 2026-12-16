@@ -20,6 +20,8 @@ package body Test_Managers is
 
    type Callback_Kind is
      (None,
+      Created,
+      Failed,
       Connected,
       Rejected,
       Can_Read,
@@ -31,6 +33,8 @@ package body Test_Managers is
    type Callback_Counts is array (Callback_Kind) of Natural;
 
    type Test_Context is record
+      Loopback : Boolean := False;
+      Port : Natural := 0;
       Callbacks : Natural := 0;
       --  The number of Listener callbacks called
       Counts    : Callback_Counts := [others => 0];
@@ -110,6 +114,49 @@ package body Test_Managers is
 
    function Text (Port : GNAT.Sockets.Port_Type) return String;
    --  "127.0.0.1:Port"
+   use type Managers.Server_Listener_Access;
+   use type Managers.IPv4_Octets;
+
+   type Recording_Server is new Managers.Server_Listener with null record;
+
+   overriding
+   procedure Create_Listener
+     (Self           : in out Recording_Server;
+      Remote_Address : Managers.IPv4_Octets;
+      Remote_Port    : Managers.Port_Number;
+      Context        : in out Test_Context;
+      Listener       : out Managers.Listener_Access);
+
+   overriding
+   procedure Accept_Failed
+     (Self    : in out Recording_Server;
+      Error   : Network.Errors.Error;
+      Context : in out Test_Context);
+
+   procedure Create_Listener
+     (Self           : in out Recording_Server;
+      Remote_Address : Managers.IPv4_Octets;
+      Remote_Port    : Managers.Port_Number;
+      Context        : in out Test_Context;
+      Listener       : out Managers.Listener_Access) is
+   begin
+      Enter (Context, Created);
+      Context.Loopback := Remote_Address = [127, 0, 0, 1];
+      Context.Port := Positive (Remote_Port);
+      Listener := new Recording_Listener;
+      Leave (Context);
+   end Create_Listener;
+
+   procedure Accept_Failed
+     (Self    : in out Recording_Server;
+      Error   : Network.Errors.Error;
+      Context : in out Test_Context) is
+   begin
+      Enter (Context, Failed);
+      Context.Rejection := (True, Error);
+      Leave (Context);
+   end Accept_Failed;
+
 
    procedure Process_Until
      (Op      : in out Trendy_Test.Operation'Class;
@@ -460,11 +507,14 @@ package body Test_Managers is
    ---------------------
 
    procedure Test_Initialize (Op : in out Trendy_Test.Operation'Class) is
+      Server : Managers.Server_Listener_Access := new Recording_Server;
       Manager : Managers.Manager (Capacity => 2);
       Error   : Network.Errors.Optional_Error;
       Context : Test_Context;
    begin
       Op.Register (Parallelize => False);
+      Managers.Free (Server);
+      Op.Assert (Server = null);
 
       Op.Assert (not Managers.Is_Open (Manager));
       Op.Assert (not Managers.Holds_Listeners (Manager));

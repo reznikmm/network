@@ -10,10 +10,26 @@ package body Network.Generic_Managers
 is
 
    use type Network.Connections.Event_Kind;
+   use type Network.Connections.Connection_State;
+
+   procedure Release (Self : in out Slot)
+   with
+     Pre => not Self'Constrained and Self.Kind in Connecting | Connected,
+     Post => Self.Kind = Available;
+
+   procedure Release (Self : in out Slot)
+   is
+      Listener : Listener_Access := Self.Listener;
+   begin
+      Self := (Kind => Available);
+      Free (Listener);
+   end Release;
 
    function Has_Pending_Events (Self : Manager) return Boolean
    is (for some Index in Self.Slots'Range =>
-         Network.Connections.Next_Event (Self.Slots (Index).Connection)
+         Self.Slots (Index).Kind in Connecting | Connected
+         and then Network.Connections.Next_Event
+           (Self.Slots (Index).Connection)
          /= Network.Connections.No_Event);
    --  Some slot has an event due for delivery
 
@@ -21,7 +37,10 @@ is
      (Self          : in out Slot;
       Context       : in out Generic_Managers.Context;
       Terminal_Only : Boolean)
-   with Global => null;
+   with
+     Global => null,
+     Pre => not Self'Constrained,
+     Post => (if Self.Kind'Old /= Listening then Self.Kind /= Listening);
    --  Deliver the pending events of the slot one at a time, including those
    --  caused by operations inside callbacks, and free the Listener after its
    --  terminal callback. Only the slot's own Stream is passed to a callback,
@@ -29,8 +48,13 @@ is
    --  can read and can write are dropped, not delivered.
 
    procedure End_Slot
-     (Self : in out Slot; Context : in out Generic_Managers.Context)
-   with Global => null, Post => Self.Listener = null;
+     (Self    : in out Slot;
+      Poll    : Network.Polls.Poll_Set;
+      Context : in out Generic_Managers.Context)
+   with
+     Global => null,
+     Pre => not Self'Constrained and Network.Polls.Is_Open (Poll),
+     Post => Self.Kind = Available;
    --  Shutdown of one slot (sad.md flow 7): rejected for a connecting
    --  connection, the outstanding end events and closed for a connected
    --  one, then the Listener is freed
@@ -61,7 +85,7 @@ is
       for Index in Self.Slots'Range loop
          pragma Loop_Invariant (Free_Slot = 0);
 
-         if Self.Slots (Index).Listener = null then
+         if Self.Slots (Index).Kind = Available then
             Free_Slot := Index;
             exit;
          end if;
@@ -77,10 +101,7 @@ is
 
       declare
          Connection : Network.Connections.Connection :=
-           Self.Slots (Free_Slot).Connection;
-         --  The closed connection of the free slot, opened apart and moved
-         --  back together with the Listener, so that a free slot always
-         --  holds a closed connection
+           Network.Connections.Empty;
       begin
          Network.Connections.Open (Connection, Value, Error);
 
@@ -92,12 +113,14 @@ is
 
          if Error.Is_Error then
             Network.Connections.Abandon (Connection);
-            Self.Slots (Free_Slot).Connection := Connection;
+
+            pragma Assert (Connection.State = Network.Connections.Closed);
+
             return;
          end if;
 
          Self.Slots (Free_Slot) :=
-           (Listener => Listener, Connection => Connection);
+           (Connecting, Listener, Connection);
          Listener := null;
       end;
    end Connect;
@@ -116,19 +139,23 @@ is
       Event : Network.Connections.Event_Kind;
       Error : Network.Errors.Optional_Error;
    begin
-      while Self.Listener /= null loop
+      while Self.Kind in Connecting | Slot_Kind'(Connected) loop
          Network.Connections.Take_Event (Self.Connection, Event, Error);
 
          case Event is
             when No_Event      =>
                exit;
 
-            when Connected     =>
+            when Network.Connections.Connected =>
+               Self :=
+                 (Kind => Slot_Kind'(Connected),
+                  Listener => Self.Listener,
+                  Connection => Self.Connection);
                Self.Listener.Connected (Self.Connection, Context);
 
             when Rejected      =>
                Self.Listener.Rejected (Error.Value, Context);
-               Free (Self.Listener);
+               Release (Self);
 
             when Can_Read      =>
                if not Terminal_Only then
@@ -148,7 +175,7 @@ is
 
             when Closed        =>
                Self.Listener.Closed (Context);
-               Free (Self.Listener);
+               Release (Self);
          end case;
       end loop;
    end Deliver;
@@ -187,7 +214,7 @@ is
             Index : constant Positive := Edge.Slot;
          begin
             if Index <= Self.Capacity
-              and then Self.Slots (Index).Listener /= null
+              and then Self.Slots (Index).Kind in Connecting | Connected
             then
                Network.Connections.Handle_Edge
                  (Self.Slots (Index).Connection, Edge);
@@ -205,18 +232,35 @@ is
    --------------
 
    procedure End_Slot
-     (Self : in out Slot; Context : in out Generic_Managers.Context) is
+     (Self    : in out Slot;
+      Poll    : Network.Polls.Poll_Set;
+      Context : in out Generic_Managers.Context) is
    begin
-      if Self.Listener /= null then
+      if Self.Kind = Listening then
+         declare
+            Server : Server_Listener_Access := Self.Server;
+
+            Socket : Network.Listening_Sockets.Socket := Self.Socket;
+         begin
+            Self := (Kind => Available);
+            Network.Listening_Sockets.Close (Socket, Poll);
+
+            pragma Assert (not Network.Listening_Sockets.Is_Open (Socket));
+
+            Free (Server);
+         end;
+      elsif Self.Kind in Connecting | Connected then
          Network.Connections.Finish (Self.Connection);
          Deliver (Self, Context, Terminal_Only => True);
 
-         if Self.Listener /= null then
+         if Self.Kind in Connecting | Connected then
             --  Not reached: Finish makes the terminal event due, and Deliver
             --  frees the Listener after it. The proof cannot follow the
             --  callbacks, so release what remains here.
             Network.Connections.Abandon (Self.Connection);
-            Free (Self.Listener);
+            pragma Assert (Self.Connection.State = Network.Connections.Closed);
+
+            Release (Self);
          end if;
       end if;
    end End_Slot;
@@ -229,12 +273,12 @@ is
      (Self : in out Manager; Context : in out Generic_Managers.Context) is
    begin
       for Index in Self.Slots'Range loop
-         End_Slot (Self.Slots (Index), Context);
+         End_Slot (Self.Slots (Index), Self.Poll, Context);
 
          pragma
            Loop_Invariant
              (for all Done in Self.Slots'First .. Index =>
-                Self.Slots (Done).Listener = null);
+                Self.Slots (Done).Kind = Available);
          pragma Loop_Invariant (Is_Open (Self));
       end loop;
 

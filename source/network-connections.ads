@@ -99,6 +99,9 @@ is
        else No_Event);
    --  The first pending event in delivery order
 
+   function Empty return Connection
+   with Global => null, Post => State (Empty'Result) = Closed;
+
    procedure Adopt
      (Self   : in out Connection;
       Socket : in out Network.Linux.Descriptor;
@@ -372,6 +375,9 @@ private
    type Connection is new Network.Streams.Stream with record
       Data : Connection_Data;
    end record;
+
+   function Empty return Connection
+   is (Connection'(Data => <>));
 
    function State (Self : Connection'Class) return Connection_State
    is (Self.Data.State);

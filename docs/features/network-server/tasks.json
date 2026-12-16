@@ -124,7 +124,7 @@
         "testsuite/src/test_managers.adb"
       ],
       "file": "docs/features/network-server/tasks/slot-lifecycle.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T7",

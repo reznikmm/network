@@ -7,12 +7,12 @@ acs: ["AC-12", "AC-14", "AC-16"]
 dod: "Test_Managers covers rejection, establishment, shutdown and reuse and the concrete Manager proof passes before Listen creates live server slots."
 files_hint: ["source/network-generic_managers.ads", "source/network-generic_managers.adb", "source/network-proof_instantiation.ads", "testsuite/src/test_managers.adb"]
 file: "docs/features/network-server/tasks/slot-lifecycle.md"
-status: "todo"
+status: "done"
 blocks: ["T7"]
 owner: "TBD lead"
 estimate: "7h"
 context_budget: "M"
-step: ""
+step: "COMMIT"
 ---
 
 # T6 — Represent slot ownership and release each variant at shutdown
@@ -150,8 +150,8 @@ No DB changes.
 
 ## Checklist
 
-- [ ] Introduce the server primitives with a concrete test implementation and initialize all slots as Available — `source/network-generic_managers.adb`.
-- [ ] Migrate outgoing transitions, queries, cleanup and one-pass Shutdown together and prove the visited prefix invariant — `source/network-generic_managers.ads`, `source/network-generic_managers.adb`, `source/network-proof_instantiation.ads`, `testsuite/src/test_managers.adb`.
+- [x] Introduce the server primitives with a concrete test implementation and initialize all slots as Available — `source/network-generic_managers.adb`.
+- [x] Migrate outgoing transitions, queries, cleanup and one-pass Shutdown together and prove the visited prefix invariant — `source/network-generic_managers.ads`, `source/network-generic_managers.adb`, `source/network-proof_instantiation.ads`, `testsuite/src/test_managers.adb`.
 
 ## Edge cases
 
@@ -161,5 +161,5 @@ No DB changes.
 
 ## Definition of Done
 
-- [ ] Test_Managers covers rejection, establishment, shutdown and reuse and the concrete Manager proof passes before Listen creates live server slots.
-- [ ] Check the constraints above and run `alr build` and `alr -C testsuite/ run` without regressions.
+- [x] Test_Managers covers rejection, establishment, shutdown and reuse and the concrete Manager proof passes before Listen creates live server slots.
+- [x] Check the constraints above and run `alr build` and `alr -C testsuite/ run` without regressions.
