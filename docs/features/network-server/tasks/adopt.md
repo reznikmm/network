@@ -7,12 +7,12 @@ acs: ["AC-07", "AC-10"]
 dod: "Network.Connection_Tests verifies first event, open directions and descriptor counts after failed registration."
 files_hint: ["source/network-connections.ads", "source/network-connections.adb", "testsuite/src/network-connection_tests.adb"]
 file: "docs/features/network-server/tasks/adopt.md"
-status: "todo"
+status: "done"
 blocks: ["T9"]
 owner: "TBD lead"
 estimate: "5h"
 context_budget: "M"
-step: ""
+step: "COMMIT"
 ---
 
 # T2 — Adopt accepted descriptors into established connections
@@ -102,8 +102,8 @@ Internal — no API surface.
 
 ## Checklist
 
-- [ ] Implement Adopt with ownership on entry and the existing edge watch — `source/network-connections.adb`.
-- [ ] Initialize both directions and queue Connected without an outgoing handshake — `source/network-connections.ads`, `source/network-connections.adb`, `testsuite/src/network-connection_tests.adb`.
+- [x] Implement Adopt with ownership on entry and the existing edge watch — `source/network-connections.adb`.
+- [x] Initialize both directions and queue Connected without an outgoing handshake — `source/network-connections.ads`, `source/network-connections.adb`, `testsuite/src/network-connection_tests.adb`.
 
 ## Edge cases
 
@@ -113,5 +113,5 @@ Internal — no API surface.
 
 ## Definition of Done
 
-- [ ] Network.Connection_Tests verifies first event, open directions and descriptor counts after failed registration.
-- [ ] Check the constraints above and run `alr build` and `alr -C testsuite/ run` without regressions.
+- [x] Network.Connection_Tests verifies first event, open directions and descriptor counts after failed registration.
+- [x] Check the constraints above and run `alr build` and `alr -C testsuite/ run` without regressions.

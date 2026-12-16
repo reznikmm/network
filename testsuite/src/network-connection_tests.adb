@@ -10,6 +10,7 @@ with Loopback_Peers;
 with Network.Addresses;
 with Network.Connections;
 with Network.Errors;
+with Network.Linux;
 with Network.Polls;
 
 package body Network.Connection_Tests is
@@ -159,6 +160,34 @@ package body Network.Connection_Tests is
       Error      : Network.Errors.Optional_Error;
    begin
       Op.Register (Parallelize => False);
+      declare
+         Socket : Network.Linux.Descriptor;
+         Code   : Network.Errors.Operating_System_Code;
+      begin
+         Network.Polls.Create (Set, Error);
+         for Duplicate_Watch in Boolean loop
+            Network.Linux.Open_Socket (Socket, Code);
+            Op.Assert (Code = 0);
+
+            if Duplicate_Watch then
+               Network.Polls.Register (Set, Socket, 1, Error);
+               Op.Assert (not Error.Is_Error);
+            end if;
+
+            Connection.Adopt (Socket, Set, 1, Error);
+            Op.Assert (Error.Is_Error = Duplicate_Watch);
+            if not Duplicate_Watch then
+               Connection.Take_Event (Event, Error);
+               Op.Assert (Event = Network.Connections.Connected);
+               Op.Assert (not Connection.Is_Input_Closed);
+               Op.Assert (not Connection.Is_Output_Closed);
+               Connection.Abandon;
+            end if;
+         end loop;
+         Network.Polls.Close (Set);
+         Op.Assert (Descriptor_Counters.Count = Before);
+      end;
+
 
       Loopback_Peers.Start (Peer, Loopback_Peers.Sink);
       Open_Watched

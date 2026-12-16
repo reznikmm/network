@@ -89,6 +89,29 @@ is
    -- Abandon --
    -------------
 
+   procedure Adopt
+     (Self   : in out Connection;
+      Socket : in out Network.Linux.Descriptor;
+      Set    : Network.Polls.Poll_Set;
+      Slot   : Network.Polls.Slot_Number;
+      Error  : out Network.Errors.Optional_Error)
+   is
+      Ignored : Network.Errors.Operating_System_Code;
+   begin
+      Network.Polls.Register (Set, Socket, Slot, Error);
+      if Error.Is_Error then
+         Network.Linux.Close (Socket, Ignored);
+      else
+         Self.Data :=
+           (State   => Connected,
+            Socket  => Socket,
+            Poll    => Set,
+            Pending => [Connected => True, others => False],
+            others  => <>);
+         Socket := Network.Linux.No_Descriptor;
+      end if;
+   end Adopt;
+
    procedure Abandon (Self : in out Connection) is
       Socket : Network.Linux.Descriptor := Self.Data.Socket;
       Poll   : Network.Polls.Poll_Set := Self.Data.Poll;

@@ -99,6 +99,24 @@ is
        else No_Event);
    --  The first pending event in delivery order
 
+   procedure Adopt
+     (Self   : in out Connection;
+      Socket : in out Network.Linux.Descriptor;
+      Set    : Network.Polls.Poll_Set;
+      Slot   : Network.Polls.Slot_Number;
+      Error  : out Network.Errors.Optional_Error)
+   with
+     Global => null,
+     Pre'Class =>
+       State (Self) = Closed and Socket in Network.Linux.Open_Descriptor
+       and Network.Polls.Is_Open (Set) and not Error'Constrained,
+     Post =>
+       Socket = Network.Linux.No_Descriptor
+       and (if Error.Is_Error then State (Self) = Closed
+            else State (Self) = Connected and Next_Event (Self) = Connected
+              and not Self.Is_Input_Closed and not Self.Is_Output_Closed);
+   --  Consume the accepted descriptor even if registration fails.
+
    procedure Open
      (Self    : in out Connection;
       Address : Network.Addresses.Address;

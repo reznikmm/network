@@ -37,7 +37,7 @@
         "testsuite/src/network-connection_tests.adb"
       ],
       "file": "docs/features/network-server/tasks/adopt.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T3",
