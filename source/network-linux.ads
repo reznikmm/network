@@ -279,8 +279,10 @@ is
      (Poll   : Open_Descriptor;
       Socket : Open_Descriptor;
       Key    : Event_Key;
-      Code   : out Network.Errors.Operating_System_Code)
+      Code   : out Network.Errors.Operating_System_Code;
+      Listening : Boolean := False)
    with Global => null;
+   --  Listening selects level-triggered input only. Otherwise use
    --  epoll_ctl(2) EPOLL_CTL_ADD of Socket with EPOLLIN, EPOLLOUT, EPOLLRDHUP
    --  and EPOLLET (edge-triggered, ADR-0004); Wait reports Key with each of
    --  its events. May fail with EBADF, EEXIST, EINVAL, ELOOP, ENOENT, ENOMEM,

@@ -80,7 +80,7 @@
         "testsuite/src/network-poll_tests.adb"
       ],
       "file": "docs/features/network-server/tasks/poll-mode.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T5",

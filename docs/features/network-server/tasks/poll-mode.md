@@ -7,12 +7,12 @@ acs: ["AC-06", "AC-10"]
 dod: "Network.Poll_Tests demonstrates repeated listening readiness and unchanged edge behavior for data sockets."
 files_hint: ["source/network-linux.ads", "source/network-linux.adb", "source/network-polls.ads", "source/network-polls.adb", "testsuite/src/network-poll_tests.adb"]
 file: "docs/features/network-server/tasks/poll-mode.md"
-status: "todo"
+status: "done"
 blocks: ["T5"]
 owner: "TBD lead"
 estimate: "4h"
 context_budget: "M"
-step: ""
+step: "COMMIT"
 ---
 
 # T4 — Register level-triggered input for listening sockets
@@ -96,8 +96,8 @@ Internal — no API surface.
 
 ## Checklist
 
-- [ ] Extend Add_Watch and Polls together with a listening mode and preserve existing callers — `source/network-linux.adb`.
-- [ ] Queue two peers and leave one pending across waits — `source/network-linux.ads`, `source/network-linux.adb`, `source/network-polls.ads`, `source/network-polls.adb`, `testsuite/src/network-poll_tests.adb`.
+- [x] Extend Add_Watch and Polls together with a listening mode and preserve existing callers — `source/network-linux.adb`.
+- [x] Queue two peers and leave one pending across waits — `source/network-linux.ads`, `source/network-linux.adb`, `source/network-polls.ads`, `source/network-polls.adb`, `testsuite/src/network-poll_tests.adb`.
 
 ## Edge cases
 
@@ -107,5 +107,5 @@ Internal — no API surface.
 
 ## Definition of Done
 
-- [ ] Network.Poll_Tests demonstrates repeated listening readiness and unchanged edge behavior for data sockets.
-- [ ] Check the constraints above and run `alr build` and `alr -C testsuite/ run` without regressions.
+- [x] Network.Poll_Tests demonstrates repeated listening readiness and unchanged edge behavior for data sockets.
+- [x] Check the constraints above and run `alr build` and `alr -C testsuite/ run` without regressions.

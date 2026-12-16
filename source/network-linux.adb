@@ -269,14 +269,15 @@ is
      (Poll   : Open_Descriptor;
       Socket : Open_Descriptor;
       Key    : Event_Key;
-      Code   : out Network.Errors.Operating_System_Code)
+      Code   : out Network.Errors.Operating_System_Code;
+      Listening : Boolean := False)
    is
       Value : aliased C_Event :=
         (Flags =>
-           Input_Ready
-           or Output_Ready
+           (if Listening then Input_Ready
+            else Input_Ready or Output_Ready
            or Peer_Closed_Writing
-           or Edge_Triggered,
+           or Edge_Triggered),
          Key   => Key);
    begin
       if C_Epoll_Control (Poll, Control_Add, Socket, Value'Access) = 0 then

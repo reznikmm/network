@@ -7,7 +7,7 @@ Update Status and Step after each implementation step. Record a blocking reason 
 | T1 | [Map EADDRINUSE in the shared converter](address-in-use.md) | domain | TBD lead | 3h | — | done | COMMIT |
 | T2 | [Adopt accepted descriptors into established connections](adopt.md) | infra | TBD lead | 5h | — | done | COMMIT |
 | T3 | [Bind Linux listening and nonblocking accept operations](bindings.md) | infra | TBD lead | 5h | T1 | done | COMMIT |
-| T4 | [Register level-triggered input for listening sockets](poll-mode.md) | infra | TBD lead | 4h | T3 | todo | — |
+| T4 | [Register level-triggered input for listening sockets](poll-mode.md) | infra | TBD lead | 4h | T3 | done | COMMIT |
 | T5 | [Implement private listening socket ownership](listening-sockets.md) | infra | TBD lead | 6h | T4 | todo | — |
 | T6 | [Represent slot ownership and release each variant at shutdown](slot-lifecycle.md) | domain | TBD lead | 7h | T5 | todo | — |
 | T7 | [Register servers and transfer ownership only on success](listen.md) | ports | TBD lead | 6h | T6 | todo | — |

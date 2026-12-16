@@ -72,7 +72,8 @@ is
      (Set    : Poll_Set;
       Socket : Network.Linux.Open_Descriptor;
       Slot   : Slot_Number;
-      Error  : out Network.Errors.Optional_Error)
+      Error  : out Network.Errors.Optional_Error;
+      Listening : Boolean := False)
    with
      Global => null,
      Pre    => Is_Open (Set) and not Error'Constrained,

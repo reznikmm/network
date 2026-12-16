@@ -41,6 +41,39 @@ package body Network.Poll_Tests is
       Op.Assert (not Error.Is_Error);
       Op.Assert (Network.Polls.Is_Open (Set));
       Op.Assert (Descriptor_Counters.Count = Before + 1);
+      declare
+         Address : constant Network.Addresses.Address :=
+           (Host => [127, 0, 0, 1],
+            Port =>
+              Network.Addresses.Port_Number (Loopback_Peers.Unused_Port));
+
+         Socket, Incoming : Network.Linux.Descriptor;
+         Clients : array (1 .. 2) of Network.Linux.Descriptor;
+         Remote : Network.Addresses.Address;
+         Code : Network.Errors.Operating_System_Code;
+         Events : Network.Polls.Poll_Event_Array (1 .. 1) := [No_Event];
+         Count : Natural;
+      begin
+         Network.Linux.Open_Socket (Socket, Code);
+         Network.Linux.Bind (Socket, Address, Code);
+         Network.Linux.Listen (Socket, Code);
+         Network.Polls.Register (Set, Socket, 1, Error, Listening => True);
+         Op.Assert (not Error.Is_Error);
+         for Client of Clients loop
+            Network.Linux.Open_Socket (Client, Code);
+            Network.Linux.Connect (Client, Address, Code);
+         end loop;
+         for Client of Clients loop
+            Network.Polls.Wait (Set, 0.2, Events, Count);
+            Op.Assert (Count = 1 and Events (1).Input);
+            Network.Linux.Accept_Peer (Socket, Incoming, Remote, Code);
+            Op.Assert (Code = 0);
+            Network.Linux.Close (Incoming, Code);
+            Network.Linux.Close (Client, Code);
+         end loop;
+         Network.Polls.Release (Set, Socket, Drain => False);
+      end;
+
 
       Network.Polls.Close (Set);
       Op.Assert (not Network.Polls.Is_Open (Set));
