@@ -257,7 +257,7 @@
         "testsuite/src/testsuite.adb"
       ],
       "file": "docs/features/network-server/tasks/shared-echo.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T13",

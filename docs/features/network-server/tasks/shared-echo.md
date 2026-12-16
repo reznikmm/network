@@ -7,12 +7,12 @@ acs: ["AC-07", "AC-08", "AC-11", "AC-12", "AC-15"]
 dod: "Test_End_To_End passes 100 consecutive exchanges and a deterministic 16 MiB comparison with one final Closed per endpoint."
 files_hint: ["testsuite/src/test_end_to_end.adb", "testsuite/src/test_end_to_end.ads", "testsuite/src/testsuite.adb"]
 file: "docs/features/network-server/tasks/shared-echo.md"
-status: "todo"
+status: "done"
 blocks: ["T13"]
 owner: "TBD lead"
 estimate: "6h"
 context_budget: "M"
-step: ""
+step: "COMMIT"
 ---
 
 # T12 — Verify shared Manager echo and half-close ordering
@@ -148,8 +148,8 @@ No DB changes.
 
 ## Checklist
 
-- [ ] Use Unused_Port and three slots for Listen, Connect and admission with callback depth and event traces — `testsuite/src/test_end_to_end.adb`.
-- [ ] Drain replies during sends, compare every byte and repeat the clean close scenario — `testsuite/src/test_end_to_end.adb`, `testsuite/src/test_end_to_end.ads`, `testsuite/src/testsuite.adb`.
+- [x] Use Unused_Port and three slots for Listen, Connect and admission with callback depth and event traces — `testsuite/src/test_end_to_end.adb`.
+- [x] Drain replies during sends, compare every byte and repeat the clean close scenario — `testsuite/src/test_end_to_end.adb`, `testsuite/src/test_end_to_end.ads`, `testsuite/src/testsuite.adb`.
 
 ## Edge cases
 
@@ -159,5 +159,5 @@ No DB changes.
 
 ## Definition of Done
 
-- [ ] Test_End_To_End passes 100 consecutive exchanges and a deterministic 16 MiB comparison with one final Closed per endpoint.
-- [ ] Check the constraints above and run `alr build` and `alr -C testsuite/ run` without regressions.
+- [x] Test_End_To_End passes 100 consecutive exchanges and a deterministic 16 MiB comparison with one final Closed per endpoint.
+- [x] Check the constraints above and run `alr build` and `alr -C testsuite/ run` without regressions.

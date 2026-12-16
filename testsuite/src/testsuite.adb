@@ -65,6 +65,7 @@ procedure Testsuite is
       Test_Managers.Test_Close_In_Write'Access,
       Test_Managers.Test_Timeout'Access,
       Test_Managers.Test_Shutdown'Access,
+      Test_End_To_End.Test_Shared_Echo'Access,
       Test_End_To_End.Test_Echo_Then_End'Access,
       Test_Failures.Test_Refused'Access,
       Test_Failures.Test_Reset'Access,
