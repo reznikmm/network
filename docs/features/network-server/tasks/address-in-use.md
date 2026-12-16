@@ -7,12 +7,12 @@ acs: ["AC-03", "AC-16"]
 dod: "Test_Errors and Network.Linux_Tests verify the new kind, original code and nonempty description and all original client scenarios pass."
 files_hint: ["source/network-errors.ads", "source/network-errors.adb", "source/network-linux.ads", "testsuite/src/test_errors.adb", "testsuite/src/network-linux_tests.adb"]
 file: "docs/features/network-server/tasks/address-in-use.md"
-status: "todo"
+status: "done"
 blocks: ["T3"]
 owner: "TBD lead"
 estimate: "3h"
 context_budget: "M"
-step: ""
+step: "COMMIT"
 ---
 
 # T1 — Map EADDRINUSE in the shared converter
@@ -101,8 +101,8 @@ No DB changes.
 
 ## Checklist
 
-- [ ] Extend Error_Kind and Description together with Network.Linux.To_Error — `source/network-errors.adb`.
-- [ ] Check exhaustive cases and compare all existing mappings — `source/network-errors.ads`, `source/network-errors.adb`, `source/network-linux.ads`, `testsuite/src/test_errors.adb`, `testsuite/src/network-linux_tests.adb`.
+- [x] Extend Error_Kind and Description together with Network.Linux.To_Error — `source/network-errors.adb`.
+- [x] Check exhaustive cases and compare all existing mappings — `source/network-errors.ads`, `source/network-errors.adb`, `source/network-linux.ads`, `testsuite/src/test_errors.adb`, `testsuite/src/network-linux_tests.adb`.
 
 ## Edge cases
 
@@ -112,5 +112,5 @@ No DB changes.
 
 ## Definition of Done
 
-- [ ] Test_Errors and Network.Linux_Tests verify the new kind, original code and nonempty description and all original client scenarios pass.
-- [ ] Check the constraints above and run `alr build` and `alr -C testsuite/ run` without regressions.
+- [x] Test_Errors and Network.Linux_Tests verify the new kind, original code and nonempty description and all original client scenarios pass.
+- [x] Check the constraints above and run `alr build` and `alr -C testsuite/ run` without regressions.

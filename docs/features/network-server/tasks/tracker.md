@@ -4,7 +4,7 @@ Update Status and Step after each implementation step. Record a blocking reason 
 
 | # | Task | Layer | Owner | Estimate | Blocked by | Status | Step |
 |---|---|---|---|---|---|---|---|
-| T1 | [Map EADDRINUSE in the shared converter](address-in-use.md) | domain | TBD lead | 3h | — | todo | — |
+| T1 | [Map EADDRINUSE in the shared converter](address-in-use.md) | domain | TBD lead | 3h | — | done | COMMIT |
 | T2 | [Adopt accepted descriptors into established connections](adopt.md) | infra | TBD lead | 5h | — | todo | — |
 | T3 | [Bind Linux listening and nonblocking accept operations](bindings.md) | infra | TBD lead | 5h | T1 | todo | — |
 | T4 | [Register level-triggered input for listening sockets](poll-mode.md) | infra | TBD lead | 4h | T3 | todo | — |

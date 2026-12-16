@@ -73,6 +73,7 @@ is
      (Code : Network.Errors.Operating_System_Code) return Network.Errors.Error
    is ((Kind =>
           (case Code is
+             when System.OS_Constants.EADDRINUSE => Network.Errors.Address_In_Use,
              when System.OS_Constants.ECONNREFUSED => Network.Errors.Refused,
              when System.OS_Constants.ENETUNREACH
                 | System.OS_Constants.EHOSTUNREACH

@@ -209,6 +209,7 @@ package body Network.Linux_Tests is
 
       --  Codes from Linux errno.h
 
+      Check (98, Network.Errors.Address_In_Use);
       Check (111, Network.Errors.Refused);
       Check (101, Network.Errors.Unreachable);
       Check (113, Network.Errors.Unreachable);

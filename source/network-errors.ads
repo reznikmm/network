@@ -10,6 +10,7 @@ is
 
    type Error_Kind is
      (Invalid_Address,
+      Address_In_Use,
       Refused,
       Unreachable,
       Timed_Out,
