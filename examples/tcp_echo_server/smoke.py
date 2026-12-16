@@ -9,6 +9,13 @@ import time
 from pathlib import Path
 
 program = Path(__file__).parent / "bin" / "tcp_echo_server"
+with socket.socket() as occupied:
+    occupied.bind(("127.0.0.1", 8080))
+    occupied.listen()
+    result = subprocess.run([program], capture_output=True, timeout=5)
+    assert result.returncode > 0, result
+    assert result.stderr.strip() == b"Listen failed with code 98", result
+
 server = subprocess.Popen([program])
 try:
     for attempt in range(100):

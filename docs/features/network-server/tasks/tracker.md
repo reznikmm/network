@@ -20,5 +20,6 @@ Update Status and Step after each implementation step. Record a blocking reason 
 | T14 | [Record Silver, regression and security evidence](verification.md) | docs | TBD lead | 5h | T10, T11, T13 | done | COMMIT |
 | T15 | [Verify reset isolation](reset-isolation.md) | tests | lead | — | T14 | done | COMMIT |
 | T16 | [Verify progress during accept failures](accept-progress.md) | tests | lead | — | T14 | done | COMMIT |
+| T17 | [Report fatal echo server errors](echo-errors.md) | app | lead | — | T14 | done | COMMIT |
 
-**Total** 16 tasks including review follow-ups.
+**Total** 17 tasks including review follow-ups.

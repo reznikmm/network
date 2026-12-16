@@ -3,18 +3,20 @@
 --  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 with Ada.Streams;
+with Interfaces.C;
 
 with Network.Errors;
 with Network.Generic_Managers;
 with Network.Streams;
 
-procedure Tcp_Echo_Server with SPARK_Mode is
+procedure Tcp_Echo_Server with SPARK_Mode, No_Return is
 
    use Ada.Streams;
+   use type Interfaces.C.size_t;
    use type Network.Errors.Operating_System_Code;
 
    type State is record
-      Stop : Boolean := False;
+      Failure_Code : Network.Errors.Operating_System_Code := 0;
    end record;
 
    package Managers is new Network.Generic_Managers (State);
@@ -150,7 +152,7 @@ procedure Tcp_Echo_Server with SPARK_Mode is
          pragma Unreferenced (Self);
       begin
          if Error.Code /= 0 then
-            Context.Stop := True;
+            Context.Failure_Code := Error.Code;
          end if;
       end Accept_Failed;
 
@@ -204,24 +206,77 @@ procedure Tcp_Echo_Server with SPARK_Mode is
 
    end Echo;
 
+   --  Linux write(2) reads at most Count bytes from Data.
+   --  Only the external descriptor is affected. Diagnostics are best effort.
+   function Write
+     (Descriptor : Interfaces.C.int;
+      Data       : String;
+      Count      : Interfaces.C.size_t) return Interfaces.C.long
+   with
+     Import,
+     Convention    => C,
+     External_Name => "write",
+     Global        => null,
+     Side_Effects,
+     Always_Terminates,
+     Pre           => Count = Data'Length;
+
+   --  Linux _exit(2) terminates the process without returning to Ada.
+   procedure Terminate_Process (Status : Interfaces.C.int)
+   with
+     Import,
+     Convention    => C,
+     External_Name => "_exit",
+     Global        => null,
+     No_Return;
+
+   procedure Report
+     (Operation : String; Code : Network.Errors.Operating_System_Code)
+   with No_Return, Pre => Operation'First = 1 and Operation'Length <= 10;
+
+   procedure Report
+     (Operation : String; Code : Network.Errors.Operating_System_Code)
+   is
+      Message : constant String :=
+        Operation & " failed with code" & Code'Image & ASCII.LF;
+
+      Written : Interfaces.C.long;
+
+      pragma Unreferenced (Written);
+   begin
+      Written := Write (2, Message, Message'Length);
+      Terminate_Process (1);
+   end Report;
+
    Manager : Managers.Manager (33);
    Context : State;
    Error   : Network.Errors.Optional_Error;
    Server  : Managers.Server_Listener_Access;
 begin
    Managers.Initialize (Manager, Error);
-   if not Error.Is_Error then
-      Server := new Echo.Server;
-      Managers.Listen (Manager, "127.0.0.1:8080", Server, Error);
-      if Error.Is_Error then
-         Managers.Free (Server);
-      else
-         while not Context.Stop loop
-            pragma Loop_Invariant (Managers.Is_Open (Manager));
-
-            Managers.Process_Events (Manager, Context, 1.0);
-         end loop;
-      end if;
-      Managers.Shutdown (Manager, Context);
+   if Error.Is_Error then
+      Report ("Initialize", Error.Value.Code);
    end if;
+
+   Server := new Echo.Server;
+   Managers.Listen (Manager, "127.0.0.1:8080", Server, Error);
+   if Error.Is_Error then
+      Managers.Free (Server);
+      Managers.Shutdown (Manager, Context);
+      Report ("Listen", Error.Value.Code);
+   end if;
+
+   while Context.Failure_Code = 0 loop
+      pragma Loop_Invariant (Managers.Is_Open (Manager));
+
+      Managers.Process_Events (Manager, Context, 1.0);
+   end loop;
+
+   declare
+      Code : constant Network.Errors.Operating_System_Code :=
+        Context.Failure_Code;
+   begin
+      Managers.Shutdown (Manager, Context);
+      Report ("Accept", Code);
+   end;
 end Tcp_Echo_Server;
