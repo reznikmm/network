@@ -7,12 +7,12 @@ acs: ["AC-12", "AC-16"]
 dod: "Test_Managers checks callback depth and pending work with multiple connections and all client scenarios pass."
 files_hint: ["source/network-generic_managers.adb", "testsuite/src/test_managers.adb"]
 file: "docs/features/network-server/tasks/event-phases.md"
-status: "todo"
+status: "done"
 blocks: ["T9"]
 owner: "TBD lead"
 estimate: "4h"
 context_budget: "M"
-step: ""
+step: "COMMIT"
 ---
 
 # T8 — Drain existing events before slot reuse
@@ -101,8 +101,8 @@ No DB changes.
 
 ## Checklist
 
-- [ ] Separate wait, application of existing readiness and callback draining in Process_Events — `source/network-generic_managers.adb`.
-- [ ] Leave stable listening entries available for the subsequent admission pass and preserve zero timeout for pending work — `source/network-generic_managers.adb`, `testsuite/src/test_managers.adb`.
+- [x] Separate wait, application of existing readiness and callback draining in Process_Events — `source/network-generic_managers.adb`.
+- [x] Leave stable listening entries available for the subsequent admission pass and preserve zero timeout for pending work — `source/network-generic_managers.adb`, `testsuite/src/test_managers.adb`.
 
 ## Edge cases
 
@@ -112,5 +112,5 @@ No DB changes.
 
 ## Definition of Done
 
-- [ ] Test_Managers checks callback depth and pending work with multiple connections and all client scenarios pass.
-- [ ] Check the constraints above and run `alr build` and `alr -C testsuite/ run` without regressions.
+- [x] Test_Managers checks callback depth and pending work with multiple connections and all client scenarios pass.
+- [x] Check the constraints above and run `alr build` and `alr -C testsuite/ run` without regressions.

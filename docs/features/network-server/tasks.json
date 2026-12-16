@@ -167,7 +167,7 @@
         "testsuite/src/test_managers.adb"
       ],
       "file": "docs/features/network-server/tasks/event-phases.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T9",
@@ -192,7 +192,7 @@
         "testsuite/src/testsuite.adb"
       ],
       "file": "docs/features/network-server/tasks/admission.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T10",

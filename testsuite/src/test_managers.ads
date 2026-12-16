@@ -39,4 +39,6 @@ package Test_Managers is
 
    procedure Test_Listen (Op : in out Trendy_Test.Operation'Class);
 
+   procedure Test_Admission (Op : in out Trendy_Test.Operation'Class);
+
 end Test_Managers;

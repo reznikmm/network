@@ -4,6 +4,7 @@
 ------------------------------------------------------------------
 
 with Network.Addresses;
+with Network.Linux;
 
 package body Network.Generic_Managers
   with SPARK_Mode
@@ -246,6 +247,83 @@ is
    -- Process_Events --
    --------------------
 
+   procedure Admit
+     (Self    : in out Open_Manager;
+      Index   : Positive;
+      Context : in out Generic_Managers.Context)
+   with
+     Global => null,
+     Pre => Index <= Self.Capacity
+       and then Self.Slots (Index).Kind = Listening;
+
+   procedure Admit
+     (Self    : in out Open_Manager;
+      Index   : Positive;
+      Context : in out Generic_Managers.Context)
+   is
+      use type Network.Linux.Descriptor;
+
+      Socket : Network.Linux.Descriptor;
+      Remote : Network.Addresses.Address;
+      Error  : Network.Errors.Optional_Error;
+      Ignored : Network.Errors.Operating_System_Code;
+   begin
+      Network.Listening_Sockets.Accept_Peer
+        (Self.Slots (Index).Socket, Socket, Remote, Error);
+
+      if Error.Is_Error then
+         Self.Slots (Index).Server.Accept_Failed (Error.Value, Context);
+         return;
+      elsif Socket = Network.Linux.No_Descriptor then
+         return;
+      end if;
+
+      for Target in Self.Slots'Range loop
+         if Self.Slots (Target).Kind = Available then
+            declare
+               Connection : Network.Connections.Connection :=
+                 Network.Connections.Empty;
+
+               Listener : Listener_Access;
+            begin
+               Connection.Adopt (Socket, Self.Poll, Target, Error);
+
+               pragma Assert (Socket = Network.Linux.No_Descriptor);
+
+               if Error.Is_Error then
+                  Self.Slots (Index).Server.Accept_Failed
+                    (Error.Value, Context);
+               else
+                  Self.Slots (Index).Server.Create_Listener
+                    ([for I in 1 .. 4 => Octet (Remote.Host (I))],
+                     Port_Number (Remote.Port), Context, Listener);
+                  Self.Slots (Target) := (Connected, Listener, Connection);
+               end if;
+            end;
+            return;
+         end if;
+      end loop;
+
+      Network.Linux.Close (Socket, Ignored);
+
+      pragma Assert (Socket = Network.Linux.No_Descriptor);
+
+      Self.Slots (Index).Server.Accept_Failed
+        ((Network.Errors.Resources_Exhausted, 0), Context);
+   end Admit;
+
+   procedure Drain
+     (Self : in out Open_Manager; Context : in out Generic_Managers.Context)
+   with Global => null;
+
+   procedure Drain
+     (Self : in out Open_Manager; Context : in out Generic_Managers.Context) is
+   begin
+      for Index in Self.Slots'Range loop
+         Deliver (Self.Slots (Index), Context, Terminal_Only => False);
+      end loop;
+   end Drain;
+
    procedure Process_Events
      (Self    : in out Open_Manager;
       Context : in out Generic_Managers.Context;
@@ -274,9 +352,23 @@ is
          end;
       end loop;
 
-      for Index in Self.Slots'Range loop
-         Deliver (Self.Slots (Index), Context, Terminal_Only => False);
+      --  Reclaim terminal slots before admitting peers. Only listening
+      --  registrations survive both passes with the same readiness.
+      Drain (Self, Context);
+
+      for Position in 1 .. Count loop
+         declare
+            Index : constant Positive := Self.Events (Position).Slot;
+         begin
+            if Index <= Self.Capacity
+              and then Self.Slots (Index).Kind = Listening
+            then
+               Admit (Self, Index, Context);
+            end if;
+         end;
       end loop;
+
+      Drain (Self, Context);
    end Process_Events;
 
    --------------

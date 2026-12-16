@@ -7,12 +7,12 @@ acs: ["AC-06", "AC-07", "AC-09", "AC-10", "AC-12"]
 dod: "Test_Managers verifies peer order, Context identity, serial callbacks, Connected first and recovery after a full Manager."
 files_hint: ["source/network-generic_managers.adb", "testsuite/src/test_managers.adb", "testsuite/src/test_managers.ads", "testsuite/src/testsuite.adb"]
 file: "docs/features/network-server/tasks/admission.md"
-status: "todo"
+status: "done"
 blocks: ["T10", "T11", "T12"]
 owner: "TBD lead"
 estimate: "7h"
 context_budget: "M"
-step: ""
+step: "COMMIT"
 ---
 
 # T9 — Dispatch admission and failures through the matching server
@@ -166,8 +166,8 @@ No DB changes.
 
 ## Checklist
 
-- [ ] Revisit only stable listeners once per wait and route overload, accept errors and Adopt failures to their owner — `source/network-generic_managers.adb`.
-- [ ] After Adopt invoke Create_Listener once, install the complete Connected variant and drain new events — `source/network-generic_managers.adb`, `testsuite/src/test_managers.adb`, `testsuite/src/test_managers.ads`, `testsuite/src/testsuite.adb`.
+- [x] Revisit only stable listeners once per wait and route overload, accept errors and Adopt failures to their owner — `source/network-generic_managers.adb`.
+- [x] After Adopt invoke Create_Listener once, install the complete Connected variant and drain new events — `source/network-generic_managers.adb`, `testsuite/src/test_managers.adb`, `testsuite/src/test_managers.ads`, `testsuite/src/testsuite.adb`.
 
 ## Edge cases
 
@@ -179,5 +179,5 @@ No DB changes.
 
 ## Definition of Done
 
-- [ ] Test_Managers verifies peer order, Context identity, serial callbacks, Connected first and recovery after a full Manager.
-- [ ] Check the constraints above and run `alr build` and `alr -C testsuite/ run` without regressions.
+- [x] Test_Managers verifies peer order, Context identity, serial callbacks, Connected first and recovery after a full Manager.
+- [x] Check the constraints above and run `alr build` and `alr -C testsuite/ run` without regressions.
