@@ -60,6 +60,7 @@ package body Test_Managers is
       Port             : Natural := 0;
       Closed_At_Create : Natural := 0;
       Owner            : Natural := 0;
+      Received         : Ada.Streams.Stream_Element := 0;
       Callbacks        : Natural := 0;
       --  The number of Listener callbacks called
       Counts           : Callback_Counts := [others => 0];
@@ -209,9 +210,18 @@ package body Test_Managers is
    procedure Can_Read
      (Self    : in out Recording_Listener;
       Stream  : in out Network.Streams.Stream'Class;
-      Context : in out Test_Context) is
+      Context : in out Test_Context)
+   is
+      use Ada.Streams;
+
+      Data : Stream_Element_Array (1 .. 1);
+      Last : Stream_Element_Offset;
    begin
       Enter (Context, Can_Read);
+      Stream.Read (Data, Last);
+      if Last = 1 then
+         Context.Received := Data (1);
+      end if;
       Leave (Context);
    end Can_Read;
 
@@ -815,6 +825,11 @@ package body Test_Managers is
 
    procedure Test_Server_Failures (Op : in out Trendy_Test.Operation'Class) is
       use GNAT.Sockets;
+      use Ada.Streams;
+
+      Expected_Failures : Natural := 4;
+      Pending           : Socket_Type;
+      Last              : Stream_Element_Offset;
 
       Before   : constant Natural := Descriptor_Counters.Count;
       Manager  : Managers.Manager (6);
@@ -869,6 +884,20 @@ package body Test_Managers is
          Op.Assert (Context.Factories = [Round, Round]);
          Op.Assert (Context.Counts (Connected) = 2 * Round);
       end loop;
+
+      Create_Socket (Pending);
+      Connect_Socket (Pending, (Family_Inet, Loopback_Inet_Addr, Ports (1)));
+      for Value in Stream_Element range 1 .. 2 loop
+         Send_Socket (Clients (1), [1 => Value], Last);
+         Op.Assert (Last = 1);
+         Fail_Next (5);
+         Managers.Process_Events (Manager, Context, 0.1);
+         Expected_Failures := Expected_Failures + 1;
+         Op.Assert (Context.Counts (Failed) = Expected_Failures);
+         Op.Assert (Context.Owner = 1 and Context.Rejection.Value.Code = 9);
+         Op.Assert (Context.Received = Value);
+      end loop;
+      Close_Socket (Pending);
       Managers.Shutdown (Manager, Context);
       Op.Assert (not Context.Nested and Context.Counts (Closed) = 4);
       for Client of Clients loop

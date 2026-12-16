@@ -19,5 +19,6 @@ Update Status and Step after each implementation step. Record a blocking reason 
 | T13 | [Measure descriptor lifetime and overload recovery](recovery.md) | tests | TBD lead | 5h | T12 | done | COMMIT |
 | T14 | [Record Silver, regression and security evidence](verification.md) | docs | TBD lead | 5h | T10, T11, T13 | done | COMMIT |
 | T15 | [Verify reset isolation](reset-isolation.md) | tests | lead | — | T14 | done | COMMIT |
+| T16 | [Verify progress during accept failures](accept-progress.md) | tests | lead | — | T14 | done | COMMIT |
 
-**Total** 15 tasks including review follow-ups.
+**Total** 16 tasks including review follow-ups.
