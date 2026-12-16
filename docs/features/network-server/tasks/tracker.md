@@ -1,0 +1,22 @@
+# Tracker — network-server
+
+Update Status and Step after each implementation step. Record a blocking reason in Step when blocked.
+
+| # | Task | Layer | Owner | Estimate | Blocked by | Status | Step |
+|---|---|---|---|---|---|---|---|
+| T1 | [Map EADDRINUSE in the shared converter](address-in-use.md) | domain | TBD lead | 3h | — | todo | — |
+| T2 | [Adopt accepted descriptors into established connections](adopt.md) | infra | TBD lead | 5h | — | todo | — |
+| T3 | [Bind Linux listening and nonblocking accept operations](bindings.md) | infra | TBD lead | 5h | T1 | todo | — |
+| T4 | [Register level-triggered input for listening sockets](poll-mode.md) | infra | TBD lead | 4h | T3 | todo | — |
+| T5 | [Implement private listening socket ownership](listening-sockets.md) | infra | TBD lead | 6h | T4 | todo | — |
+| T6 | [Represent slot ownership and release each variant at shutdown](slot-lifecycle.md) | domain | TBD lead | 7h | T5 | todo | — |
+| T7 | [Register servers and transfer ownership only on success](listen.md) | ports | TBD lead | 6h | T6 | todo | — |
+| T8 | [Drain existing events before slot reuse](event-phases.md) | app | TBD lead | 4h | T7 | todo | — |
+| T9 | [Dispatch admission and failures through the matching server](admission.md) | app | TBD lead | 7h | T2, T8 | todo | — |
+| T10 | [Exercise admission failures and mixed shutdown](failure-paths.md) | tests | TBD lead | 6h | T9 | todo | — |
+| T11 | [Build the standalone SPARK echo server](echo-example.md) | app | TBD lead | 7h | T9 | todo | — |
+| T12 | [Verify shared Manager echo and half-close ordering](shared-echo.md) | tests | TBD lead | 6h | T9 | todo | — |
+| T13 | [Measure descriptor lifetime and overload recovery](recovery.md) | tests | TBD lead | 5h | T12 | todo | — |
+| T14 | [Record Silver, regression and security evidence](verification.md) | docs | TBD lead | 5h | T10, T11, T13 | todo | — |
+
+**Total** 14 tasks, 76 person-hours.
