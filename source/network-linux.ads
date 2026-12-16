@@ -119,6 +119,32 @@ is
    --  ENOBUFS, ENOMEM, EPROTONOSUPPORT. Assumes: a successful socket(2)
    --  returns a descriptor >= 0.
 
+   procedure Bind
+     (Socket  : Open_Descriptor;
+      Address : Network.Addresses.Address;
+      Code    : out Network.Errors.Operating_System_Code)
+   with Global => null;
+   --  Trusted bind(2) on an IPv4 socket. Preserve errno including EADDRINUSE.
+
+   procedure Listen
+     (Socket : Open_Descriptor;
+      Code   : out Network.Errors.Operating_System_Code)
+   with Global => null;
+   --  Trusted listen(2). The kernel caps the requested backlog.
+
+   procedure Accept_Peer
+     (Socket   : Open_Descriptor;
+      Incoming : out Descriptor;
+      Remote   : out Network.Addresses.Address;
+      Code     : out Network.Errors.Operating_System_Code)
+   with
+     Global => null,
+     Post => (if Code = 0 then Incoming in Open_Descriptor
+              else Incoming = No_Descriptor);
+   --  Trusted accept4(2) on a nonblocking IPv4 listener. Success yields
+   --  a new nonblocking close-on-exec socket and a host-order endpoint.
+   --  Try_Again means an empty queue. Other failures retain errno.
+
    procedure Connect
      (Socket  : Open_Descriptor;
       Address : Network.Addresses.Address;

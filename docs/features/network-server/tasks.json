@@ -58,7 +58,7 @@
         "testsuite/src/network-linux_tests.adb"
       ],
       "file": "docs/features/network-server/tasks/bindings.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T4",

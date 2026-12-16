@@ -280,6 +280,44 @@ package body Network.Linux_Tests is
       Code   : Network.Errors.Operating_System_Code;
    begin
       Op.Register (Parallelize => False);
+      declare
+         Address : constant Network.Addresses.Address :=
+           Loopback (Network.Addresses.Port_Number (Loopback_Peers.Unused_Port));
+
+         Client, Incoming : Network.Linux.Descriptor;
+         Remote : Network.Addresses.Address;
+         use type Network.Addresses.IPv4_Octets;
+         use type Network.Addresses.Address_Number;
+      begin
+         Network.Linux.Open_Socket (Socket, Code);
+         Network.Linux.Accept_Peer (Socket, Incoming, Remote, Code);
+         Op.Assert (Code = 22);
+         Network.Linux.Bind (Socket, Address, Code);
+         Op.Assert (Code = 0);
+         Network.Linux.Listen (Socket, Code);
+         Op.Assert (Code = 0);
+         Network.Linux.Open_Socket (Client, Code);
+         Network.Linux.Bind (Client, Address, Code);
+         Op.Assert (Code = 98);
+         Network.Linux.Close (Client, Code);
+         Network.Linux.Accept_Peer (Socket, Incoming, Remote, Code);
+         Op.Assert (Code = Network.Linux.Try_Again);
+         Open_And_Connect (Op, Client, Address.Port);
+         for Attempt in 1 .. Attempts loop
+            Network.Linux.Accept_Peer (Socket, Incoming, Remote, Code);
+            exit when Code /= Network.Linux.Try_Again;
+            delay 0.001;
+         end loop;
+         Op.Assert (Code = 0 and Remote.Host = Address.Host);
+         Op.Assert (Remote.Port /= Address.Port);
+         Op.Assert (Control (Incoming, F_GETFD) mod 2 = FD_CLOEXEC);
+         Op.Assert (Control (Incoming, F_GETFL) / O_NONBLOCK mod 2 = 1);
+         Network.Linux.Close (Incoming, Code);
+         Network.Linux.Close (Client, Code);
+         Network.Linux.Close (Socket, Code);
+         Op.Assert (Descriptor_Counters.Count = Before);
+      end;
+
 
       Network.Linux.Open_Socket (Socket, Code);
       Op.Assert (Code = 0);

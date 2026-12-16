@@ -7,12 +7,12 @@ acs: ["AC-03", "AC-06", "AC-10"]
 dod: "Network.Linux_Tests checks bind conflict, empty queue, real failure and a loopback peer endpoint."
 files_hint: ["source/network-linux.ads", "source/network-linux.adb", "testsuite/src/network-linux_tests.adb"]
 file: "docs/features/network-server/tasks/bindings.md"
-status: "todo"
+status: "done"
 blocks: ["T4"]
 owner: "TBD lead"
 estimate: "5h"
 context_budget: "M"
-step: ""
+step: "COMMIT"
 ---
 
 # T3 — Bind Linux listening and nonblocking accept operations
@@ -110,8 +110,8 @@ Internal — no API surface.
 
 ## Checklist
 
-- [ ] Add bind, listen and nonblocking accept bindings with documented Trusted contracts — `source/network-linux.adb`.
-- [ ] Decode peer octets and port in host order and preserve errno on failure — `source/network-linux.ads`, `source/network-linux.adb`, `testsuite/src/network-linux_tests.adb`.
+- [x] Add bind, listen and nonblocking accept bindings with documented Trusted contracts — `source/network-linux.adb`.
+- [x] Decode peer octets and port in host order and preserve errno on failure — `source/network-linux.ads`, `source/network-linux.adb`, `testsuite/src/network-linux_tests.adb`.
 
 ## Edge cases
 
@@ -121,5 +121,5 @@ Internal — no API surface.
 
 ## Definition of Done
 
-- [ ] Network.Linux_Tests checks bind conflict, empty queue, real failure and a loopback peer endpoint.
-- [ ] Check the constraints above and run `alr build` and `alr -C testsuite/ run` without regressions.
+- [x] Network.Linux_Tests checks bind conflict, empty queue, real failure and a loopback peer endpoint.
+- [x] Check the constraints above and run `alr build` and `alr -C testsuite/ run` without regressions.
