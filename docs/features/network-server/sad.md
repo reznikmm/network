@@ -274,6 +274,111 @@ sequenceDiagram
     Lib-->>Host: Manager closed and reusable
 ```
 
+### 6.4 Listen result and ownership
+
+The client is the host application, the service is the library and the external system is the operating system. Each call returns before the application needs to process events (US-01, US-04, AC-01–05, AC-13).
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant S as Service
+    participant X as External system
+    Note over C,S: Start with an open Manager and a caller-owned Server_Listener per attempt
+    loop For each Listen attempt
+        C->>S: Listen on an address and port with a Server_Listener
+        alt Invalid numeric IPv4 endpoint or port zero
+            S-->>C: Return Invalid_Address with operating system code zero
+        else Valid endpoint and no free slot
+            S-->>C: Return Resources_Exhausted
+        else Valid endpoint and a free slot
+            S->>X: Open, bind, listen and register, stopping at the first error
+            alt Registration succeeds
+                X-->>S: Confirm registration
+                S->>S: Assign one slot and take ownership of the Server_Listener
+                S-->>C: Clear the owning reference and return success without waiting for a peer
+                Note over C,S: The old reference no longer grants access
+            else Bind reports an exclusively occupied endpoint
+                X-->>S: Report the operating system error
+                S->>X: Close the new socket
+                S-->>C: Return Address_In_Use with the original code
+            else Other setup failure
+                X-->>S: Report the setup error
+                S->>X: Release any resources acquired by this attempt
+                S-->>C: Return the setup error
+            end
+        end
+        Note over C,S: On failure the caller retains ownership. No callback runs and no new slot or socket remains.
+    end
+    Note over C,S: With two free slots, two successes keep both listeners active. A third valid attempt returns Resources_Exhausted.
+```
+
+### 6.5 Loopback echo and half-close
+
+Both Listeners run in the same application. Each callback returns before the next begins. The loop groups work across calls to Process_Events without prescribing which endpoint becomes ready first (US-02, US-04, AC-06–08, AC-11–12, AC-15).
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant S as Service
+    Note over C,S: Start after registration of the accepted socket in the shared Manager (§6.1)
+    S->>C: Call the matching factory once with remote IPv4 address, port and Context
+    C-->>S: Supply a fresh non-null Listener
+    S->>C: Deliver Connected first with both Stream directions open
+    C-->>S: Return from Connected
+    loop While either connection remains open
+        C->>S: Drive Process_Events
+        alt A direction is ready
+            S->>C: Deliver Can_Read or Can_Write for an open direction
+            C->>S: Send known nonempty bytes, echo received bytes in order or drain replies while sending
+            S-->>C: Report the actual byte count
+            C-->>S: Retain unsent bytes and return from the callback
+        else An endpoint finishes sending during a callback
+            S->>C: Dispatch the callback that completes sending
+            C->>S: Close output after the last request byte or after input ends and all echoes are sent
+            S-->>C: Return immediately with input unaffected
+            C-->>S: Finish the callback
+            S->>C: Deliver Output_Closed once
+            C-->>S: Return from Output_Closed
+        else The peer ends output and all input has been read
+            S->>C: Deliver Input_Closed once without error
+            C-->>S: Return without discarding pending output
+        end
+        opt Both directions of a connection have closed
+            S->>C: Deliver Closed once as the final event
+            C-->>S: Return from Closed
+            S->>S: Release that Listener and its slot
+        end
+    end
+    Note over C,S: Never deliver readiness for a closed direction
+    C->>C: Compare the complete reply with the original payload byte for byte
+    Note over C,S: Both connections closed cleanly. The reply has identical length, content and order.
+```
+
+### 6.6 Client regression run
+
+The testsuite acts as the client of the extended library. The maintainer runs `alr -C testsuite/ run` from the repository root and checks the report against the original client expectations (US-06, AC-16).
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant S as Service
+    Note over C,S: Start with server support enabled and all existing client scenarios registered
+    loop For each existing client scenario
+        C->>S: Exercise the original client operations
+        S-->>C: Return results and deliver applicable events
+        C->>C: Compare observations with the unchanged expectations
+        alt Expected behavior including expected failures
+            C->>C: Count the scenario as passed
+        else Unexpected result or event sequence
+            C->>C: Record the failed scenario in the test results
+        end
+    end
+    C->>C: Print the test report
+    Note over C,S: AC-16 passes only if every original client scenario ran and passed
+```
+
+**Static verification (AC-17).** Silver proof runs outside the execution of the scenarios. Check the library and echo server proof reports separately. Both must show zero unproved runtime checks.
+
 ## 7. Deployment view
 
 **Topology**
