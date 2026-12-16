@@ -181,6 +181,22 @@ package Network.Generic_Managers with SPARK_Mode is
      Ada.Unchecked_Deallocation
        (Server_Listener'Class, Server_Listener_Access);
 
+   procedure Listen
+     (Self     : in out Open_Manager;
+      Address  : String;
+      Server   : in out Server_Listener_Access;
+      Error    : out Network.Errors.Optional_Error)
+   with
+     Global => null,
+     Pre    => Server /= null and not Error'Constrained,
+     Post   =>
+       (if Error.Is_Error then Server /= null else Server = null)
+       and (if Error.Is_Error
+              and then Error.Value.Kind = Network.Errors.Invalid_Address
+            then Error.Value.Code = 0);
+   --  Register a numeric IPv4 endpoint. Only success transfers Server.
+   --  Each listening socket occupies one slot until Shutdown.
+
    procedure Process_Events
      (Self    : in out Open_Manager;
       Context : in out Generic_Managers.Context;

@@ -37,4 +37,6 @@ package Test_Managers is
    --  error, frees every Listener and closes every descriptor; Initialize
    --  then succeeds again (AC-18)
 
+   procedure Test_Listen (Op : in out Trendy_Test.Operation'Class);
+
 end Test_Managers;

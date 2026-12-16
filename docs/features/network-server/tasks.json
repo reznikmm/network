@@ -148,7 +148,7 @@
         "testsuite/src/test_managers.adb"
       ],
       "file": "docs/features/network-server/tasks/listen.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T8",

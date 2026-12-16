@@ -6,6 +6,7 @@ with Ada.Calendar;
 with Ada.Streams;
 
 with GNAT.Sockets;
+with Interfaces.C;
 
 with Descriptor_Counters;
 with Loopback_Peers;
@@ -14,6 +15,9 @@ with Network.Generic_Managers;
 with Network.Streams;
 
 package body Test_Managers is
+
+   procedure Fail_Next (Operation : Interfaces.C.int)
+   with Import, Convention => C, External_Name => "fail_next";
 
    use type Network.Errors.Error_Kind;
    use type Network.Errors.Operating_System_Code;
@@ -627,5 +631,57 @@ package body Test_Managers is
    begin
       return "127.0.0.1:" & Image (Image'First + 1 .. Image'Last);
    end Text;
+
+   procedure Test_Listen (Op : in out Trendy_Test.Operation'Class) is
+      Before : constant Natural := Descriptor_Counters.Count;
+      Address : constant String := Text (Loopback_Peers.Unused_Port);
+
+      Manager : Managers.Manager (2);
+      Context : Test_Context;
+      Error : Network.Errors.Optional_Error;
+      Server : Managers.Server_Listener_Access := new Recording_Server;
+
+      procedure Expect_Error
+        (Endpoint : String;
+         Kind : Network.Errors.Error_Kind;
+         Code : Network.Errors.Operating_System_Code;
+         Fault : Interfaces.C.int := 0)
+      is
+         Original : constant Managers.Server_Listener_Access := Server;
+         Count : constant Natural := Descriptor_Counters.Count;
+      begin
+         Fail_Next (Fault);
+         Managers.Listen (Manager, Endpoint, Server, Error);
+         Op.Assert (Error.Is_Error and then Error.Value.Kind = Kind);
+         Op.Assert (Error.Value.Code = Code and Server = Original);
+         Op.Assert (Descriptor_Counters.Count = Count);
+         Op.Assert (Context.Callbacks = 0);
+      end Expect_Error;
+   begin
+      Op.Register (Parallelize => False);
+      Managers.Initialize (Manager, Error);
+      for Fault in Interfaces.C.int range 1 .. 3 loop
+         Expect_Error (Address, Network.Errors.Resources_Exhausted, 24, Fault);
+         Op.Assert (not Managers.Holds_Listeners (Manager));
+      end loop;
+      Managers.Listen (Manager, Address, Server, Error);
+      Op.Assert (not Error.Is_Error and Server = null);
+      Op.Assert (Managers.Holds_Listeners (Manager));
+      Server := new Recording_Server;
+      Expect_Error (Address, Network.Errors.Address_In_Use, 98);
+      Managers.Listen
+        (Manager, Text (Loopback_Peers.Unused_Port), Server, Error);
+      Op.Assert (not Error.Is_Error and Server = null);
+      Server := new Recording_Server;
+      Expect_Error ("127.0.0.1:0", Network.Errors.Invalid_Address, 0);
+      Expect_Error (Address, Network.Errors.Resources_Exhausted, 0);
+      Managers.Shutdown (Manager, Context);
+      Op.Assert (not Managers.Holds_Listeners (Manager));
+      Managers.Initialize (Manager, Error);
+      Managers.Listen (Manager, Address, Server, Error);
+      Op.Assert (not Error.Is_Error and Server = null);
+      Managers.Shutdown (Manager, Context);
+      Op.Assert (Descriptor_Counters.Count = Before);
+   end Test_Listen;
 
 end Test_Managers;

@@ -10,7 +10,7 @@ Update Status and Step after each implementation step. Record a blocking reason 
 | T4 | [Register level-triggered input for listening sockets](poll-mode.md) | infra | TBD lead | 4h | T3 | done | COMMIT |
 | T5 | [Implement private listening socket ownership](listening-sockets.md) | infra | TBD lead | 6h | T4 | done | COMMIT |
 | T6 | [Represent slot ownership and release each variant at shutdown](slot-lifecycle.md) | domain | TBD lead | 7h | T5 | done | COMMIT |
-| T7 | [Register servers and transfer ownership only on success](listen.md) | ports | TBD lead | 6h | T6 | todo | — |
+| T7 | [Register servers and transfer ownership only on success](listen.md) | ports | TBD lead | 6h | T6 | done | COMMIT |
 | T8 | [Drain existing events before slot reuse](event-phases.md) | app | TBD lead | 4h | T7 | todo | — |
 | T9 | [Dispatch admission and failures through the matching server](admission.md) | app | TBD lead | 7h | T2, T8 | todo | — |
 | T10 | [Exercise admission failures and mixed shutdown](failure-paths.md) | tests | TBD lead | 6h | T9 | todo | — |

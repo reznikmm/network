@@ -63,16 +63,30 @@ is
    -- Connect --
    -------------
 
-   procedure Connect
-     (Self     : in out Open_Manager;
-      Address  : String;
-      Listener : in out Listener_Access;
-      Error    : out Network.Errors.Optional_Error)
+   procedure Prepare
+     (Self      : Manager;
+      Address   : String;
+      Value     : out Network.Addresses.Address;
+      Free_Slot : out Natural;
+      Error     : out Network.Errors.Optional_Error)
+   with
+     Pre => not Error'Constrained,
+     Post =>
+       (if Error.Is_Error
+        then Error.Value.Code = 0
+        else Free_Slot in Self.Slots'Range
+          and then Self.Slots (Free_Slot).Kind = Available);
+
+   procedure Prepare
+     (Self      : Manager;
+      Address   : String;
+      Value     : out Network.Addresses.Address;
+      Free_Slot : out Natural;
+      Error     : out Network.Errors.Optional_Error)
    is
-      Value     : Network.Addresses.Address;
-      Valid     : Boolean;
-      Free_Slot : Natural := 0;
+      Valid : Boolean;
    begin
+      Free_Slot := 0;
       Network.Addresses.Parse (Address, Value, Valid);
 
       if not Valid then
@@ -96,6 +110,44 @@ is
            (Is_Error => True,
             Value    =>
               (Kind => Network.Errors.Resources_Exhausted, Code => 0));
+         return;
+      end if;
+
+      Error := Network.Errors.No_Error;
+   end Prepare;
+
+   procedure Listen
+     (Self     : in out Open_Manager;
+      Address  : String;
+      Server   : in out Server_Listener_Access;
+      Error    : out Network.Errors.Optional_Error)
+   is
+      Value : Network.Addresses.Address;
+      Free_Slot : Natural;
+      Socket : Network.Listening_Sockets.Socket;
+   begin
+      Prepare (Self, Address, Value, Free_Slot, Error);
+      if not Error.Is_Error then
+         Network.Listening_Sockets.Open
+           (Socket, Value, Self.Poll, Free_Slot, Error);
+         if not Error.Is_Error then
+            Self.Slots (Free_Slot) := (Listening, Server, Socket);
+            Server := null;
+         end if;
+      end if;
+   end Listen;
+
+   procedure Connect
+     (Self     : in out Open_Manager;
+      Address  : String;
+      Listener : in out Listener_Access;
+      Error    : out Network.Errors.Optional_Error)
+   is
+      Value     : Network.Addresses.Address;
+      Free_Slot : Natural;
+   begin
+      Prepare (Self, Address, Value, Free_Slot, Error);
+      if Error.Is_Error then
          return;
       end if;
 

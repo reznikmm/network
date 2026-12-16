@@ -7,12 +7,12 @@ acs: ["AC-01", "AC-02", "AC-03", "AC-04", "AC-05", "AC-13"]
 dod: "Test_Managers checks both live registrations, every setup outcome, null on success, unchanged owner on failure and exactly one release per server."
 files_hint: ["source/network-generic_managers.ads", "source/network-generic_managers.adb", "testsuite/src/test_managers.adb"]
 file: "docs/features/network-server/tasks/listen.md"
-status: "todo"
+status: "done"
 blocks: ["T8"]
 owner: "TBD lead"
 estimate: "6h"
 context_budget: "M"
-step: ""
+step: "COMMIT"
 ---
 
 # T7 — Register servers and transfer ownership only on success
@@ -171,8 +171,8 @@ No DB changes.
 
 ## Checklist
 
-- [ ] Implement Listen with Parse before capacity lookup and commit the Listening variant only after registration — `source/network-generic_managers.adb`.
-- [ ] Exercise two endpoints, caller references, Holds_Listeners, rollback, shutdown and reinitialization — `source/network-generic_managers.ads`, `source/network-generic_managers.adb`, `testsuite/src/test_managers.adb`.
+- [x] Implement Listen with Parse before capacity lookup and commit the Listening variant only after registration — `source/network-generic_managers.adb`.
+- [x] Exercise two endpoints, caller references, Holds_Listeners, rollback, shutdown and reinitialization — `source/network-generic_managers.ads`, `source/network-generic_managers.adb`, `testsuite/src/test_managers.adb`.
 
 ## Edge cases
 
@@ -182,5 +182,5 @@ No DB changes.
 
 ## Definition of Done
 
-- [ ] Test_Managers checks both live registrations, every setup outcome, null on success, unchanged owner on failure and exactly one release per server.
-- [ ] Check the constraints above and run `alr build` and `alr -C testsuite/ run` without regressions.
+- [x] Test_Managers checks both live registrations, every setup outcome, null on success, unchanged owner on failure and exactly one release per server.
+- [x] Check the constraints above and run `alr build` and `alr -C testsuite/ run` without regressions.
