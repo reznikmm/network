@@ -1,0 +1,374 @@
+{
+  "slug": "network-server",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Map EADDRINUSE in the shared converter",
+      "layer": "domain",
+      "deps": [],
+      "acs": [
+        "AC-03",
+        "AC-16"
+      ],
+      "dod": "Test_Errors and Network.Linux_Tests verify the new kind, original code and nonempty description and all original client scenarios pass.",
+      "files_hint": [
+        "source/network-errors.ads",
+        "source/network-errors.adb",
+        "source/network-linux.ads",
+        "testsuite/src/test_errors.adb",
+        "testsuite/src/network-linux_tests.adb"
+      ],
+      "file": "docs/features/network-server/tasks/address-in-use.md",
+      "status": "done"
+    },
+    {
+      "id": "T2",
+      "title": "Adopt accepted descriptors into established connections",
+      "layer": "infra",
+      "deps": [],
+      "acs": [
+        "AC-07",
+        "AC-10"
+      ],
+      "dod": "Network.Connection_Tests verifies first event, open directions and descriptor counts after failed registration.",
+      "files_hint": [
+        "source/network-connections.ads",
+        "source/network-connections.adb",
+        "testsuite/src/network-connection_tests.adb"
+      ],
+      "file": "docs/features/network-server/tasks/adopt.md",
+      "status": "done"
+    },
+    {
+      "id": "T3",
+      "title": "Bind Linux listening and nonblocking accept operations",
+      "layer": "infra",
+      "deps": [
+        "T1"
+      ],
+      "acs": [
+        "AC-03",
+        "AC-06",
+        "AC-10"
+      ],
+      "dod": "Network.Linux_Tests checks bind conflict, empty queue, real failure and a loopback peer endpoint.",
+      "files_hint": [
+        "source/network-linux.ads",
+        "source/network-linux.adb",
+        "testsuite/src/network-linux_tests.adb"
+      ],
+      "file": "docs/features/network-server/tasks/bindings.md",
+      "status": "done"
+    },
+    {
+      "id": "T4",
+      "title": "Register level-triggered input for listening sockets",
+      "layer": "infra",
+      "deps": [
+        "T3"
+      ],
+      "acs": [
+        "AC-06",
+        "AC-10"
+      ],
+      "dod": "Network.Poll_Tests demonstrates repeated listening readiness and unchanged edge behavior for data sockets.",
+      "files_hint": [
+        "source/network-linux.ads",
+        "source/network-linux.adb",
+        "source/network-polls.ads",
+        "source/network-polls.adb",
+        "testsuite/src/network-poll_tests.adb"
+      ],
+      "file": "docs/features/network-server/tasks/poll-mode.md",
+      "status": "done"
+    },
+    {
+      "id": "T5",
+      "title": "Implement private listening socket ownership",
+      "layer": "infra",
+      "deps": [
+        "T4"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-03",
+        "AC-04",
+        "AC-10"
+      ],
+      "dod": "Network.Linux_Tests checks setup rollback, successful accept, would-block and close against descriptor baselines.",
+      "files_hint": [
+        "source/network-listening_sockets.ads",
+        "source/network-listening_sockets.adb",
+        "testsuite/src/network-linux_tests.adb"
+      ],
+      "file": "docs/features/network-server/tasks/listening-sockets.md",
+      "status": "done"
+    },
+    {
+      "id": "T6",
+      "title": "Represent slot ownership and release each variant at shutdown",
+      "layer": "domain",
+      "deps": [
+        "T5"
+      ],
+      "acs": [
+        "AC-12",
+        "AC-14",
+        "AC-16"
+      ],
+      "dod": "Test_Managers covers rejection, establishment, shutdown and reuse and the concrete Manager proof passes before Listen creates live server slots.",
+      "files_hint": [
+        "source/network-generic_managers.ads",
+        "source/network-generic_managers.adb",
+        "source/network-proof_instantiation.ads",
+        "testsuite/src/test_managers.adb"
+      ],
+      "file": "docs/features/network-server/tasks/slot-lifecycle.md",
+      "status": "done"
+    },
+    {
+      "id": "T7",
+      "title": "Register servers and transfer ownership only on success",
+      "layer": "ports",
+      "deps": [
+        "T6"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-02",
+        "AC-03",
+        "AC-04",
+        "AC-05",
+        "AC-13"
+      ],
+      "dod": "Test_Managers checks both live registrations, every setup outcome, null on success, unchanged owner on failure and exactly one release per server.",
+      "files_hint": [
+        "source/network-generic_managers.ads",
+        "source/network-generic_managers.adb",
+        "testsuite/src/test_managers.adb"
+      ],
+      "file": "docs/features/network-server/tasks/listen.md",
+      "status": "done"
+    },
+    {
+      "id": "T8",
+      "title": "Drain existing events before slot reuse",
+      "layer": "app",
+      "deps": [
+        "T7"
+      ],
+      "acs": [
+        "AC-12",
+        "AC-16"
+      ],
+      "dod": "Test_Managers checks callback depth and pending work with multiple connections and all client scenarios pass.",
+      "files_hint": [
+        "source/network-generic_managers.adb",
+        "testsuite/src/test_managers.adb"
+      ],
+      "file": "docs/features/network-server/tasks/event-phases.md",
+      "status": "done"
+    },
+    {
+      "id": "T9",
+      "title": "Dispatch admission and failures through the matching server",
+      "layer": "app",
+      "deps": [
+        "T2",
+        "T8"
+      ],
+      "acs": [
+        "AC-06",
+        "AC-07",
+        "AC-09",
+        "AC-10",
+        "AC-12"
+      ],
+      "dod": "Test_Managers verifies peer order, Context identity, serial callbacks, Connected first and recovery after a full Manager.",
+      "files_hint": [
+        "source/network-generic_managers.adb",
+        "testsuite/src/test_managers.adb",
+        "testsuite/src/test_managers.ads",
+        "testsuite/src/testsuite.adb"
+      ],
+      "file": "docs/features/network-server/tasks/admission.md",
+      "status": "done"
+    },
+    {
+      "id": "T10",
+      "title": "Exercise admission failures and mixed shutdown",
+      "layer": "tests",
+      "deps": [
+        "T9"
+      ],
+      "acs": [
+        "AC-09",
+        "AC-10",
+        "AC-12",
+        "AC-14"
+      ],
+      "dod": "Test_Failures checks original codes, progress and single close and Test_Closes verifies final callbacks, exact releases and reuse.",
+      "files_hint": [
+        "testsuite/src/test_failures.adb",
+        "testsuite/src/test_closes.adb",
+        "testsuite/src/test_failures.ads",
+        "testsuite/src/test_closes.ads",
+        "testsuite/src/testsuite.adb"
+      ],
+      "file": "docs/features/network-server/tasks/failure-paths.md",
+      "status": "done"
+    },
+    {
+      "id": "T11",
+      "title": "Build the standalone SPARK echo server",
+      "layer": "app",
+      "deps": [
+        "T9"
+      ],
+      "acs": [
+        "AC-08",
+        "AC-17"
+      ],
+      "dod": "The tcp_echo_server loopback smoke test returns the exact request through half-close and the example passes Silver.",
+      "files_hint": [
+        "examples/tcp_echo_server/"
+      ],
+      "file": "docs/features/network-server/tasks/echo-example.md",
+      "status": "done"
+    },
+    {
+      "id": "T12",
+      "title": "Verify shared Manager echo and half-close ordering",
+      "layer": "tests",
+      "deps": [
+        "T9"
+      ],
+      "acs": [
+        "AC-07",
+        "AC-08",
+        "AC-11",
+        "AC-12",
+        "AC-15"
+      ],
+      "dod": "Test_End_To_End passes 100 consecutive exchanges and a deterministic 16 MiB comparison with one final Closed per endpoint.",
+      "files_hint": [
+        "testsuite/src/test_end_to_end.adb",
+        "testsuite/src/test_end_to_end.ads",
+        "testsuite/src/testsuite.adb"
+      ],
+      "file": "docs/features/network-server/tasks/shared-echo.md",
+      "status": "done"
+    },
+    {
+      "id": "T13",
+      "title": "Measure descriptor lifetime and overload recovery",
+      "layer": "tests",
+      "deps": [
+        "T12"
+      ],
+      "acs": [
+        "AC-08",
+        "AC-09",
+        "AC-15"
+      ],
+      "dod": "Test_Stress records zero descriptor growth over 1000 cycles and 100 consecutive recoveries at baseline counts.",
+      "files_hint": [
+        "testsuite/src/test_stress.adb",
+        "testsuite/src/test_stress.ads",
+        "testsuite/src/testsuite.adb"
+      ],
+      "file": "docs/features/network-server/tasks/recovery.md",
+      "status": "done"
+    },
+    {
+      "id": "T14",
+      "title": "Record Silver, regression and security evidence",
+      "layer": "docs",
+      "deps": [
+        "T10",
+        "T11",
+        "T13"
+      ],
+      "acs": [
+        "AC-16",
+        "AC-17"
+      ],
+      "dod": "The client regression suite and separate Silver reports support evidence of 17 passing criteria, unchanged client results, all seven measured targets met and a completed security review.",
+      "files_hint": [
+        "docs/features/network-server/verification.md"
+      ],
+      "file": "docs/features/network-server/tasks/verification.md",
+      "status": "done"
+    },
+    {
+      "id": "T15",
+      "title": "Verify reset isolation",
+      "layer": "tests",
+      "deps": [
+        "T14"
+      ],
+      "acs": [
+        "AC-08"
+      ],
+      "dod": "Reset a second accepted peer during an echo and verify payload, clean EOF and release.",
+      "files_hint": [
+        "testsuite/src/server_scenarios.adb"
+      ],
+      "file": "docs/features/network-server/tasks/reset-isolation.md",
+      "status": "done"
+    },
+    {
+      "id": "T16",
+      "title": "Verify progress during accept failures",
+      "layer": "tests",
+      "deps": [
+        "T14"
+      ],
+      "acs": [
+        "AC-10"
+      ],
+      "dod": "Read a distinct byte and report one failure per wait on a ready server.",
+      "files_hint": [
+        "testsuite/src/test_managers.adb"
+      ],
+      "file": "docs/features/network-server/tasks/accept-progress.md",
+      "status": "done"
+    },
+    {
+      "id": "T17",
+      "title": "Report fatal echo server errors",
+      "layer": "app",
+      "deps": [
+        "T14"
+      ],
+      "acs": [
+        "AC-17"
+      ],
+      "dod": "Report the failing operation and code after cleanup and exit unsuccessfully on a busy port.",
+      "files_hint": [
+        "examples/tcp_echo_server/smoke.py",
+        "examples/tcp_echo_server/src/tcp_echo_server.adb"
+      ],
+      "file": "docs/features/network-server/tasks/echo-errors.md",
+      "status": "done"
+    },
+    {
+      "id": "T18",
+      "title": "Document the listener factory contract",
+      "layer": "docs",
+      "deps": [
+        "T17"
+      ],
+      "acs": [
+        "AC-06",
+        "AC-14"
+      ],
+      "dod": "Document normal return, fresh ownership, storage capacity and descriptor leak risk on Create_Listener and verify the example factory with GNATprove.",
+      "files_hint": [
+        "source/network-generic_managers.ads"
+      ],
+      "file": "docs/features/network-server/tasks/factory-contract.md",
+      "status": "done"
+    }
+  ]
+}

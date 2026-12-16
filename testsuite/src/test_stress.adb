@@ -9,6 +9,7 @@ with GNAT.Sockets;
 
 with Descriptor_Counters;
 with Loopback_Peers;
+with Server_Scenarios;
 with Network.Errors;
 with Network.Generic_Managers;
 with Network.Streams;
@@ -585,5 +586,11 @@ package body Test_Stress is
    begin
       return "127.0.0.1:" & Image (Image'First + 1 .. Image'Last);
    end Text;
+
+   procedure Test_Server_Recovery (Op : in out Trendy_Test.Operation'Class) is
+   begin
+      Op.Register (Parallelize => False);
+      Server_Scenarios.Recover (Op, Cycles => 1_000, Overloads => 100);
+   end Test_Server_Recovery;
 
 end Test_Stress;

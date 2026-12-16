@@ -9,6 +9,7 @@ with GNAT.Sockets;
 with Descriptor_Counters;
 with Example_Clients;
 with Loopback_Peers;
+with Server_Scenarios;
 
 package body Test_End_To_End is
 
@@ -78,5 +79,14 @@ package body Test_End_To_End is
       Loopback_Peers.Stop (Peer);
       Op.Assert (Descriptor_Counters.Count = Before);
    end Test_Echo_Then_End;
+
+   procedure Test_Shared_Echo (Op : in out Trendy_Test.Operation'Class) is
+   begin
+      Op.Register (Parallelize => False);
+      for Round in 1 .. 100 loop
+         Server_Scenarios.Exchange (Op, Size => 257);
+      end loop;
+      Server_Scenarios.Exchange (Op, Size => 2**24);
+   end Test_Shared_Echo;
 
 end Test_End_To_End;

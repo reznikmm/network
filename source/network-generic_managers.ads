@@ -10,6 +10,7 @@ with Network.Streams;
 
 private with Network.Connections;
 private with Network.Polls;
+private with Network.Listening_Sockets;
 
 generic
    type Context (<>) is limited private;
@@ -96,8 +97,11 @@ package Network.Generic_Managers with SPARK_Mode is
    ---------------
 
    type Manager (Capacity : Positive) is limited private
-   with Preelaborable_Initialization;
-   --  Capacity is the number of slots, one per connection (ADR-0001).
+   with
+     Preelaborable_Initialization,
+     Default_Initial_Condition =>
+       not Is_Open (Manager) and not Holds_Listeners (Manager);
+   --  Capacity is the number of slots, one per socket (ADR-0001).
    --  A new Manager is closed and holds no Listener. A Manager object may
    --  be declared in a preelaborated unit.
 
@@ -106,8 +110,7 @@ package Network.Generic_Managers with SPARK_Mode is
 
    function Holds_Listeners (Self : Manager) return Boolean
    with Global => null;
-   --  True while any slot owns a Listener. Lets client code prove that no
-   --  Listener leaks when a Manager goes out of scope.
+   --  True while a slot owns a server or connection listener.
 
    subtype Open_Manager is Manager
    with Dynamic_Predicate => Is_Open (Open_Manager);
@@ -150,6 +153,61 @@ package Network.Generic_Managers with SPARK_Mode is
    --  the Listener, no slot is taken, no descriptor stays open, and the
    --  Listener receives no event (spec AC-02, AC-02b, AC-03).
 
+   type Octet is range 0 .. 255;
+
+   type IPv4_Octets is array (1 .. 4) of Octet;
+
+   type Port_Number is range 1 .. 65_535;
+
+   type Server_Listener is limited interface;
+   --  Each registration owns one server. Its callbacks run serially
+   --  during Process_Events, sharing Context with connection callbacks.
+
+   type Server_Listener_Access is access Server_Listener'Class;
+
+   procedure Create_Listener
+     (Self           : in out Server_Listener;
+      Remote_Address : IPv4_Octets;
+      Remote_Port    : Port_Number;
+      Context        : in out Generic_Managers.Context;
+      Listener       : out Listener_Access)
+   is abstract
+   with Global => null, Post'Class => Listener /= null;
+   --  After successful registration, return normally and transfer ownership
+   --  of a fresh listener to the manager. Provide sufficient storage for the
+   --  configured capacity. An escaping exception can leak the accepted socket
+   --  descriptor. Remote_Address is in written order. Connected follows with
+   --  both directions open.
+
+   procedure Accept_Failed
+     (Self    : in out Server_Listener;
+      Error   : Network.Errors.Error;
+      Context : in out Generic_Managers.Context)
+   is abstract
+   with Global => null;
+
+   --  Free a server retained by the caller after a failed Listen.
+   procedure Free is new
+     Ada.Unchecked_Deallocation
+       (Server_Listener'Class,
+        Server_Listener_Access);
+
+   procedure Listen
+     (Self    : in out Open_Manager;
+      Address : String;
+      Server  : in out Server_Listener_Access;
+      Error   : out Network.Errors.Optional_Error)
+   with
+     Global => null,
+     Pre    => Server /= null and not Error'Constrained,
+     Post   =>
+       (if Error.Is_Error then Server /= null else Server = null)
+       and (if Error.Is_Error
+              and then Error.Value.Kind = Network.Errors.Invalid_Address
+            then Error.Value.Code = 0);
+   --  Register a numeric IPv4 endpoint. Only success transfers Server.
+   --  Each listening socket occupies one slot until Shutdown.
+
    procedure Process_Events
      (Self    : in out Open_Manager;
       Context : in out Generic_Managers.Context;
@@ -166,32 +224,43 @@ package Network.Generic_Managers with SPARK_Mode is
      Global => null,
      Pre    => Is_Open (Self),
      Post   => not Is_Open (Self) and not Holds_Listeners (Self);
-   --  Ends every connection, frees every Listener, closes every descriptor
+   --  Ends connections, frees servers and listeners, closes each descriptor
    --  and the epoll set; the Manager may be opened again (spec AC-18).
 
 private
 
-   use type Network.Connections.Connection_State;
+   type Slot_Kind is (Available, Listening, Connecting, Connected);
 
-   type Slot is record
-      Listener   : Listener_Access;
-      --  The owned Listener; null when the slot is free
-      Connection : Network.Connections.Connection;
+   type Slot (Kind : Slot_Kind := Available) is record
+      case Kind is
+         when Available =>
+            null;
+
+         when Listening =>
+            Server : Server_Listener_Access;
+            Socket : Network.Listening_Sockets.Socket;
+
+         when Connecting | Connected =>
+            Listener   : Listener_Access;
+            Connection : Network.Connections.Connection;
+      end case;
    end record
    with
      Predicate =>
-       (if Slot.Listener = null
-        then
-          Network.Connections.State (Slot.Connection)
-          = Network.Connections.Closed);
-   --  One connection and its Listener (ADR-0001)
+       (case Slot.Kind is
+          when Available              => True,
+          when Listening              =>
+            Slot.Server /= null
+            and Network.Listening_Sockets.Is_Open (Slot.Socket),
+          when Connecting | Connected => Slot.Listener /= null);
 
    type Slot_Array is array (Positive range <>) of Slot;
 
    type Manager (Capacity : Positive) is limited record
       Poll   : Network.Polls.Poll_Set;
-      Slots  : Slot_Array (1 .. Capacity);
-      Events : Network.Polls.Poll_Event_Array (1 .. Capacity);
+      Slots  : Slot_Array (1 .. Capacity) := [others => (Kind => Available)];
+      Events : Network.Polls.Poll_Event_Array (1 .. Capacity) :=
+        [others => (Slot => 1, others => False)];
       --  The buffer of one wait
    end record;
 
@@ -200,6 +269,6 @@ private
 
    function Holds_Listeners (Self : Manager) return Boolean
    is (for some Index in Self.Slots'Range =>
-         Self.Slots (Index).Listener /= null);
+         Self.Slots (Index).Kind /= Available);
 
 end Network.Generic_Managers;

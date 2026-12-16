@@ -4,15 +4,16 @@ Network
 [![CI](https://github.com/reznikmm/network/actions/workflows/ci.yml/badge.svg)](https://github.com/reznikmm/network/actions/workflows/ci.yml)
 [![REUSE status](https://api.reuse.software/badge/github.com/reznikmm/network)](https://api.reuse.software/info/github.com/reznikmm/network)
 
-An asynchronous TCP client library for Ada 2022, written in SPARK and packaged
+An asynchronous TCP library for Ada 2022, written in SPARK and packaged
 as an Alire crate.
 
-An application opens outgoing TCP connections to numeric IPv4 peers, writes to
-them, reads from them and closes them. Every outcome arrives as an event to the
-application's Listener. No call raises an exception: every failure is an
-`Error_Kind` value (`Invalid_Address`, `Refused`, `Unreachable`, `Timed_Out`,
-`Reset`, `Resources_Exhausted`, `Other`) together with the operating-system
-code.
+One Manager can listen on numeric IPv4 endpoints and open outgoing connections.
+Each established connection exposes the same bidirectional Stream. Setup errors
+return immediately. Later events reach the application's callbacks. Network
+errors carry an operating-system code and one of `Invalid_Address`,
+`Address_In_Use`, `Refused`, `Unreachable`, `Timed_Out`, `Reset`,
+`Resources_Exhausted` or `Other`. Exhaustive case statements must cover
+the new `Address_In_Use` literal.
 
 The whole library, its epoll core included, is proved at the SPARK Silver level
 with no unproved and no justified checks. Only the operating-system binding
@@ -27,7 +28,7 @@ Version `0.1.0-dev`, not published to the Alire index; the API may change.
 Limits of v1:
 
 - Linux and epoll only;
-- outgoing connections only (no server side);
+- one slot per listening socket or data connection until release;
 - numeric IPv4 addresses only (`"a.b.c.d:port"`; no IPv6, no host names);
 - no connect timeout: a connect ends when the operating system gives up.
 
@@ -37,7 +38,7 @@ Limits of v1:
 - `Network.Streams` - the `Stream` interface: `Read`, `Write`, `Close_Input`,
   `Close_Output`, `Close`; every operation returns at once
 - `Network.Generic_Managers` - generic over the application `Context`: the
-  `Listener` interface and the `Manager` with `Initialize`, `Connect`,
+  `Listener` and `Server_Listener` interfaces, `Initialize`, `Connect`, `Listen`,
   `Process_Events` and `Shutdown`
 
 The full contract, including the order of events, is in
@@ -71,11 +72,18 @@ end loop;
 Managers.Shutdown (Manager, Context);
 ```
 
-Readiness is edge-triggered: in `Can_Read` read until `Read` returns zero
+Data readiness is edge-triggered: in `Can_Read` read until `Read` returns zero
 bytes. A `Write` that accepts fewer bytes than given means there is no room for
 now; `Can_Write` follows when there is room again.
 
 ## Examples
+
+- [`examples/tcp_echo_server`](examples/tcp_echo_server) listens on
+  `127.0.0.1:8080`. A successful `Listen` transfers the server to the
+  Manager until `Shutdown`. Each ready listening socket gets one accept
+  attempt per wait. `Create_Listener` receives the peer endpoint and returns
+  a fresh listener. `Accept_Failed` reports admission errors, including local
+  capacity exhaustion. See the [server contract](docs/features/network-server/contracts/public-api.md).
 
 - [`examples/tcp_client`](examples/tcp_client) - a simple TCP client: sends one
   line, ends its output and prints the reply until the peer closes. The Listener

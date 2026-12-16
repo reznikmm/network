@@ -1,0 +1,488 @@
+--  SPDX-FileCopyrightText: 2026 Max Reznik <reznikmm@gmail.com>
+--
+--  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
+
+with Ada.Finalization;
+with GNAT.Sockets;
+with Descriptor_Counters;
+with Loopback_Peers;
+with Network.Errors;
+with Network.Generic_Managers;
+with Network.Streams;
+
+package body Server_Scenarios is
+
+   use Ada.Streams;
+
+   type Role is (Outgoing, Incoming);
+
+   type Totals is array (Role) of Stream_Element_Count;
+
+   type State is record
+      Busy, Stream_Error     : Boolean := False;
+      At_Failure             : Natural := 0;
+      Created                : Natural := 0;
+      Size                   : Stream_Element_Count := 0;
+      Sent, Received, Closed : Totals := [others => 0];
+      Failure                : Network.Errors.Optional_Error;
+   end record;
+
+   package Managers is new Network.Generic_Managers (State);
+
+   Live : Natural := 0;
+
+   type Lifetime is new Ada.Finalization.Limited_Controlled with null record;
+
+   overriding
+   procedure Initialize (Self : in out Lifetime);
+
+   overriding
+   procedure Finalize (Self : in out Lifetime);
+
+   procedure Initialize (Self : in out Lifetime) is
+   begin
+      Live := Live + 1;
+   end Initialize;
+
+   procedure Finalize (Self : in out Lifetime) is
+   begin
+      Live := Live - 1;
+   end Finalize;
+
+   type Handler is limited new Managers.Listener with record
+      Marker                           : Lifetime;
+      Side                             : Role;
+      Started, Input_Done, Output_Done : Boolean := False;
+   end record;
+
+   type Server is new Managers.Server_Listener with null record;
+
+   overriding
+   procedure Connected
+     (Self    : in out Handler;
+      Stream  : in out Network.Streams.Stream'Class;
+      Context : in out State);
+
+   overriding
+   procedure Rejected
+     (Self    : in out Handler;
+      Error   : Network.Errors.Error;
+      Context : in out State);
+
+   overriding
+   procedure Can_Read
+     (Self    : in out Handler;
+      Stream  : in out Network.Streams.Stream'Class;
+      Context : in out State);
+
+   overriding
+   procedure Can_Write
+     (Self    : in out Handler;
+      Stream  : in out Network.Streams.Stream'Class;
+      Context : in out State);
+
+   overriding
+   procedure Input_Closed
+     (Self    : in out Handler;
+      Stream  : in out Network.Streams.Stream'Class;
+      Error   : Network.Errors.Optional_Error;
+      Context : in out State);
+
+   overriding
+   procedure Output_Closed
+     (Self    : in out Handler;
+      Stream  : in out Network.Streams.Stream'Class;
+      Error   : Network.Errors.Optional_Error;
+      Context : in out State);
+
+   overriding
+   procedure Closed (Self : in out Handler; Context : in out State);
+
+   overriding
+   procedure Create_Listener
+     (Self           : in out Server;
+      Remote_Address : Managers.IPv4_Octets;
+      Remote_Port    : Managers.Port_Number;
+      Context        : in out State;
+      Listener       : out Managers.Listener_Access);
+
+   overriding
+   procedure Accept_Failed
+     (Self    : in out Server;
+      Error   : Network.Errors.Error;
+      Context : in out State);
+
+   Payload : constant Stream_Element_Array (1 .. 2**24) :=
+     [for Index in 1 .. 2**24 => Stream_Element (Index mod 251)];
+
+   Echo : Stream_Element_Array (Payload'Range);
+
+   procedure Enter (Context : in out State);
+
+   procedure Enter (Context : in out State) is
+   begin
+      pragma Assert (not Context.Busy);
+      Context.Busy := True;
+   end Enter;
+
+   procedure Send
+     (Self    : Handler;
+      Stream  : in out Network.Streams.Stream'Class;
+      Context : in out State);
+
+   procedure Send
+     (Self    : Handler;
+      Stream  : in out Network.Streams.Stream'Class;
+      Context : in out State)
+   is
+      Sent : Stream_Element_Count renames Context.Sent (Self.Side);
+
+      Limit : constant Stream_Element_Count :=
+        (if Self.Side = Outgoing
+         then Context.Size
+         else Context.Received (Incoming));
+
+      Last : Stream_Element_Offset;
+   begin
+      while Sent < Limit loop
+         if Self.Side = Outgoing then
+            Stream.Write (Payload (Sent + 1 .. Limit), Last);
+         else
+            Stream.Write (Echo (Sent + 1 .. Limit), Last);
+         end if;
+         if Last = Sent then
+            return;
+         end if;
+         Sent := Last;
+      end loop;
+
+      if Self.Side = Outgoing or Self.Input_Done then
+         Stream.Close_Output;
+      end if;
+   end Send;
+
+   procedure Receive
+     (Self    : Handler;
+      Stream  : in out Network.Streams.Stream'Class;
+      Context : in out State);
+
+   procedure Receive
+     (Self    : Handler;
+      Stream  : in out Network.Streams.Stream'Class;
+      Context : in out State)
+   is
+      Count : Stream_Element_Count renames Context.Received (Self.Side);
+      Data  : Stream_Element_Array (1 .. 32_768) := [others => 0];
+      Last  : Stream_Element_Offset;
+   begin
+      loop
+         Stream.Read (Data, Last);
+         exit when Last = 0;
+         pragma Assert (Count + Last <= Context.Size);
+         pragma
+           Assert (Data (1 .. Last) = Payload (Count + 1 .. Count + Last));
+
+         if Self.Side = Incoming then
+            Echo (Count + 1 .. Count + Last) := Data (1 .. Last);
+         end if;
+         Count := Count + Last;
+      end loop;
+      if Self.Side = Incoming and not Stream.Is_Output_Closed then
+         Send (Self, Stream, Context);
+      end if;
+   end Receive;
+
+   procedure Create_Listener
+     (Self           : in out Server;
+      Remote_Address : Managers.IPv4_Octets;
+      Remote_Port    : Managers.Port_Number;
+      Context        : in out State;
+      Listener       : out Managers.Listener_Access) is
+   begin
+      Enter (Context);
+      Context.Created := Context.Created + 1;
+      Listener := new Handler'(Side => Incoming, others => <>);
+      Context.Busy := False;
+   end Create_Listener;
+
+   procedure Accept_Failed
+     (Self    : in out Server;
+      Error   : Network.Errors.Error;
+      Context : in out State) is
+   begin
+      Enter (Context);
+      Context.At_Failure := Descriptor_Counters.Count;
+      Context.Failure := (True, Error);
+      Context.Busy := False;
+   end Accept_Failed;
+
+   procedure Connected
+     (Self    : in out Handler;
+      Stream  : in out Network.Streams.Stream'Class;
+      Context : in out State) is
+   begin
+      Enter (Context);
+      pragma
+        Assert (not Stream.Is_Input_Closed and not Stream.Is_Output_Closed);
+      pragma Assert (not Self.Started);
+      Self.Started := True;
+      Context.Busy := False;
+   end Connected;
+
+   procedure Rejected
+     (Self    : in out Handler;
+      Error   : Network.Errors.Error;
+      Context : in out State) is
+   begin
+      raise Program_Error with "outgoing connection rejected";
+   end Rejected;
+
+   procedure Can_Read
+     (Self    : in out Handler;
+      Stream  : in out Network.Streams.Stream'Class;
+      Context : in out State) is
+   begin
+      Enter (Context);
+      pragma Assert (Self.Started and not Self.Input_Done);
+      Receive (Self, Stream, Context);
+      Context.Busy := False;
+   end Can_Read;
+
+   procedure Can_Write
+     (Self    : in out Handler;
+      Stream  : in out Network.Streams.Stream'Class;
+      Context : in out State) is
+   begin
+      Enter (Context);
+      pragma Assert (Self.Started and not Self.Output_Done);
+      Send (Self, Stream, Context);
+      Context.Busy := False;
+   end Can_Write;
+
+   procedure Input_Closed
+     (Self    : in out Handler;
+      Stream  : in out Network.Streams.Stream'Class;
+      Error   : Network.Errors.Optional_Error;
+      Context : in out State) is
+   begin
+      Enter (Context);
+      pragma Assert (Self.Started and not Self.Input_Done);
+      Self.Input_Done := True;
+      if Error.Is_Error then
+         Context.Stream_Error := True;
+      elsif not Stream.Is_Output_Closed then
+         Send (Self, Stream, Context);
+      end if;
+      Context.Busy := False;
+   end Input_Closed;
+
+   procedure Output_Closed
+     (Self    : in out Handler;
+      Stream  : in out Network.Streams.Stream'Class;
+      Error   : Network.Errors.Optional_Error;
+      Context : in out State) is
+   begin
+      Enter (Context);
+      pragma Assert (Self.Started and not Self.Output_Done);
+      Self.Output_Done := True;
+      Context.Stream_Error := Context.Stream_Error or Error.Is_Error;
+      Context.Busy := False;
+   end Output_Closed;
+
+   procedure Closed (Self : in out Handler; Context : in out State) is
+   begin
+      Enter (Context);
+      pragma Assert (Self.Input_Done and Self.Output_Done);
+      Context.Closed (Self.Side) := Context.Closed (Self.Side) + 1;
+      Context.Busy := False;
+   end Closed;
+
+   procedure Exchange
+     (Op   : in out Trendy_Test.Operation'Class;
+      Size : Ada.Streams.Stream_Element_Count)
+   is
+      Before : constant Natural := Descriptor_Counters.Count;
+      Port   : constant String := Loopback_Peers.Unused_Port'Image;
+
+      Address : constant String := "127.0.0.1:" & Port (2 .. Port'Last);
+
+      Manager : Managers.Manager (3);
+      Context : State := (Size => Size, others => <>);
+      Error   : Network.Errors.Optional_Error;
+      Owner   : Managers.Server_Listener_Access := new Server;
+
+      Client : Managers.Listener_Access :=
+        new Handler'(Side => Outgoing, others => <>);
+   begin
+      Managers.Initialize (Manager, Error);
+      Op.Assert (not Error.Is_Error);
+      Managers.Listen (Manager, Address, Owner, Error);
+      Op.Assert (not Error.Is_Error);
+      Managers.Connect (Manager, Address, Client, Error);
+      Op.Assert (not Error.Is_Error);
+      for Attempt in 1 .. 1000 loop
+         Managers.Process_Events (Manager, Context, 0.01);
+         exit when Context.Closed = [1, 1];
+      end loop;
+      Op.Assert (Context.Created = 1 and not Context.Failure.Is_Error);
+      Op.Assert (not Context.Stream_Error and not Context.Busy);
+      Op.Assert (Context.Closed = [1, 1] and Live = 0);
+      Op.Assert (Context.Received = [Size, Size]);
+      Op.Assert (Context.Sent = [Size, Size]);
+      Managers.Shutdown (Manager, Context);
+      Op.Assert (Descriptor_Counters.Count = Before);
+   end Exchange;
+
+   procedure Recover
+     (Op : in out Trendy_Test.Operation'Class; Cycles, Overloads : Positive)
+   is
+      use GNAT.Sockets;
+      use type Network.Errors.Error_Kind;
+      use type Network.Errors.Operating_System_Code;
+
+      Before : constant Natural := Descriptor_Counters.Count;
+      Port   : constant Port_Type := Loopback_Peers.Unused_Port;
+      Image  : constant String := Port'Image;
+
+      Address : constant String := "127.0.0.1:" & Image (2 .. Image'Last);
+
+      Manager  : Managers.Manager (2);
+      Context  : State;
+      Error    : Network.Errors.Optional_Error;
+      Owner    : Managers.Server_Listener_Access := new Server;
+      Baseline : Natural;
+
+      procedure Connect
+        (Target : in out Managers.Manager; Peer : out Socket_Type);
+
+      procedure Connect
+        (Target : in out Managers.Manager; Peer : out Socket_Type) is
+      begin
+         Create_Socket (Peer);
+         Set_Socket_Option
+           (Peer, Socket_Level, (Name => Receive_Timeout, Timeout => 1.0));
+         Connect_Socket (Peer, (Family_Inet, Loopback_Inet_Addr, Port));
+         Managers.Process_Events (Target, Context, 0.1);
+      end Connect;
+
+      procedure Cycle (Reset, Overload, Exchange : Boolean);
+
+      procedure Cycle (Reset, Overload, Exchange : Boolean) is
+         Peer, Excess : Socket_Type;
+         Data         : Stream_Element_Array (1 .. 8);
+         Last         : Stream_Element_Offset;
+      begin
+         Context := (Size => 8, others => <>);
+         Connect (Manager, Peer);
+         Op.Assert (Context.Created = 1 and Live = 1);
+         if Overload then
+            Connect (Manager, Excess);
+            Op.Assert (Context.Created = 1 and Context.Failure.Is_Error);
+            Op.Assert (Context.Failure.Value.Code = 0);
+            Op.Assert
+              (Context.Failure.Value.Kind
+               = Network.Errors.Resources_Exhausted);
+            Op.Assert (Context.At_Failure = Baseline + 3);
+            Receive_Socket (Excess, Data, Last);
+            Op.Assert (Last = 0);
+            Close_Socket (Excess);
+         end if;
+
+         if Reset then
+            Set_Socket_Option (Peer, Socket_Level, (Linger, True, 0));
+            Close_Socket (Peer);
+         else
+            if Exchange then
+               Send_Socket (Peer, Payload (1 .. 8), Last);
+               Op.Assert (Last = 8);
+            end if;
+            Shutdown_Socket (Peer, Shut_Write);
+         end if;
+
+         for Attempt in 1 .. 100 loop
+            Managers.Process_Events (Manager, Context, 0.01);
+            exit when Context.Closed (Incoming) = 1;
+         end loop;
+         Op.Assert (Context.Closed (Incoming) = 1 and Live = 0);
+         Op.Assert (Context.Stream_Error = Reset);
+         if not Reset then
+            if Exchange then
+               Receive_Socket (Peer, Data, Last, Wait_For_A_Full_Reception);
+               Op.Assert (Last = 8 and Data = Payload (1 .. 8));
+            end if;
+            Receive_Socket (Peer, Data, Last);
+            Op.Assert (Last = 0);
+            Close_Socket (Peer);
+         end if;
+         Op.Assert (Descriptor_Counters.Count = Baseline);
+      end Cycle;
+
+      procedure Check_Reset_Isolation;
+
+      procedure Check_Reset_Isolation is
+         Target          : Managers.Manager (3);
+         Listener        : Managers.Server_Listener_Access := new Server;
+         Survivor, Other : Socket_Type;
+         Data            : Stream_Element_Array (1 .. 8);
+         Last            : Stream_Element_Offset;
+
+      begin
+         Context := (Size => 8, others => <>);
+         Managers.Initialize (Target, Error);
+         Op.Assert (not Error.Is_Error);
+         Managers.Listen (Target, Address, Listener, Error);
+         Op.Assert (not Error.Is_Error);
+         Connect (Target, Survivor);
+         Connect (Target, Other);
+         Op.Assert (Context.Created = 2 and Live = 2);
+
+         Send_Socket (Survivor, Payload (1 .. 4), Last);
+         Op.Assert (Last = 4);
+         Set_Socket_Option (Other, Socket_Level, (Linger, True, 0));
+         Close_Socket (Other);
+         for Attempt in 1 .. 100 loop
+            Managers.Process_Events (Target, Context, 0.01);
+            exit when
+              Context.Closed (Incoming) = 1 and Context.Sent (Incoming) = 4;
+         end loop;
+         Op.Assert (Context.Stream_Error and Live = 1);
+         Op.Assert (Context.Sent (Incoming) = 4);
+         Context.Stream_Error := False;
+
+         Send_Socket (Survivor, Payload (5 .. 8), Last);
+         Op.Assert (Last = 8);
+         Shutdown_Socket (Survivor, Shut_Write);
+         for Attempt in 1 .. 100 loop
+            Managers.Process_Events (Target, Context, 0.01);
+            exit when Context.Closed (Incoming) = 2;
+         end loop;
+         Op.Assert (Context.Closed (Incoming) = 2 and Live = 0);
+         Op.Assert (not Context.Stream_Error and not Context.Failure.Is_Error);
+         Receive_Socket (Survivor, Data, Last, Wait_For_A_Full_Reception);
+         Op.Assert (Last = 8 and Data = Payload (1 .. 8));
+         Receive_Socket (Survivor, Data, Last);
+         Op.Assert (Last = 0);
+         Close_Socket (Survivor);
+         Managers.Shutdown (Target, Context);
+         Op.Assert (Descriptor_Counters.Count = Before);
+      end Check_Reset_Isolation;
+   begin
+      Check_Reset_Isolation;
+      Managers.Initialize (Manager, Error);
+      Op.Assert (not Error.Is_Error);
+      Managers.Listen (Manager, Address, Owner, Error);
+      Op.Assert (not Error.Is_Error);
+      Baseline := Descriptor_Counters.Count;
+      for Round in 1 .. Cycles loop
+         Cycle
+           (Reset => Round mod 2 = 0, Overload => False, Exchange => False);
+      end loop;
+      for Round in 1 .. Overloads loop
+         Cycle (Reset => False, Overload => True, Exchange => False);
+         Cycle (Reset => False, Overload => False, Exchange => True);
+      end loop;
+      Managers.Shutdown (Manager, Context);
+      Op.Assert (Descriptor_Counters.Count = Before);
+   end Recover;
+
+end Server_Scenarios;

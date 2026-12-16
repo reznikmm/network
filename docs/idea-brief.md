@@ -1,126 +1,142 @@
 ---
 status: Draft
 owner: "Max Reznik"
-updated_at: "2026-12-11"
+updated_at: "2026-12-13"
 depth: "medium"
 ---
 
-# Idea brief — spark-network
+# Idea brief — network-server
 
 ## 1. Raw idea
 
-> 1) Я хочу спробувати SPARK (підмножина мови Ада з доказами). Інші бібліотеки не мають підтримки SPARK 2) GNAT.Sockets може кинути виключення на кожному виклику функції, тож код буде або не надійний, або мати безліч begin/exception блоків. 3) я хочу спробувати побудувати це навколо потоків Stream та Listener які викликаются коли є якись події. Зроби worktree з гілкою topic/update, там у мене є якийсь прототип. Я чув, що у SPARK можна використовувати інтерфейси,поліморфізм якщо додати `Global => null` на методах. Щоб дати кристовачу можливість доступу до глобальних даних, як то файлова система, годинник, тощо, я хочу спробувати додати формальний параметер-тип Context, який буде передаватися як параметер між усіма визовами.
+> давай спробуємо зробити серверну частину по аналогії з клієнтською, яку ми щойно зробили?
 
 ## 2. Problem
 
-- Ada code that uses `GNAT.Sockets` must expect an exception from almost every call, so it is
-  either unreliable or cluttered with many `begin ... exception` blocks (owner-reported).
-- No existing Ada network library supports SPARK, so network code cannot be formally verified
-  (owner-reported; not independently surveyed, see §6).
-- Desired outcome: an asynchronous, event-driven network library written in SPARK, where errors are
-  values rather than exceptions and both the library and its users' code can be proved
-  (owner-reported intent; Silver was chosen as the proof level, see §7).
-- Proposed solution shape (owner's, not yet validated): `Stream` and `Listener` interfaces whose
-  callbacks fire on events; polymorphism kept SPARK-compatible by `Global => null` on primitives;
-  access to global resources (file system, clock, ...) through a generic formal `Context` type that
-  is passed as a parameter through every call.
+- `network` v1 (feature `network-spark`, branch `topic/spark`) can only open outgoing TCP IPv4
+  connections. An application cannot accept incoming connections, so it cannot be a server
+  (source-verified: `docs/features/network-spark/idea-brief.md` §5 lists "TCP listen/accept
+  (server side)" as out of scope for v1; `source/network-generic_managers.ads` has `Connect` and
+  no listen/accept operation).
+- Desired outcome: the same SPARK, Silver-proved, event-driven library also accepts incoming TCP
+  IPv4 connections. Accepted connections are handled the same way as outgoing ones: errors are
+  values, and events go to `Listener` callbacks with a `Stream` (owner-reported intent, "by analogy
+  with the client part").
+- Observable result the owner asked for: an echo server example next to `examples/tcp_client`,
+  proved at Silver like the client example (owner decision, 2026-12-13).
 
 ## 3. Users
 
-- Now: the owner, as an experiment in building a SPARK-proved asynchronous network library
-  and learning SPARK along the way (owner-reported, 2026-12-11). The API may change freely.
-- Later (planned, not in v1): the owner's own projects, then other Ada/SPARK developers through a
-  public Alire crate (owner-reported). No concrete downstream project was named.
-- Library users write `Listener` implementations; for them the value is that their callback code
-  can also be proved and needs no exception handlers (owner intent).
+- Now: the owner, continuing the SPARK experiment of `network-spark`. The API may change freely
+  (owner-reported, 2026-12-13).
+- Library users who already write client `Listener`s; for them a server connection should look
+  the same as a client one, so the same Listener code can serve both (owner intent: same Manager,
+  same events, same `Stream`).
+- No downstream project or external user was named.
 
 ## 4. Why now
 
-No external trigger or deadline. The owner wants to try SPARK now; a non-SPARK prototype
-(`topic/update`, TCP IPv4 connect over epoll) already exists and has taught some lessons
-(owner-reported).
+No external trigger or deadline. The client part (`network-spark`) is finished and shipped on
+`topic/spark` (changelog, two review rounds), so the server is the next step of the same
+experiment (owner-reported, 2026-12-13; changelog source-verified at `topic/spark` 49ba85c).
 
 ## 5. Out of scope
 
-Excluded from the first version (owner decision, 2026-12-11; may come later):
+Excluded from the first server version (owner decision, 2026-12-13; may come later):
 
-- TCP listen/accept (server side).
-- IPv6.
-- Platforms other than Linux and poll mechanisms other than epoll.
-- Gold-level (functional) proofs; v1 targets Silver.
-- API stability guarantees and publishing to Alire; v1 is an experiment.
+- Listening on port 0 and asking which port the operating system chose.
+- Stopping one listening socket without shutting down the whole Manager. A listening socket lives
+  until `Shutdown`.
+- An application-level choice to refuse an incoming connection (by peer address, by a limit).
+- Everything `network-spark` already excludes: IPv6, platforms other than Linux and poll
+  mechanisms other than epoll, Gold-level proofs, API stability, publishing to Alire.
 
-Owner-required constraints (confirmed 2026-12-11):
+Owner-required constraints (confirmed 2026-12-13):
 
-- The whole library is in SPARK, including the internal manager/poll core, not only the public API.
-- Containers come from `sparklib` (formal containers), added with `alr with sparklib`.
-- New work happens in this checkout (`~/network`, branch `topic/spark`); the `topic/update`
-  prototype is read-only reference material.
-- Repository rules from `AGENTS.md` apply (Ada 2022, no `null;` exception handlers, no extra
-  subtype conversions, no Indefinite containers).
+- Server support is added to the existing `Manager` (`Network.Generic_Managers`), not to a
+  separate server manager. Client and server connections share one poll set and one slot array,
+  and accepted connections deliver the same `Listener` events and the same `Stream` as outgoing
+  ones.
+- For every accepted connection, a server-side listener (a new interface, primitives with
+  `Global => null`, the same generic `Context`) is called back and allocates a new `Listener`.
+  It returns that `Listener` as an owning `Listener_Access`, and the Manager moves it into a slot,
+  just as `Connect` does (ADR-0001 of `network-spark`).
+- Everything `network-spark` already requires still applies: the whole library is in SPARK at
+  Silver, errors are values, there are no `sparklib` containers in v1, and the `AGENTS.md` rules
+  hold.
+- Work happens on branch `topic/server`, created from `topic/spark`. The client brief moved to
+  `docs/features/network-spark/idea-brief.md`.
 
 ## 6. Risks
 
-Weakest consequential assumption: that an event-driven Listener/Stream design can fit SPARK
-ownership rules without turning user code awkward. If the Manager has to own every listener and
-stream, user code can no longer keep its own pointers to them (the prototype's test listener
-stores a `Stream_Access`, for example). Everything else depends on this. It is easy to reverse: v1
-is an experiment with no external users.
+The weakest consequential assumption is that accepted connections fit the client's slot and
+event model without changing it. A listening socket is a new kind of slot entry with its own
+events: no `Stream`, and possibly repeated accept failures. Edge-triggered epoll (ADR-0004) also
+means every pending connection has to be accepted until the call would block. If this does not
+fit the current state machine, the client's public contract may change (for example the slot
+predicate or `Process_Events`). This is easy to reverse: it is an experiment with no external
+users.
 
 Other risks:
 
-- The C boundary (socket, connect, epoll, errno) has to be modelled in SPARK with contracts that
-  are trusted, not proved. The Silver claim is only as good as those contracts.
-- `sparklib` formal containers may not accept elements that are owning access values, which
-  affects how the Manager can store listeners and streams (unknown).
-- Silver proof of dispatching calls needs class-wide pre/postconditions (`Pre'Class` and
-  `Post'Class`) that every implementation satisfies. The cost of this is unknown.
+- The closed set of Error kinds (`network-spark` spec AC-09) has no kind for "address in use".
+  A `Listen` on a busy port would report "other" with the code, unless the set grows, and growing
+  it changes the published contract of `network-spark`.
+- A slot is shared by client connections, server connections and possibly the listening socket.
+  When the slot array is full, the library has to do something with an incoming connection that
+  the application cannot refuse in v1, and this policy is not defined yet.
+- The factory callback can return `null`. Unless a contract forbids it, `null` becomes a hidden
+  way to refuse a connection, and the owner has excluded refusing from v1.
+- gnatprove does not model a failed allocation. `new` in the application's factory can still raise
+  `Storage_Error`. This is application code, as in the client, where the application also
+  allocates its Listener, so the library's Silver claim does not change.
+- Without port 0, tests listen on a port found by the testsuite's `Unused_Port` (bind to 0, read
+  the port, close). Another process can take that port before `Listen`. The client tests already
+  accept this race.
 
 Evidence ledger:
 
 | Claim / question | Class | Source / origin | Finding / limit |
 |---|---|---|---|
-| GNAT.Sockets raises exceptions on most calls | owner-reported | interview, Q1 | Not re-checked against the GNAT.Sockets spec |
-| No other Ada network library supports SPARK | owner-reported | interview, Q1 | No survey done |
-| Interfaces, generic formal `Context`, and `Global => null` on abstract primitives are legal SPARK | source-verified | gnatprove FSF 16.2 `--mode=check_all` on a scratch sketch, 2026-12-11 | Legality check only, no proof run on the sketch |
-| `'Unchecked_Access` is not allowed in SPARK | source-verified | same run: "attribute Unchecked_Access is not allowed in SPARK" | Prototype uses it throughout `topic/update` (`tests/src/tests-connect.adb`, `source/network-managers-tcp_v4_out.ads`) |
-| Storing a listener access in the Manager moves ownership away from the caller | source-verified | same run: E0010 "return from Set with moved value for L" | A `Set` that takes `in out` and nulls the caller's pointer would be legal; not tried |
-| Arrays/records of owning access-to-class-wide values and generic private formals instantiated with them are legal | source-verified | same tool, scratch `reg.ads`, 2026-12-11 | Not checked for `sparklib` containers specifically |
-| Prototype relies on non-SPARK units (Ada.Containers.Vectors, Ada.Finalization, `Interfaces.C` calls) | source-verified | `topic/update` @ ee96897, `source/network-managers.ads`, `source/network-polls.ads` | — |
-| `topic/update` diverges from this checkout's layout (`gnat/`, `tests/` vs root gpr, `testsuite/`; MIT vs Apache-2.0 WITH LLVM-exception) | source-verified | `topic/update` @ ee96897 vs HEAD 8a28438 | Code ported from the prototype needs relicensing and relayout |
+| v1 has no server side | source-verified | `topic/spark` 49ba85c: `docs/idea-brief.md` §5, `source/network-generic_managers.ads` | Only `Connect`; no listen/accept |
+| The Manager owns Listeners by moving them into a bounded slot array | source-verified | `topic/spark` 49ba85c: `docs/features/network-spark/sad.md` §4 item 1, ADR-0001 | Listener types cannot hold owning access components |
+| A `Global => null` dispatching callback can allocate a Listener with `new` and return it through `out Listener_Access` | source-verified | gnatprove FSF 16.2, `--level=1`, scratch sketch with a generic formal Context, 2026-12-13: "all checks proved (6 checks)" | Sketch only, not run against the real `Generic_Managers` |
+| Error kinds are a closed set without "address in use" | source-verified | `topic/spark` 49ba85c: `docs/features/network-spark/spec.md` AC-09 | Mapping EADDRINUSE is a specify/design choice |
+| The testsuite can find a free loopback port | source-verified | `topic/spark` 49ba85c: `testsuite/src/loopback_peers.adb` `Unused_Port` | Port can be taken between the probe and `Listen` |
+| The server is wanted as a continuation of the experiment, with no deadline | owner-reported | interview, 2026-12-13 | — |
 
-Critique was done inline by the interviewer, not by an independent reviewer. The idea is an
-experiment that is easy to reverse and has no public contract yet.
+The critique was done inline by the interviewer, not by an independent reviewer. The change is an
+experiment that is easy to reverse and has no external users.
 
 ## 7. Recommendation
 
-Direction (owner-accepted, 2026-12-11): build `network` again as a library written entirely in
-SPARK, with a Silver-level proof (absence of runtime errors and exceptions). Errors are returned as
-values. It is event-driven through `Stream`/`Listener` interfaces whose primitives have
-`Global => null`. Global resources are reached through a generic formal `Context` passed to every
-call. Containers come from `sparklib`. v1 covers only outgoing TCP IPv4 connections on
-Linux/epoll.
+Direction (owner-accepted, 2026-12-13): add a TCP IPv4 server side to the existing
+`Network.Generic_Managers.Manager`. A `Listen`-like operation takes a numeric
+`"a.b.c.d:port"` address (same text form as `Connect`) and a server-side listener. For each
+incoming connection, the server-side listener allocates a new `Listener`, and the Manager moves it
+into a slot. From then on the connection is the same as a client one: the same events, the same
+`Stream`, the same close semantics, and errors as values. The whole library stays proved at Silver.
 
-Intended result: `gnatprove` reports Silver for the whole library, and a testsuite scenario like
-the prototype's `Tests.Connect.First` (connect, write, read until EOF, close) passes against a real
-loopback socket.
+Intended result: gnatprove reports Silver for the library and for a new `examples/tcp_echo_server`
+(name to be settled in specify). A testsuite scenario where the library's client connects to the
+library's server through one Manager, exchanges data and closes, passes on loopback. The existing
+client scenarios still pass.
 
-Major tradeoff: SPARK ownership rules probably force the Manager to own listeners and streams.
-That is less convenient than the prototype's free use of aliased pointers, and it is the price of
-proving the whole library.
+Major tradeoff: the client and server share one Manager and one slot array. This keeps the API
+small and lets one Listener type serve both directions. In return, the slot model and the
+connection state machine must also cover listening sockets, and the client's internals change.
 
 Rejected alternatives:
 
-- SPARK only for the public API, with the core under `SPARK_Mode => Off`. This is simpler, but
-  the owner chose the full-SPARK experiment (Q2).
-- Gold-level proofs: too costly for a first experiment (owner chose Silver, Q3).
-- A no-change option (keep the prototype on top of `Interfaces.C` without SPARK) does not meet the
-  experiment's purpose.
+- A separate server Manager: a cleaner split, but it duplicates the public API and the event
+  loop (owner chose the shared Manager).
+- A pool of Listeners supplied in advance: no allocation inside callbacks, but the application
+  has to guess how many connections it will need (owner chose the factory callback).
+- No change: the library stays client-only, which does not continue the experiment.
 
-Owner-accepted next action: write the specification. The first increment should be a thin
-end-to-end slice (connect → write → read → close) proved at Silver, so the ownership risk in §6
-shows up early. Design can reuse ideas from the `topic/update` prototype, but not its
-non-SPARK mechanisms.
+Proposed next action: `specify network-server`. It should fix the policy for a full slot array,
+the meaning of a `null` factory result, how the listening socket and accept failures are
+reported, and whether "address in use" becomes a new Error kind.
 
 Outcome: ready-for-specify
 
@@ -128,8 +144,8 @@ Outcome: ready-for-specify
 
 | Question | Consequence | Blocking? | Verification action | Owner |
 |---|---|---|---|---|
-| How do user code and the Manager share listeners/streams under SPARK ownership (move into Manager, borrow during callbacks, handles/ids, ...)? | Shapes the whole public API | Nonblocking for specify; must be settled in design | Design-stage sketch checked with `gnatprove --mode=check_all` | Max Reznik |
-| Do `sparklib` formal containers accept owning access-to-class-wide elements? | Decides how the Manager stores listeners/streams | Nonblocking for specify | Instantiate the chosen `sparklib` container with an owning access type under gnatprove | unassigned |
-| How are socket/epoll/errno C calls modelled (trusted contracts, `SPARK_Mode => Off` bodies)? | Defines what the Silver claim covers | Nonblocking for specify | Decide in design; list trusted units explicitly | Max Reznik |
-| Is the `Context` formal practical for real resources (clock, file system) while keeping `Global => null`? | If not, the polymorphism approach needs rethinking | Nonblocking | Include a clock/timeout use in the first slice | Max Reznik |
-| Does the prototype's API style (`Wide_Wide_String` addresses and error strings) carry over? | API shape and proof effort | Nonblocking | Settle in specify/design | Max Reznik |
+| What happens to an incoming connection when the slot array is full (accept and close at once, leave it in the backlog, ...)? | Observable behaviour under load; whether a peer sees a reset or a hang | Nonblocking for specify; must be an AC | Decide in specify, prove the chosen path in design | Max Reznik |
+| Is a `null` result from the factory forbidden by contract, or does it mean "close this connection"? | Decides whether v1 refusal (excluded) slips in through the back door | Nonblocking | Decide in specify (`Post'Class` or AC) | Max Reznik |
+| Does "address in use" become a new Error kind, or does it stay "other" with the code? | Changes the closed Error-kind set of `network-spark` AC-09 | Nonblocking | Decide in specify | Max Reznik |
+| How are accept failures that happen later (for example "no free descriptor") reported, if at all? | The server-side listener's event set | Nonblocking | Decide in specify; check against epoll edge semantics in design | Max Reznik |
+| Does the listening socket take a slot, and does it change the slot predicate or the connection state machine? | Size of the change to proved client internals | Nonblocking for specify; design question | Design sketch checked with gnatprove | unassigned |

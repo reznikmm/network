@@ -12,4 +12,6 @@ package Test_End_To_End is
    --  first, the peer gets every byte, the client reads every reply byte in
    --  order, closed comes once and last, no descriptor leaks (AC-15)
 
+   procedure Test_Shared_Echo (Op : in out Trendy_Test.Operation'Class);
+
 end Test_End_To_End;

@@ -106,6 +106,23 @@ is
       Protocol : Interfaces.C.int) return Interfaces.C.int
    with Import, Convention => C, External_Name => "socket";
 
+   function C_Bind
+     (Socket  : Interfaces.C.int;
+      Address : access constant IPv4_Socket_Address;
+      Length  : Socket_Length) return Interfaces.C.int
+   with Import, Convention => C, External_Name => "bind";
+
+   function C_Listen
+     (Socket, Backlog : Interfaces.C.int) return Interfaces.C.int
+   with Import, Convention => C, External_Name => "listen";
+
+   function C_Accept
+     (Socket  : Interfaces.C.int;
+      Address : access IPv4_Socket_Address;
+      Length  : access Socket_Length;
+      Flags   : Interfaces.C.int) return Interfaces.C.int
+   with Import, Convention => C, External_Name => "accept4";
+
    function C_Connect
      (Socket  : Interfaces.C.int;
       Address : access constant IPv4_Socket_Address;
@@ -178,22 +195,108 @@ is
       end if;
    end Last_Error;
 
+   ----------
+   -- Bind --
+   ----------
+
+   procedure Bind
+     (Socket  : Open_Descriptor;
+      Address : Network.Addresses.Address;
+      Code    : out Network.Errors.Operating_System_Code)
+   is
+      Value : aliased constant IPv4_Socket_Address :=
+        (Family => System.OS_Constants.AF_INET,
+         Port   =>
+           [Interfaces.C.unsigned_char (Address.Port / 256),
+            Interfaces.C.unsigned_char (Address.Port mod 256)],
+         Host   =>
+           [for Index in 1 .. 4 =>
+              Interfaces.C.unsigned_char (Address.Host (Index))],
+         Zero   => [others => 0]);
+   begin
+      if C_Bind (Socket, Value'Access, Value'Size / 8) = 0 then
+         Code := 0;
+      else
+         Code := Last_Error;
+      end if;
+   end Bind;
+
+   ------------
+   -- Listen --
+   ------------
+
+   procedure Listen
+     (Socket : Open_Descriptor;
+      Code   : out Network.Errors.Operating_System_Code) is
+   begin
+      Code := (if C_Listen (Socket, 4096) = 0 then 0 else Last_Error);
+   end Listen;
+
+   -----------------
+   -- Accept_Peer --
+   -----------------
+
+   procedure Accept_Peer
+     (Socket   : Open_Descriptor;
+      Incoming : out Descriptor;
+      Remote   : out Network.Addresses.Address;
+      Code     : out Network.Errors.Operating_System_Code)
+   is
+      Value  : aliased IPv4_Socket_Address;
+      Length : aliased Socket_Length := Value'Size / 8;
+      Port   : Network.Addresses.Address_Number;
+   begin
+      Incoming :=
+        C_Accept
+          (Socket,
+           Value'Access,
+           Length'Access,
+           Socket_Non_Blocking + Close_On_Exec);
+
+      if Incoming = No_Descriptor then
+         Code := Last_Error;
+         Remote := (others => <>);
+         return;
+      end if;
+
+      Port :=
+        Network.Addresses.Address_Number (Value.Port (1))
+        * 256
+        + Network.Addresses.Address_Number (Value.Port (2));
+      if Port = 0 then
+         Close (Incoming, Code);
+         Code := System.OS_Constants.EINVAL;
+         Remote := (others => <>);
+      else
+         Remote :=
+           (Host =>
+              [for Index in 1 .. 4 =>
+                 Network.Addresses.Octet (Value.Host (Index))],
+            Port => Port);
+         Code := 0;
+      end if;
+   end Accept_Peer;
+
    ---------------
    -- Add_Watch --
    ---------------
 
    procedure Add_Watch
-     (Poll   : Open_Descriptor;
-      Socket : Open_Descriptor;
-      Key    : Event_Key;
-      Code   : out Network.Errors.Operating_System_Code)
+     (Poll      : Open_Descriptor;
+      Socket    : Open_Descriptor;
+      Key       : Event_Key;
+      Code      : out Network.Errors.Operating_System_Code;
+      Listening : Boolean := False)
    is
       Value : aliased C_Event :=
         (Flags =>
-           Input_Ready
-           or Output_Ready
-           or Peer_Closed_Writing
-           or Edge_Triggered,
+           (if Listening
+            then Input_Ready
+            else
+              Input_Ready
+              or Output_Ready
+              or Peer_Closed_Writing
+              or Edge_Triggered),
          Key   => Key);
    begin
       if C_Epoll_Control (Poll, Control_Add, Socket, Value'Access) = 0 then

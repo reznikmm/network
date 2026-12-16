@@ -54,6 +54,10 @@ procedure Testsuite is
       Network.Connection_Tests.Test_Close_Input_After_Peer_End'Access,
       Network.Connection_Tests.Test_Release_Removes_Watch'Access,
       Network.Connection_Tests.Test_Close_Drains'Access,
+      Test_Managers.Test_Server_Failures'Access,
+      Test_Managers.Test_Mixed_Shutdown'Access,
+      Test_Managers.Test_Admission'Access,
+      Test_Managers.Test_Listen'Access,
       Test_Managers.Test_Initialize'Access,
       Test_Managers.Test_Invalid_Address'Access,
       Test_Managers.Test_No_Free_Slot'Access,
@@ -61,6 +65,7 @@ procedure Testsuite is
       Test_Managers.Test_Close_In_Write'Access,
       Test_Managers.Test_Timeout'Access,
       Test_Managers.Test_Shutdown'Access,
+      Test_End_To_End.Test_Shared_Echo'Access,
       Test_End_To_End.Test_Echo_Then_End'Access,
       Test_Failures.Test_Refused'Access,
       Test_Failures.Test_Reset'Access,
@@ -70,6 +75,7 @@ procedure Testsuite is
       Test_Closes.Test_Close_Input_Abandoned'Access,
       Test_Closes.Test_Close_Output'Access,
       Test_Closes.Test_Close'Access,
+      Test_Stress.Test_Server_Recovery'Access,
       Test_Stress.Test_Large_Payload'Access,
       Test_Stress.Test_No_Leak'Access];
 begin
