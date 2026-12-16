@@ -75,6 +75,7 @@ procedure Testsuite is
       Test_Closes.Test_Close_Input_Abandoned'Access,
       Test_Closes.Test_Close_Output'Access,
       Test_Closes.Test_Close'Access,
+      Test_Stress.Test_Server_Recovery'Access,
       Test_Stress.Test_Large_Payload'Access,
       Test_Stress.Test_No_Leak'Access];
 begin

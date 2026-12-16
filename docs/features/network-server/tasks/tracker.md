@@ -16,7 +16,7 @@ Update Status and Step after each implementation step. Record a blocking reason 
 | T10 | [Exercise admission failures and mixed shutdown](failure-paths.md) | tests | TBD lead | 6h | T9 | done | COMMIT |
 | T11 | [Build the standalone SPARK echo server](echo-example.md) | app | TBD lead | 7h | T9 | done | COMMIT |
 | T12 | [Verify shared Manager echo and half-close ordering](shared-echo.md) | tests | TBD lead | 6h | T9 | done | COMMIT |
-| T13 | [Measure descriptor lifetime and overload recovery](recovery.md) | tests | TBD lead | 5h | T12 | todo | — |
+| T13 | [Measure descriptor lifetime and overload recovery](recovery.md) | tests | TBD lead | 5h | T12 | done | COMMIT |
 | T14 | [Record Silver, regression and security evidence](verification.md) | docs | TBD lead | 5h | T10, T11, T13 | todo | — |
 
 **Total** 14 tasks, 76 person-hours.

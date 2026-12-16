@@ -7,12 +7,12 @@ acs: ["AC-08", "AC-09", "AC-15"]
 dod: "Test_Stress records zero descriptor growth over 1000 cycles and 100 consecutive recoveries at baseline counts."
 files_hint: ["testsuite/src/test_stress.adb", "testsuite/src/test_stress.ads", "testsuite/src/testsuite.adb"]
 file: "docs/features/network-server/tasks/recovery.md"
-status: "todo"
+status: "done"
 blocks: ["T14"]
 owner: "TBD lead"
 estimate: "5h"
 context_budget: "M"
-step: ""
+step: "COMMIT"
 ---
 
 # T13 — Measure descriptor lifetime and overload recovery
@@ -129,8 +129,8 @@ No DB changes.
 
 ## Checklist
 
-- [ ] Count descriptors and live objects with one listener held open across orderly closes and resets — `testsuite/src/test_stress.adb`.
-- [ ] Fill capacity, verify close before notification, release a slot and echo on a new arrival each cycle — `testsuite/src/test_stress.adb`, `testsuite/src/test_stress.ads`, `testsuite/src/testsuite.adb`.
+- [x] Count descriptors and live objects with one listener held open across orderly closes and resets — `testsuite/src/test_stress.adb`.
+- [x] Fill capacity, verify close before notification, release a slot and echo on a new arrival each cycle — `testsuite/src/test_stress.adb`, `testsuite/src/test_stress.ads`, `testsuite/src/testsuite.adb`.
 
 ## Edge cases
 
@@ -140,5 +140,5 @@ No DB changes.
 
 ## Definition of Done
 
-- [ ] Test_Stress records zero descriptor growth over 1000 cycles and 100 consecutive recoveries at baseline counts.
-- [ ] Check the constraints above and run `alr build` and `alr -C testsuite/ run` without regressions.
+- [x] Test_Stress records zero descriptor growth over 1000 cycles and 100 consecutive recoveries at baseline counts.
+- [x] Check the constraints above and run `alr build` and `alr -C testsuite/ run` without regressions.

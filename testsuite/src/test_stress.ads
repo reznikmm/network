@@ -15,4 +15,6 @@ package Test_Stress is
    --  1000 connect/close cycles rotating graceful close, peer reset and
    --  refused connect leave the descriptor count as it was (N3)
 
+   procedure Test_Server_Recovery (Op : in out Trendy_Test.Operation'Class);
+
 end Test_Stress;

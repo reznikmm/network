@@ -278,7 +278,7 @@
         "testsuite/src/testsuite.adb"
       ],
       "file": "docs/features/network-server/tasks/recovery.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T14",

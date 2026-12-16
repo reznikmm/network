@@ -4,6 +4,7 @@
 
 
 with Ada.Finalization;
+with GNAT.Sockets;
 with Descriptor_Counters;
 with Loopback_Peers;
 with Network.Errors;
@@ -20,6 +21,7 @@ package body Server_Scenarios is
 
    type State is record
       Busy, Stream_Error : Boolean := False;
+      At_Failure : Natural := 0;
       Created : Natural := 0;
       Size : Stream_Element_Count := 0;
       Sent, Received, Closed : Totals := [others => 0];
@@ -211,6 +213,7 @@ package body Server_Scenarios is
       Context : in out State) is
    begin
       Enter (Context);
+      Context.At_Failure := Descriptor_Counters.Count;
       Context.Failure := (True, Error);
       Context.Busy := False;
    end Accept_Failed;
@@ -333,5 +336,106 @@ package body Server_Scenarios is
       Managers.Shutdown (Manager, Context);
       Op.Assert (Descriptor_Counters.Count = Before);
    end Exchange;
+
+   procedure Recover
+     (Op : in out Trendy_Test.Operation'Class;
+      Cycles, Overloads : Positive)
+   is
+      use GNAT.Sockets;
+      use type Network.Errors.Error_Kind;
+      use type Network.Errors.Operating_System_Code;
+
+      Before : constant Natural := Descriptor_Counters.Count;
+      Port : constant Port_Type := Loopback_Peers.Unused_Port;
+      Image : constant String := Port'Image;
+
+      Address : constant String := "127.0.0.1:" & Image (2 .. Image'Last);
+
+      Manager : Managers.Manager (2);
+      Context : State;
+      Error : Network.Errors.Optional_Error;
+      Owner : Managers.Server_Listener_Access := new Server;
+      Baseline : Natural;
+
+      procedure Connect (Peer : out Socket_Type);
+
+      procedure Connect (Peer : out Socket_Type) is
+      begin
+         Create_Socket (Peer);
+         Set_Socket_Option
+           (Peer, Socket_Level, (Name => Receive_Timeout, Timeout => 1.0));
+         Connect_Socket (Peer, (Family_Inet, Loopback_Inet_Addr, Port));
+         Managers.Process_Events (Manager, Context, 0.1);
+      end Connect;
+
+      procedure Cycle (Reset, Overload, Exchange : Boolean);
+
+      procedure Cycle (Reset, Overload, Exchange : Boolean) is
+         Peer, Excess : Socket_Type;
+         Data : Stream_Element_Array (1 .. 8);
+         Last : Stream_Element_Offset;
+      begin
+         Context := (Size => 8, others => <>);
+         Connect (Peer);
+         Op.Assert (Context.Created = 1 and Live = 1);
+         if Overload then
+            Connect (Excess);
+            Op.Assert (Context.Created = 1 and Context.Failure.Is_Error);
+            Op.Assert (Context.Failure.Value.Code = 0);
+            Op.Assert
+              (Context.Failure.Value.Kind
+               = Network.Errors.Resources_Exhausted);
+            Op.Assert (Context.At_Failure = Baseline + 3);
+            Receive_Socket (Excess, Data, Last);
+            Op.Assert (Last = 0);
+            Close_Socket (Excess);
+         end if;
+
+         if Reset then
+            Set_Socket_Option
+              (Peer, Socket_Level, (Linger, True, 0));
+            Close_Socket (Peer);
+         else
+            if Exchange then
+               Send_Socket (Peer, Payload (1 .. 8), Last);
+               Op.Assert (Last = 8);
+            end if;
+            Shutdown_Socket (Peer, Shut_Write);
+         end if;
+
+         for Attempt in 1 .. 100 loop
+            Managers.Process_Events (Manager, Context, 0.01);
+            exit when Context.Closed (Incoming) = 1;
+         end loop;
+         Op.Assert (Context.Closed (Incoming) = 1 and Live = 0);
+         Op.Assert (Context.Stream_Error = Reset);
+         if not Reset then
+            if Exchange then
+               Receive_Socket (Peer, Data, Last, Wait_For_A_Full_Reception);
+               Op.Assert (Last = 8 and Data = Payload (1 .. 8));
+            end if;
+            Receive_Socket (Peer, Data, Last);
+            Op.Assert (Last = 0);
+            Close_Socket (Peer);
+         end if;
+         Op.Assert (Descriptor_Counters.Count = Baseline);
+      end Cycle;
+   begin
+      Managers.Initialize (Manager, Error);
+      Op.Assert (not Error.Is_Error);
+      Managers.Listen (Manager, Address, Owner, Error);
+      Op.Assert (not Error.Is_Error);
+      Baseline := Descriptor_Counters.Count;
+      for Round in 1 .. Cycles loop
+         Cycle
+           (Reset => Round mod 2 = 0, Overload => False, Exchange => False);
+      end loop;
+      for Round in 1 .. Overloads loop
+         Cycle (Reset => False, Overload => True, Exchange => False);
+         Cycle (Reset => False, Overload => False, Exchange => True);
+      end loop;
+      Managers.Shutdown (Manager, Context);
+      Op.Assert (Descriptor_Counters.Count = Before);
+   end Recover;
 
 end Server_Scenarios;
