@@ -1,151 +1,90 @@
 ---
 status: Draft
 owner: "Max Reznik"
-updated_at: "2026-12-13"
+updated_at: "2026-12-16"
 depth: "medium"
 ---
 
-# Idea brief — network-server
+# Idea brief — split-stream-listener
 
 ## 1. Raw idea
 
-> давай спробуємо зробити серверну частину по аналогії з клієнтською, яку ми щойно зробили?
+~~~~text
+$sdd-interview Split Stream_Listener from Listener. Давай зробимо базовий Stream_Listener з операціями Can_Read, Can_Write, xxx_Closed, Closed та Error параметром з типом Boolean. Connected, Rejected та Last_Error винесемо в окремий інтерфейс, може Connection_Listener, що була можливість перевикористовувати Stream_Listener для HTTP, TLS, тощо. Наприклад:   Last_Error має надавати деталі транспортної помилки. Тут ще потрібно визначити, хто зберігає її стан — потік, обробник чи менеджер.
+
+  ## 3. Safe_HTTP.HTTP_Listener
+
+  type HTTP_Listener is limited interface
+    and Managers.Stream_Listener;
+
+  procedure Headers_Received
+    (Self    : in out HTTP_Listener;
+     Headers : Safe_HTTP.Headers;
+     Context : in out Application_Context)
+  is abstract;
+
+  HTTP додає власні події й діагностику, успадковуючи загальну модель роботи з потоком.
+
+  ## Ієрархія інтерфейсів
+
+                  Stream_Listener
+                  ├── Can_Read
+                  ├── Can_Write
+                  ├── Input_Closed
+                  ├── Output_Closed
+                  └── Closed
+                         │
+            ┌────────────┴────────────┐
+            │                         │
+   Connection_Listener          HTTP_Listener
+   ├── Connected                ├── Headers_Received
+   ├── Rejected                 └── HTTP-specific events
+   └── Transport diagnostics
+
+  Це добре узгоджується з майбутнім TLS. Його транспортна обгортка може реалізовувати Connection_Listener, а HTTP використовуватиме спільний
+  Stream_Listener.
+~~~~
 
 ## 2. Problem
 
-- `network` v1 (feature `network-spark`, branch `topic/spark`) can only open outgoing TCP IPv4
-  connections. An application cannot accept incoming connections, so it cannot be a server
-  (source-verified: `docs/features/network-spark/idea-brief.md` §5 lists "TCP listen/accept
-  (server side)" as out of scope for v1; `source/network-generic_managers.ads` has `Connect` and
-  no listen/accept operation).
-- Desired outcome: the same SPARK, Silver-proved, event-driven library also accepts incoming TCP
-  IPv4 connections. Accepted connections are handled the same way as outgoing ones: errors are
-  values, and events go to `Listener` callbacks with a `Stream` (owner-reported intent, "by analogy
-  with the client part").
-- Observable result the owner asked for: an echo server example next to `examples/tcp_client`,
-  proved at Silver like the client example (owner decision, 2026-12-13).
+The current Listener requires all seven callbacks, including connection establishment and rejection (source-verified, §6). The owner wants a protocol listener to reuse stream events without implementing transport callbacks or interpreting transport error types (owner-reported, §1).
 
 ## 3. Users
 
-- Now: the owner, continuing the SPARK experiment of `network-spark`. The API may change freely
-  (owner-reported, 2026-12-13).
-- Library users who already write client `Listener`s; for them a server connection should look
-  the same as a client one, so the same Listener code can serve both (owner intent: same Manager,
-  same events, same `Stream`).
-- No downstream project or external user was named.
+The owner names HTTP and TLS implementers (§1). Client and server authors also depend on the existing listener type (source-verified, §6).
 
 ## 4. Why now
 
-No external trigger or deadline. The client part (`network-spark`) is finished and shipped on
-`topic/spark` (changelog, two review rounds), so the server is the next step of the same
-experiment (owner-reported, 2026-12-13; changelog source-verified at `topic/spark` 49ba85c).
+Future protocol reuse motivates the change (owner-reported, §1). No deadline was given.
 
 ## 5. Out of scope
 
-Excluded from the first server version (owner decision, 2026-12-13; may come later):
-
-- Listening on port 0 and asking which port the operating system chose.
-- Stopping one listening socket without shutting down the whole Manager. A listening socket lives
-  until `Shutdown`.
-- An application-level choice to refuse an incoming connection (by peer address, by a limit).
-- Everything `network-spark` already excludes: IPv6, platforms other than Linux and poll
-  mechanisms other than epoll, Gold-level proofs, API stability, publishing to Alire.
-
-Owner-required constraints (confirmed 2026-12-13):
-
-- Server support is added to the existing `Manager` (`Network.Generic_Managers`), not to a
-  separate server manager. Client and server connections share one poll set and one slot array,
-  and accepted connections deliver the same `Listener` events and the same `Stream` as outgoing
-  ones.
-- For every accepted connection, a server-side listener (a new interface, primitives with
-  `Global => null`, the same generic `Context`) is called back and allocates a new `Listener`.
-  It returns that `Listener` as an owning `Listener_Access`, and the Manager moves it into a slot,
-  just as `Connect` does (ADR-0001 of `network-spark`).
-- Everything `network-spark` already requires still applies: the whole library is in SPARK at
-  Silver, errors are values, there are no `sparklib` containers in v1, and the `AGENTS.md` rules
-  hold.
-- Work happens on branch `topic/server`, created from `topic/spark`. The client brief moved to
-  `docs/features/network-spark/idea-brief.md`.
+Proposed exclusion (assumption) — implementing HTTP or TLS. Both serve as examples of reuse.
 
 ## 6. Risks
 
-The weakest consequential assumption is that accepted connections fit the client's slot and
-event model without changing it. A listening socket is a new kind of slot entry with its own
-events: no `Stream`, and possibly repeated accept failures. Edge-triggered epoll (ADR-0004) also
-means every pending connection has to be accepted until the call would block. If this does not
-fit the current state machine, the client's public contract may change (for example the slot
-predicate or `Process_Events`). This is easy to reverse: it is an experiment with no external
-users.
+Independent critique identified three possible regressions. The following contracts are source-verified at 3117e5e under source/. No failures were observed.
 
-Other risks:
-
-- The closed set of Error kinds (`network-spark` spec AC-09) has no kind for "address in use".
-  A `Listen` on a busy port would report "other" with the code, unless the set grows, and growing
-  it changes the published contract of `network-spark`.
-- A slot is shared by client connections, server connections and possibly the listening socket.
-  When the slot array is full, the library has to do something with an incoming connection that
-  the application cannot refuse in v1, and this policy is not defined yet.
-- The factory callback can return `null`. Unless a contract forbids it, `null` becomes a hidden
-  way to refuse a connection, and the owner has excluded refusing from v1.
-- gnatprove does not model a failed allocation. `new` in the application's factory can still raise
-  `Storage_Error`. This is application code, as in the client, where the application also
-  allocates its Listener, so the library's Silver claim does not change.
-- Without port 0, tests listen on a port found by the testsuite's `Unused_Port` (bind to 0, read
-  the port, close). Another process can take that port before `Listen`. The client tests already
-  accept this race.
-
-Evidence ledger:
-
-| Claim / question | Class | Source / origin | Finding / limit |
-|---|---|---|---|
-| v1 has no server side | source-verified | `topic/spark` 49ba85c: `docs/idea-brief.md` §5, `source/network-generic_managers.ads` | Only `Connect`; no listen/accept |
-| The Manager owns Listeners by moving them into a bounded slot array | source-verified | `topic/spark` 49ba85c: `docs/features/network-spark/sad.md` §4 item 1, ADR-0001 | Listener types cannot hold owning access components |
-| A `Global => null` dispatching callback can allocate a Listener with `new` and return it through `out Listener_Access` | source-verified | gnatprove FSF 16.2, `--level=1`, scratch sketch with a generic formal Context, 2026-12-13: "all checks proved (6 checks)" | Sketch only, not run against the real `Generic_Managers` |
-| Error kinds are a closed set without "address in use" | source-verified | `topic/spark` 49ba85c: `docs/features/network-spark/spec.md` AC-09 | Mapping EADDRINUSE is a specify/design choice |
-| The testsuite can find a free loopback port | source-verified | `topic/spark` 49ba85c: `testsuite/src/loopback_peers.adb` `Unused_Port` | Port can be taken between the probe and `Listen` |
-| The server is wanted as a continuation of the experiment, with no deadline | owner-reported | interview, 2026-12-13 | — |
-
-The critique was done inline by the interviewer, not by an independent reviewer. The change is an
-experiment that is easy to reverse and has no external users.
+- network-connections.ads:216–226,319–324 and network-connections.adb:535–556 distinguish the two end causes. A shared error could misattribute a failure when the other direction closes normally.
+- network-generic_managers.ads:45–51,83–88 and network-generic_managers.adb:220–242 show that Rejected and Closed receive no stream and precede release. Stream-only diagnostics could be inaccessible there.
+- network-generic_managers.ads:28–43,140–154,168–180 ties both Connect and Create_Listener to Listener_Access. A stream-only factory result would lack the promised Connected callback.
 
 ## 7. Recommendation
 
-Direction (owner-accepted, 2026-12-13): add a TCP IPv4 server side to the existing
-`Network.Generic_Managers.Manager`. A `Listen`-like operation takes a numeric
-`"a.b.c.d:port"` address (same text form as `Connect`) and a server-side listener. For each
-incoming connection, the server-side listener allocates a new `Listener`, and the Manager moves it
-into a slot. From then on the connection is the same as a client one: the same events, the same
-`Stream`, the same close semantics, and errors as values. The whole library stays proved at Silver.
+Owner-accepted direction (§1 and answers 5–6) — Stream_Listener covers Can_Read, Can_Write, Input_Closed, Output_Closed and Closed. A protocol listener can implement these five callbacks without handling transport establishment or rejection. Keeping Listener unchanged would still require those overrides.
 
-Intended result: gnatprove reports Silver for the library and for a new `examples/tcp_echo_server`
-(name to be settled in specify). A testsuite scenario where the library's client connects to the
-library's server through one Manager, exchanges data and closes, passes on loopback. The existing
-client scenarios still pass.
+Owner decision (answer 2) — only Input_Closed and Output_Closed take Error of type Boolean. Closed keeps its current signature. Rejected retains the full transport error.
 
-Major tradeoff: the client and server share one Manager and one slot array. This keeps the API
-small and lets one Listener type serve both directions. In return, the slot model and the
-connection state machine must also cover listening sockets, and the client's internals change.
+Owner decision (answer 3) — Last_Error must expose the cause of the current failed direction only during its callback. Applications needing it later copy the details before returning.
 
-Rejected alternatives:
+Owner decision (answer 5) — each concrete transport stream owns its error state and exposes Last_Error with its own error type. Connection_Listener adds only Connected and Rejected. The common stream interface stays independent of transport diagnostics.
 
-- A separate server Manager: a cleaner split, but it duplicates the public API and the event
-  loop (owner chose the shared Manager).
-- A pool of Listeners supplied in advance: no allocation inside callbacks, but the application
-  has to guess how many connections it will need (owner chose the factory callback).
-- No change: the library stays client-only, which does not continue the experiment.
+Owner decision (answer 6) — replace Listener and Listener_Access with Connection_Listener and Connection_Listener_Access for clients and server factories. Migrate examples and tests. The owner accepts source incompatibility and declines a compatibility adapter.
 
-Proposed next action: `specify network-server`. It should fix the policy for a full slot array,
-the meaning of a `null` factory result, how the listening socket and accept failures are
-reported, and whether "address in use" becomes a new Error kind.
+Next action — specify the split. Verify that an accepted connection still receives Connected first and that a failed direction followed by a clean close reports the correct cause and flags.
 
 Outcome: ready-for-specify
 
 ## 8. Open questions
 
-| Question | Consequence | Blocking? | Verification action | Owner |
-|---|---|---|---|---|
-| What happens to an incoming connection when the slot array is full (accept and close at once, leave it in the backlog, ...)? | Observable behaviour under load; whether a peer sees a reset or a hang | Nonblocking for specify; must be an AC | Decide in specify, prove the chosen path in design | Max Reznik |
-| Is a `null` result from the factory forbidden by contract, or does it mean "close this connection"? | Decides whether v1 refusal (excluded) slips in through the back door | Nonblocking | Decide in specify (`Post'Class` or AC) | Max Reznik |
-| Does "address in use" become a new Error kind, or does it stay "other" with the code? | Changes the closed Error-kind set of `network-spark` AC-09 | Nonblocking | Decide in specify | Max Reznik |
-| How are accept failures that happen later (for example "no free descriptor") reported, if at all? | The server-side listener's event set | Nonblocking | Decide in specify; check against epoll edge semantics in design | Max Reznik |
-| Does the listening socket take a slot, and does it change the slot predicate or the connection state machine? | Size of the change to proved client internals | Nonblocking for specify; design question | Design sketch checked with gnatprove | unassigned |
+- Nonblocking for specification (unknown) — callbacks receive Stream'Class and Network.Connections is private (source-verified, source/network-generic_managers.ads:67–81 and source/network-connections.ads:18–50). Design must establish a public, type-safe way to read the current cause even when the socket has already been released (source/network-connections.adb:455–477,535–556). Check with a client callback for each direction. Owner unassigned.
