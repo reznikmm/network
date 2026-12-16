@@ -352,15 +352,17 @@ package body Server_Scenarios is
       Owner    : Managers.Server_Listener_Access := new Server;
       Baseline : Natural;
 
-      procedure Connect (Peer : out Socket_Type);
+      procedure Connect
+        (Target : in out Managers.Manager; Peer : out Socket_Type);
 
-      procedure Connect (Peer : out Socket_Type) is
+      procedure Connect
+        (Target : in out Managers.Manager; Peer : out Socket_Type) is
       begin
          Create_Socket (Peer);
          Set_Socket_Option
            (Peer, Socket_Level, (Name => Receive_Timeout, Timeout => 1.0));
          Connect_Socket (Peer, (Family_Inet, Loopback_Inet_Addr, Port));
-         Managers.Process_Events (Manager, Context, 0.1);
+         Managers.Process_Events (Target, Context, 0.1);
       end Connect;
 
       procedure Cycle (Reset, Overload, Exchange : Boolean);
@@ -371,10 +373,10 @@ package body Server_Scenarios is
          Last         : Stream_Element_Offset;
       begin
          Context := (Size => 8, others => <>);
-         Connect (Peer);
+         Connect (Manager, Peer);
          Op.Assert (Context.Created = 1 and Live = 1);
          if Overload then
-            Connect (Excess);
+            Connect (Manager, Excess);
             Op.Assert (Context.Created = 1 and Context.Failure.Is_Error);
             Op.Assert (Context.Failure.Value.Code = 0);
             Op.Assert
@@ -414,7 +416,58 @@ package body Server_Scenarios is
          end if;
          Op.Assert (Descriptor_Counters.Count = Baseline);
       end Cycle;
+
+      procedure Check_Reset_Isolation;
+
+      procedure Check_Reset_Isolation is
+         Target          : Managers.Manager (3);
+         Listener        : Managers.Server_Listener_Access := new Server;
+         Survivor, Other : Socket_Type;
+         Data            : Stream_Element_Array (1 .. 8);
+         Last            : Stream_Element_Offset;
+
+      begin
+         Context := (Size => 8, others => <>);
+         Managers.Initialize (Target, Error);
+         Op.Assert (not Error.Is_Error);
+         Managers.Listen (Target, Address, Listener, Error);
+         Op.Assert (not Error.Is_Error);
+         Connect (Target, Survivor);
+         Connect (Target, Other);
+         Op.Assert (Context.Created = 2 and Live = 2);
+
+         Send_Socket (Survivor, Payload (1 .. 4), Last);
+         Op.Assert (Last = 4);
+         Set_Socket_Option (Other, Socket_Level, (Linger, True, 0));
+         Close_Socket (Other);
+         for Attempt in 1 .. 100 loop
+            Managers.Process_Events (Target, Context, 0.01);
+            exit when
+              Context.Closed (Incoming) = 1 and Context.Sent (Incoming) = 4;
+         end loop;
+         Op.Assert (Context.Stream_Error and Live = 1);
+         Op.Assert (Context.Sent (Incoming) = 4);
+         Context.Stream_Error := False;
+
+         Send_Socket (Survivor, Payload (5 .. 8), Last);
+         Op.Assert (Last = 8);
+         Shutdown_Socket (Survivor, Shut_Write);
+         for Attempt in 1 .. 100 loop
+            Managers.Process_Events (Target, Context, 0.01);
+            exit when Context.Closed (Incoming) = 2;
+         end loop;
+         Op.Assert (Context.Closed (Incoming) = 2 and Live = 0);
+         Op.Assert (not Context.Stream_Error and not Context.Failure.Is_Error);
+         Receive_Socket (Survivor, Data, Last, Wait_For_A_Full_Reception);
+         Op.Assert (Last = 8 and Data = Payload (1 .. 8));
+         Receive_Socket (Survivor, Data, Last);
+         Op.Assert (Last = 0);
+         Close_Socket (Survivor);
+         Managers.Shutdown (Target, Context);
+         Op.Assert (Descriptor_Counters.Count = Before);
+      end Check_Reset_Isolation;
    begin
+      Check_Reset_Isolation;
       Managers.Initialize (Manager, Error);
       Op.Assert (not Error.Is_Error);
       Managers.Listen (Manager, Address, Owner, Error);

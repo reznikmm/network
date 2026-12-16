@@ -18,5 +18,6 @@ Update Status and Step after each implementation step. Record a blocking reason 
 | T12 | [Verify shared Manager echo and half-close ordering](shared-echo.md) | tests | TBD lead | 6h | T9 | done | COMMIT |
 | T13 | [Measure descriptor lifetime and overload recovery](recovery.md) | tests | TBD lead | 5h | T12 | done | COMMIT |
 | T14 | [Record Silver, regression and security evidence](verification.md) | docs | TBD lead | 5h | T10, T11, T13 | done | COMMIT |
+| T15 | [Verify reset isolation](reset-isolation.md) | tests | lead | — | T14 | done | COMMIT |
 
-**Total** 14 tasks, 76 person-hours.
+**Total** 15 tasks including review follow-ups.
