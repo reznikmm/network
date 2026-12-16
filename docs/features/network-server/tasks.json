@@ -102,7 +102,7 @@
         "testsuite/src/network-linux_tests.adb"
       ],
       "file": "docs/features/network-server/tasks/listening-sockets.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T6",

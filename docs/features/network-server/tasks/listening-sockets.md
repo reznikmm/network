@@ -7,12 +7,12 @@ acs: ["AC-01", "AC-03", "AC-04", "AC-10"]
 dod: "Network.Linux_Tests checks setup rollback, successful accept, would-block and close against descriptor baselines."
 files_hint: ["source/network-listening_sockets.ads", "source/network-listening_sockets.adb", "testsuite/src/network-linux_tests.adb"]
 file: "docs/features/network-server/tasks/listening-sockets.md"
-status: "todo"
+status: "done"
 blocks: ["T6"]
 owner: "TBD lead"
 estimate: "6h"
 context_budget: "M"
-step: ""
+step: "COMMIT"
 ---
 
 # T5 — Implement private listening socket ownership
@@ -125,8 +125,8 @@ Internal — no API surface.
 
 ## Checklist
 
-- [ ] Open, bind, listen and register with rollback at each acquisition and explicit removal on close — `source/network-listening_sockets.adb`.
-- [ ] Return one accepted descriptor and endpoint or distinguish empty queue from failure without invoking callbacks — `source/network-listening_sockets.ads`, `source/network-listening_sockets.adb`, `testsuite/src/network-linux_tests.adb`.
+- [x] Open, bind, listen and register with rollback at each acquisition and explicit removal on close — `source/network-listening_sockets.adb`.
+- [x] Return one accepted descriptor and endpoint or distinguish empty queue from failure without invoking callbacks — `source/network-listening_sockets.ads`, `source/network-listening_sockets.adb`, `testsuite/src/network-linux_tests.adb`.
 
 ## Edge cases
 
@@ -136,5 +136,5 @@ Internal — no API surface.
 
 ## Definition of Done
 
-- [ ] Network.Linux_Tests checks setup rollback, successful accept, would-block and close against descriptor baselines.
-- [ ] Check the constraints above and run `alr build` and `alr -C testsuite/ run` without regressions.
+- [x] Network.Linux_Tests checks setup rollback, successful accept, would-block and close against descriptor baselines.
+- [x] Check the constraints above and run `alr build` and `alr -C testsuite/ run` without regressions.

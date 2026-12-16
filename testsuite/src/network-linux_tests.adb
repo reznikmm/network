@@ -10,6 +10,8 @@ with Loopback_Peers;
 with Network.Addresses;
 with Network.Errors;
 with Network.Linux;
+with Network.Listening_Sockets;
+with Network.Polls;
 
 package body Network.Linux_Tests is
 
@@ -282,7 +284,39 @@ package body Network.Linux_Tests is
       Op.Register (Parallelize => False);
       declare
          Address : constant Network.Addresses.Address :=
-           Loopback (Network.Addresses.Port_Number (Loopback_Peers.Unused_Port));
+           Loopback
+             (Network.Addresses.Port_Number (Loopback_Peers.Unused_Port));
+
+         First, Other : Network.Listening_Sockets.Socket;
+         Set : Network.Polls.Poll_Set;
+         Error : Network.Errors.Optional_Error;
+         Remote : Network.Addresses.Address;
+         Client, Incoming : Network.Linux.Descriptor;
+      begin
+         Network.Polls.Create (Set, Error);
+         Network.Listening_Sockets.Open (First, Address, Set, 1, Error);
+         Op.Assert (not Error.Is_Error);
+         Network.Listening_Sockets.Open (Other, Address, Set, 2, Error);
+         Op.Assert (Error.Is_Error and then Error.Value.Code = 98);
+         Op.Assert (Descriptor_Counters.Count = Before + 2);
+         Network.Listening_Sockets.Accept_Peer
+           (First, Incoming, Remote, Error);
+         Op.Assert (not Error.Is_Error and Incoming = -1);
+         Open_And_Connect (Op, Client, Address.Port);
+         Network.Listening_Sockets.Accept_Peer
+           (First, Incoming, Remote, Error);
+         Op.Assert (not Error.Is_Error and Incoming >= 0);
+         Network.Linux.Close (Incoming, Code);
+         Network.Linux.Close (Client, Code);
+         Network.Listening_Sockets.Close (First, Set);
+         Network.Polls.Close (Set);
+         Op.Assert (Descriptor_Counters.Count = Before);
+      end;
+
+      declare
+         Address : constant Network.Addresses.Address :=
+           Loopback
+             (Network.Addresses.Port_Number (Loopback_Peers.Unused_Port));
 
          Client, Incoming : Network.Linux.Descriptor;
          Remote : Network.Addresses.Address;
