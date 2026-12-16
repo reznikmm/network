@@ -21,6 +21,8 @@ Separate the five stream events from the two connection events. Keep detailed di
 
 The owner subsequently confirmed that Last_Error on the current transport returns Optional_Error without an event precondition. It reports No_Error outside a failed direction’s closure callback whenever the Stream can validly be queried. Future transports retain their own diagnostic types.
 
+The current transport represents cancellation of a pending outgoing attempt by Shutdown with Error kind Other and operating-system code 0.
+
 ## 2. Goals
 
 - Let a protocol reuse stream events without implementing connection setup or depending on transport error types.
@@ -77,13 +79,13 @@ The owner subsequently confirmed that Last_Error on the current transport return
 
 **Given** either direction fails and the other closes cleanly, in either order
 **When** the Application developer observes each closure
-**Then** Error is true only for the failed direction. Throughout that callback, repeated Last_Error queries return the original Error kind and code even if the socket has been released. The clean callback reports No_Error.
+**Then** Error is true only for the failed direction. Throughout that callback, repeated Last_Error queries return the original Error kind and code even if the socket has been released. A copy taken during that callback retains both values after the callback returns and after both directions have closed. The clean callback reports No_Error.
 
-### AC-03 (US-02) — domain invariant
+### AC-03 (US-02) — shared failure
 
-**Given** the input and output of one Stream fail with distinct causes
-**When** each direction's closure is delivered
-**Then** both flags are true and each callback exposes only its own cause. A copy taken by the application during the first callback retains its original details.
+**Given** both directions of a Stream are open
+**When** a single transport failure closes both directions
+**Then** Input_Closed and Output_Closed each receive Error set to true. Throughout each callback, Last_Error reports the same original Error kind and operating-system code.
 
 ### AC-04 (US-02) — authorization
 
@@ -103,6 +105,12 @@ The owner subsequently confirmed that Last_Error on the current transport return
 **When** the attempt resolves
 **Then** the first event is Connected with both directions open on success, or Rejected with the full transport error on failure. Rejected receives no Stream and ends delivery before the Manager releases the listener.
 
+### AC-06a (US-03) — shutdown during connection setup
+
+**Given** the Manager owns an outgoing Connection_Listener whose attempt is still pending
+**When** the Application developer calls Shutdown
+**Then** the Manager delivers Rejected exactly once with the cancellation diagnostic defined in §1 and no Stream. It delivers no other event to that listener and releases it after Rejected returns, before Shutdown returns.
+
 ### AC-07 (US-04) — cross-context
 
 **Given** a server accepts a connection
@@ -115,11 +123,17 @@ The owner subsequently confirmed that Last_Error on the current transport return
 **When** both directions finish
 **Then** each direction receives its closure event once. Closed follows both exactly once as the final event, before the Manager releases the listener.
 
+### AC-08a (US-03, US-04) — half-close
+
+**Given** a connected Stream with both directions open
+**When** one direction finishes while the other remains open
+**Then** the Manager delivers that direction's closure event without waiting for the other direction to finish. No Can_Read follows Input_Closed and no Can_Write follows Output_Closed. The open direction remains usable and eligible for readiness events. Closed follows only after both closure events.
+
 ### AC-09 (US-05) — authorization
 
 **Given** a Stream_Listener without the connection role
 **When** an Application developer supplies it for an outgoing connection or returns it from a server factory
-**Then** both uses fail at compile time because the connection role is required. A Connection_Listener qualifies for both uses.
+**Then** both uses fail at compile time because the connection role is required. A Connection_Listener qualifies for both uses. Connected and Rejected are both abstract. A concrete listener that lacks an implementation of either callback fails to compile, even when used only for accepted connections.
 
 ### AC-10 (US-05) — happy path
 
