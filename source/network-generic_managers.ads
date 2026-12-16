@@ -97,7 +97,10 @@ package Network.Generic_Managers with SPARK_Mode is
    ---------------
 
    type Manager (Capacity : Positive) is limited private
-   with Preelaborable_Initialization;
+   with
+     Preelaborable_Initialization,
+     Default_Initial_Condition =>
+       not Is_Open (Manager) and not Holds_Listeners (Manager);
    --  Capacity is the number of slots, one per socket (ADR-0001).
    --  A new Manager is closed and holds no Listener. A Manager object may
    --  be declared in a preelaborated unit.
@@ -248,7 +251,8 @@ private
       Poll   : Network.Polls.Poll_Set;
       Slots  : Slot_Array (1 .. Capacity) :=
         [others => (Kind => Available)];
-      Events : Network.Polls.Poll_Event_Array (1 .. Capacity);
+      Events : Network.Polls.Poll_Event_Array (1 .. Capacity) :=
+        [others => (Slot => 1, others => False)];
       --  The buffer of one wait
    end record;
 

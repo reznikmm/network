@@ -7,12 +7,12 @@ acs: ["AC-08", "AC-17"]
 dod: "The tcp_echo_server loopback smoke test returns the exact request through half-close and the example passes Silver."
 files_hint: ["examples/tcp_echo_server/"]
 file: "docs/features/network-server/tasks/echo-example.md"
-status: "todo"
+status: "done"
 blocks: ["T14"]
 owner: "TBD lead"
 estimate: "7h"
 context_budget: "M"
-step: ""
+step: "COMMIT"
 ---
 
 # T11 — Build the standalone SPARK echo server
@@ -129,8 +129,8 @@ No DB changes.
 
 ## Checklist
 
-- [ ] Create alire.toml, tcp_echo_server.gpr and src/tcp_echo_server.adb following the client project and pin network to ../.. — `examples/tcp_echo_server/`.
-- [ ] Initialize, Listen and drive events with a fresh bounded echo handler per peer, handle failures and document storage assumptions — `examples/tcp_echo_server/`.
+- [x] Create alire.toml, tcp_echo_server.gpr and src/tcp_echo_server.adb following the client project and pin network to ../.. — `examples/tcp_echo_server/`.
+- [x] Initialize, Listen and drive events with a fresh bounded echo handler per peer, handle failures and document storage assumptions — `examples/tcp_echo_server/`.
 
 ## Edge cases
 
@@ -140,5 +140,5 @@ No DB changes.
 
 ## Definition of Done
 
-- [ ] The tcp_echo_server loopback smoke test returns the exact request through half-close and the example passes Silver.
-- [ ] Check the constraints above and run `alr build` and `alr -C testsuite/ run` without regressions.
+- [x] The tcp_echo_server loopback smoke test returns the exact request through half-close and the example passes Silver.
+- [x] Check the constraints above and run `alr build` and `alr -C testsuite/ run` without regressions.

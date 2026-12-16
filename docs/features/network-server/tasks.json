@@ -234,7 +234,7 @@
         "examples/tcp_echo_server/"
       ],
       "file": "docs/features/network-server/tasks/echo-example.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T12",
