@@ -1,0 +1,276 @@
+{
+  "slug": "split-stream-listener",
+  "tasks": [
+    {
+      "id": "T1",
+      "title": "Define the five stream events and compile a protocol extension",
+      "layer": "ports",
+      "deps": [],
+      "acs": [
+        "AC-01"
+      ],
+      "dod": "The stream_role fixture compiles with five overrides and no setup or error dependency.",
+      "files_hint": [
+        "source/network-generic_listeners.ads",
+        "testsuite/compile/stream_role/"
+      ],
+      "file": "docs/features/split-stream-listener/tasks/stream-role.md",
+      "status": "todo"
+    },
+    {
+      "id": "T2",
+      "title": "Implement both TCP diagnostic views on Connection",
+      "layer": "domain",
+      "deps": [],
+      "acs": [
+        "AC-04"
+      ],
+      "dod": "A probe compiles both call forms and checks No_Error on fresh and non-TCP streams.",
+      "files_hint": [
+        "source/network-tcp.ads",
+        "source/network-tcp.adb",
+        "source/network-connections.ads",
+        "source/network-connections.adb",
+        "testsuite/compile/tcp_query/"
+      ],
+      "file": "docs/features/split-stream-listener/tasks/tcp-query.md",
+      "status": "todo"
+    },
+    {
+      "id": "T3",
+      "title": "Transfer typed listeners and scope diagnostics in Deliver",
+      "layer": "app",
+      "deps": [
+        "T1",
+        "T2"
+      ],
+      "acs": [
+        "AC-02",
+        "AC-03",
+        "AC-04",
+        "AC-05",
+        "AC-06",
+        "AC-06a",
+        "AC-07",
+        "AC-08",
+        "AC-08a",
+        "AC-09"
+      ],
+      "dod": "The proof instance builds and the migrated manager, failure and closure suites pass.",
+      "files_hint": [
+        "source/network-generic_managers.ads",
+        "source/network-generic_managers.adb",
+        "source/network-proof_instantiation.ads"
+      ],
+      "file": "docs/features/split-stream-listener/tasks/manager-dispatch.md",
+      "status": "todo"
+    },
+    {
+      "id": "T4",
+      "title": "Migrate the runtime suite to shared listener instances",
+      "layer": "wiring",
+      "deps": [
+        "T3"
+      ],
+      "acs": [
+        "AC-10"
+      ],
+      "dod": "The migrated testsuite passes including end-to-end and stress scenarios.",
+      "files_hint": [
+        "source/network-generic_managers.ads",
+        "testsuite/src/example_clients.ads",
+        "testsuite/src/example_clients.adb",
+        "testsuite/src/server_scenarios.adb",
+        "testsuite/src/test_managers.adb",
+        "testsuite/src/test_closes.adb",
+        "testsuite/src/test_failures.adb",
+        "testsuite/src/test_stress.adb"
+      ],
+      "file": "docs/features/split-stream-listener/tasks/test-consumers.md",
+      "status": "todo"
+    },
+    {
+      "id": "T5",
+      "title": "Migrate the TCP client and echo server",
+      "layer": "wiring",
+      "deps": [
+        "T4"
+      ],
+      "acs": [
+        "AC-07",
+        "AC-10"
+      ],
+      "dod": "Both alr -C examples/tcp_client build and alr -C examples/tcp_echo_server build pass without adapters.",
+      "files_hint": [
+        "source/network-generic_managers.ads",
+        "examples/tcp_client/src/",
+        "examples/tcp_echo_server/src/"
+      ],
+      "file": "docs/features/split-stream-listener/tasks/examples.md",
+      "status": "todo"
+    },
+    {
+      "id": "T6",
+      "title": "Check both ownership boundaries at compile time",
+      "layer": "tests",
+      "deps": [
+        "T5"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-09"
+      ],
+      "dod": "The connection_role harness accepts a complete handler and rejects two stream-only uses and both incomplete handlers.",
+      "files_hint": [
+        "testsuite/compile/connection_role/"
+      ],
+      "file": "docs/features/split-stream-listener/tasks/role-checks.md",
+      "status": "todo"
+    },
+    {
+      "id": "T7",
+      "title": "Exercise independent failures through descriptor release",
+      "layer": "tests",
+      "deps": [
+        "T5"
+      ],
+      "acs": [
+        "AC-02",
+        "AC-04"
+      ],
+      "dod": "Test_Closes passes all four order cases with matching flags, saved copies and clean No_Error results.",
+      "files_hint": [
+        "testsuite/src/test_closes.adb"
+      ],
+      "file": "docs/features/split-stream-listener/tasks/diagnostic-orders.md",
+      "status": "todo"
+    },
+    {
+      "id": "T8",
+      "title": "Verify shared causes and isolation across streams and reuse",
+      "layer": "tests",
+      "deps": [
+        "T5"
+      ],
+      "acs": [
+        "AC-03",
+        "AC-04"
+      ],
+      "dod": "Test_Failures and Network.Connection_Tests confirm two identical causes and zero leaks to the control or reused slot.",
+      "files_hint": [
+        "testsuite/src/test_failures.adb",
+        "testsuite/src/network-connection_tests.adb"
+      ],
+      "file": "docs/features/split-stream-listener/tasks/isolation.md",
+      "status": "todo"
+    },
+    {
+      "id": "T9",
+      "title": "Trace outgoing transfer, rejection and pending shutdown",
+      "layer": "tests",
+      "deps": [
+        "T5"
+      ],
+      "acs": [
+        "AC-05",
+        "AC-06",
+        "AC-06a"
+      ],
+      "dod": "Test_Managers confirms ownership and exact event counts for all four startup paths.",
+      "files_hint": [
+        "testsuite/src/test_managers.adb"
+      ],
+      "file": "docs/features/split-stream-listener/tasks/startup.md",
+      "status": "todo"
+    },
+    {
+      "id": "T10",
+      "title": "Trace fresh factory products and serialized callbacks",
+      "layer": "tests",
+      "deps": [
+        "T5"
+      ],
+      "acs": [
+        "AC-07",
+        "AC-08"
+      ],
+      "dod": "Server_Scenarios and Test_Stress show Connected first, one terminal release per established peer and peak callback depth one.",
+      "files_hint": [
+        "testsuite/src/server_scenarios.adb",
+        "testsuite/src/test_stress.adb"
+      ],
+      "file": "docs/features/split-stream-listener/tasks/acceptance.md",
+      "status": "todo"
+    },
+    {
+      "id": "T11",
+      "title": "Verify readiness after either half-close",
+      "layer": "tests",
+      "deps": [
+        "T7",
+        "T10"
+      ],
+      "acs": [
+        "AC-08",
+        "AC-08a"
+      ],
+      "dod": "Test_Closes and Server_Scenarios pass both orders with immediate closure and one final Closed before release.",
+      "files_hint": [
+        "testsuite/src/test_closes.adb",
+        "testsuite/src/server_scenarios.adb"
+      ],
+      "file": "docs/features/split-stream-listener/tasks/half-close.md",
+      "status": "todo"
+    },
+    {
+      "id": "T12",
+      "title": "Document and compile the migration examples",
+      "layer": "docs",
+      "deps": [
+        "T5"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-09",
+        "AC-10"
+      ],
+      "dod": "README snippets compile against the library and every baseline consumer has a migrated counterpart.",
+      "files_hint": [
+        "README.md"
+      ],
+      "file": "docs/features/split-stream-listener/tasks/migration-guide.md",
+      "status": "todo"
+    },
+    {
+      "id": "T13",
+      "title": "Verify Silver proof and record the security review",
+      "layer": "tests",
+      "deps": [
+        "T6",
+        "T8",
+        "T9",
+        "T11",
+        "T12"
+      ],
+      "acs": [
+        "AC-02",
+        "AC-03",
+        "AC-04",
+        "AC-05",
+        "AC-06",
+        "AC-06a",
+        "AC-07",
+        "AC-08",
+        "AC-08a",
+        "AC-09",
+        "AC-10"
+      ],
+      "dod": "Silver comparison shows zero new unproved runtime checks and the full suite, role fixtures, example builds and security review pass.",
+      "files_hint": [
+        "docs/features/split-stream-listener/verification.md"
+      ],
+      "file": "docs/features/split-stream-listener/tasks/proof-review.md",
+      "status": "todo"
+    }
+  ]
+}
