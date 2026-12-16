@@ -4,7 +4,7 @@
 ------------------------------------------------------------------
 
 --  The epoll set of a Manager: register sockets by slot, wait for their
---  edge events (ADR-0004).
+--  readiness events (ADR-0004).
 
 with Network.Errors;
 with Network.Linux;
@@ -35,7 +35,7 @@ is
       Hang_Up : Boolean;
       --  Both directions are shut down
    end record;
-   --  One edge event of a registered socket
+   --  One readiness event of a registered socket
 
    type Poll_Event_Array is array (Positive range <>) of Poll_Event;
 
@@ -69,10 +69,10 @@ is
    --  descriptor stays open.
 
    procedure Register
-     (Set    : Poll_Set;
-      Socket : Network.Linux.Open_Descriptor;
-      Slot   : Slot_Number;
-      Error  : out Network.Errors.Optional_Error;
+     (Set       : Poll_Set;
+      Socket    : Network.Linux.Open_Descriptor;
+      Slot      : Slot_Number;
+      Error     : out Network.Errors.Optional_Error;
       Listening : Boolean := False)
    with
      Global => null,
@@ -80,7 +80,8 @@ is
      Post   =>
        (if Error.Is_Error
         then Error.Value.Kind /= Network.Errors.Invalid_Address);
-   --  Watch Socket for edge events reported with Slot. On failure Error
+   --  Listen for level-triggered input when Listening is true. Otherwise
+   --  watch both directions for edge events. On failure Error
    --  carries the Error kind of the kernel's code (Resources_Exhausted for
    --  ENOSPC, the watch limit).
 

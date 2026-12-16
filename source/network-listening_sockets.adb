@@ -3,8 +3,9 @@
 --  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 ------------------------------------------------------------------
 
-
-package body Network.Listening_Sockets with SPARK_Mode is
+package body Network.Listening_Sockets
+  with SPARK_Mode
+is
 
    use type Network.Errors.Operating_System_Code;
 
@@ -50,12 +51,12 @@ package body Network.Listening_Sockets with SPARK_Mode is
    begin
       Network.Linux.Accept_Peer (Self.Handle, Incoming, Remote, Code);
       Error :=
-        (if Code = Network.Linux.Try_Again then Network.Errors.No_Error
+        (if Code = Network.Linux.Try_Again
+         then Network.Errors.No_Error
          else Network.Linux.To_Optional_Error (Code));
    end Accept_Peer;
 
-   procedure Close (Self : in out Socket; Set : Network.Polls.Poll_Set)
-   is
+   procedure Close (Self : in out Socket; Set : Network.Polls.Poll_Set) is
    begin
       Network.Polls.Release (Set, Self.Handle, Drain => False);
    end Close;

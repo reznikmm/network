@@ -287,10 +287,10 @@ package body Network.Linux_Tests is
            Loopback
              (Network.Addresses.Port_Number (Loopback_Peers.Unused_Port));
 
-         First, Other : Network.Listening_Sockets.Socket;
-         Set : Network.Polls.Poll_Set;
-         Error : Network.Errors.Optional_Error;
-         Remote : Network.Addresses.Address;
+         First, Other     : Network.Listening_Sockets.Socket;
+         Set              : Network.Polls.Poll_Set;
+         Error            : Network.Errors.Optional_Error;
+         Remote           : Network.Addresses.Address;
          Client, Incoming : Network.Linux.Descriptor;
       begin
          Network.Polls.Create (Set, Error);
@@ -319,7 +319,7 @@ package body Network.Linux_Tests is
              (Network.Addresses.Port_Number (Loopback_Peers.Unused_Port));
 
          Client, Incoming : Network.Linux.Descriptor;
-         Remote : Network.Addresses.Address;
+         Remote           : Network.Addresses.Address;
          use type Network.Addresses.IPv4_Octets;
          use type Network.Addresses.Address_Number;
       begin
@@ -351,7 +351,6 @@ package body Network.Linux_Tests is
          Network.Linux.Close (Socket, Code);
          Op.Assert (Descriptor_Counters.Count = Before);
       end;
-
 
       Network.Linux.Open_Socket (Socket, Code);
       Op.Assert (Code = 0);

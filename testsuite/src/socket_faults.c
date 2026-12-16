@@ -8,6 +8,20 @@
 
 // One-shot faults are local to the serial test runner thread.
 static _Thread_local int fault;
+static _Thread_local int watched = -1;
+static _Thread_local int closes;
+
+int __real_close(int);
+int __wrap_close(int descriptor) {
+    if (watched >= 0 && descriptor == watched)
+        ++closes;
+    return __real_close(descriptor);
+}
+
+int close_count(void) {
+    watched = -1;
+    return closes;
+}
 
 void fail_next(int operation) {
     fault = operation;
@@ -34,8 +48,11 @@ int __wrap_listen(int socket, int backlog) {
 int __real_epoll_ctl(int, int, int, struct epoll_event *);
 int __wrap_epoll_ctl(int poll, int operation, int socket,
                      struct epoll_event *event) {
-    if (operation == EPOLL_CTL_ADD && fail(6))
+    if (operation == EPOLL_CTL_ADD && fail(6)) {
+        watched = socket;
+        closes = 0;
         return __real_epoll_ctl(-1, operation, socket, event);
+    }
     if (operation == EPOLL_CTL_ADD && fail(3))
         return -1;
     return __real_epoll_ctl(poll, operation, socket, event);

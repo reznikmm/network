@@ -85,9 +85,9 @@ is
    --  error, or with the code of shutdown(2) if none is pending, except
    --  ENOTCONN with no socket error, which changes nothing.
 
-   -------------
-   -- Abandon --
-   -------------
+   -----------
+   -- Adopt --
+   -----------
 
    procedure Adopt
      (Self   : in out Connection;
@@ -111,6 +111,10 @@ is
          Socket := Network.Linux.No_Descriptor;
       end if;
    end Adopt;
+
+   -------------
+   -- Abandon --
+   -------------
 
    procedure Abandon (Self : in out Connection) is
       Socket : Network.Linux.Descriptor := Self.Data.Socket;

@@ -110,8 +110,7 @@ package Network.Generic_Managers with SPARK_Mode is
 
    function Holds_Listeners (Self : Manager) return Boolean
    with Global => null;
-   --  True while any slot owns a Listener. Lets client code prove that no
-   --  Listener leaks when a Manager goes out of scope.
+   --  True while a slot owns a server or connection listener.
 
    subtype Open_Manager is Manager
    with Dynamic_Predicate => Is_Open (Open_Manager);
@@ -161,6 +160,8 @@ package Network.Generic_Managers with SPARK_Mode is
    type Port_Number is range 1 .. 65_535;
 
    type Server_Listener is limited interface;
+   --  Each registration owns one server. Its callbacks run serially
+   --  during Process_Events, sharing Context with connection callbacks.
 
    type Server_Listener_Access is access Server_Listener'Class;
 
@@ -172,6 +173,8 @@ package Network.Generic_Managers with SPARK_Mode is
       Listener       : out Listener_Access)
    is abstract
    with Global => null, Post'Class => Listener /= null;
+   --  Supply a fresh owner after successful registration. Remote_Address
+   --  is in written order. Connected follows with both directions open.
 
    procedure Accept_Failed
      (Self    : in out Server_Listener;
@@ -180,15 +183,17 @@ package Network.Generic_Managers with SPARK_Mode is
    is abstract
    with Global => null;
 
+   --  Free a server retained by the caller after a failed Listen.
    procedure Free is new
      Ada.Unchecked_Deallocation
-       (Server_Listener'Class, Server_Listener_Access);
+       (Server_Listener'Class,
+        Server_Listener_Access);
 
    procedure Listen
-     (Self     : in out Open_Manager;
-      Address  : String;
-      Server   : in out Server_Listener_Access;
-      Error    : out Network.Errors.Optional_Error)
+     (Self    : in out Open_Manager;
+      Address : String;
+      Server  : in out Server_Listener_Access;
+      Error   : out Network.Errors.Optional_Error)
    with
      Global => null,
      Pre    => Server /= null and not Error'Constrained,
@@ -216,7 +221,7 @@ package Network.Generic_Managers with SPARK_Mode is
      Global => null,
      Pre    => Is_Open (Self),
      Post   => not Is_Open (Self) and not Holds_Listeners (Self);
-   --  Ends every connection, frees every Listener, closes every descriptor
+   --  Ends connections, frees servers and listeners, closes each descriptor
    --  and the epoll set; the Manager may be opened again (spec AC-18).
 
 private
@@ -237,20 +242,20 @@ private
             Connection : Network.Connections.Connection;
       end case;
    end record
-   with Predicate =>
-     (case Slot.Kind is
-         when Available => True,
-         when Listening =>
-           Slot.Server /= null
-           and Network.Listening_Sockets.Is_Open (Slot.Socket),
-         when Connecting | Connected => Slot.Listener /= null);
+   with
+     Predicate =>
+       (case Slot.Kind is
+          when Available              => True,
+          when Listening              =>
+            Slot.Server /= null
+            and Network.Listening_Sockets.Is_Open (Slot.Socket),
+          when Connecting | Connected => Slot.Listener /= null);
 
    type Slot_Array is array (Positive range <>) of Slot;
 
    type Manager (Capacity : Positive) is limited record
       Poll   : Network.Polls.Poll_Set;
-      Slots  : Slot_Array (1 .. Capacity) :=
-        [others => (Kind => Available)];
+      Slots  : Slot_Array (1 .. Capacity) := [others => (Kind => Available)];
       Events : Network.Polls.Poll_Event_Array (1 .. Capacity) :=
         [others => (Slot => 1, others => False)];
       --  The buffer of one wait

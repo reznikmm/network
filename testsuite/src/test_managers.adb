@@ -29,6 +29,9 @@ package body Test_Managers is
       Finalizations := Finalizations + 1;
    end Finalize;
 
+   function Close_Count return Interfaces.C.int
+   with Import, Convention => C, External_Name => "close_count";
+
    procedure Fail_Next (Operation : Interfaces.C.int)
    with Import, Convention => C, External_Name => "fail_next";
 
@@ -49,23 +52,26 @@ package body Test_Managers is
 
    type Callback_Counts is array (Callback_Kind) of Natural;
 
+   type Factory_Counts is array (1 .. 2) of Natural;
+
    type Test_Context is record
-      Loopback : Boolean := False;
-      Port : Natural := 0;
+      Factories        : Factory_Counts := [others => 0];
+      Loopback         : Boolean := False;
+      Port             : Natural := 0;
       Closed_At_Create : Natural := 0;
-      Owner : Natural := 0;
-      Callbacks : Natural := 0;
+      Owner            : Natural := 0;
+      Callbacks        : Natural := 0;
       --  The number of Listener callbacks called
-      Counts    : Callback_Counts := [others => 0];
-      First     : Callback_Kind := None;
+      Counts           : Callback_Counts := [others => 0];
+      First            : Callback_Kind := None;
       --  The first callback called
-      Running   : Boolean := False;
+      Running          : Boolean := False;
       --  A callback is running now
-      Nested    : Boolean := False;
+      Nested           : Boolean := False;
       --  A callback was called while another was running
-      Rejection : Network.Errors.Optional_Error;
+      Rejection        : Network.Errors.Optional_Error;
       --  The error of the last rejected
-      End_Error : Boolean := False;
+      End_Error        : Boolean := False;
       --  An input closed or output closed came with an error
    end record;
 
@@ -74,7 +80,7 @@ package body Test_Managers is
    use type Managers.Listener_Access;
 
    type Recording_Listener is limited new Managers.Listener with record
-      Marker : Lifetime;
+      Marker         : Lifetime;
       Close_On_Write : Boolean := False;
       --  On can write, write a few bytes and close the Stream
    end record;
@@ -134,11 +140,12 @@ package body Test_Managers is
 
    function Text (Port : GNAT.Sockets.Port_Type) return String;
    --  "127.0.0.1:Port"
+
    use type Managers.Server_Listener_Access;
    use type Managers.IPv4_Octets;
 
    type Recording_Server is limited new Managers.Server_Listener with record
-      Marker : Lifetime;
+      Marker   : Lifetime;
       Identity : Positive := 1;
    end record;
 
@@ -164,6 +171,8 @@ package body Test_Managers is
       Listener       : out Managers.Listener_Access) is
    begin
       Enter (Context, Created);
+      Context.Factories (Self.Identity) :=
+        Context.Factories (Self.Identity) + 1;
       Context.Closed_At_Create := Context.Counts (Closed);
       Context.Owner := Self.Identity;
       Context.Loopback := Remote_Address = [127, 0, 0, 1];
@@ -182,7 +191,6 @@ package body Test_Managers is
       Context.Rejection := (True, Error);
       Leave (Context);
    end Accept_Failed;
-
 
    procedure Process_Until
      (Op      : in out Trendy_Test.Operation'Class;
@@ -533,7 +541,7 @@ package body Test_Managers is
    ---------------------
 
    procedure Test_Initialize (Op : in out Trendy_Test.Operation'Class) is
-      Server : Managers.Server_Listener_Access := new Recording_Server;
+      Server  : Managers.Server_Listener_Access := new Recording_Server;
       Manager : Managers.Manager (Capacity => 2);
       Error   : Network.Errors.Optional_Error;
       Context : Test_Context;
@@ -655,28 +663,28 @@ package body Test_Managers is
    end Text;
 
    procedure Test_Listen (Op : in out Trendy_Test.Operation'Class) is
-      Before : constant Natural := Descriptor_Counters.Count;
+      Before  : constant Natural := Descriptor_Counters.Count;
       Address : constant String := Text (Loopback_Peers.Unused_Port);
 
       Manager : Managers.Manager (2);
       Context : Test_Context;
-      Error : Network.Errors.Optional_Error;
-      Server : Managers.Server_Listener_Access := new Recording_Server;
+      Error   : Network.Errors.Optional_Error;
+      Server  : Managers.Server_Listener_Access := new Recording_Server;
 
       procedure Expect_Error
         (Endpoint : String;
-         Kind : Network.Errors.Error_Kind;
-         Code : Network.Errors.Operating_System_Code;
-         Fault : Interfaces.C.int := 0);
+         Kind     : Network.Errors.Error_Kind;
+         Code     : Network.Errors.Operating_System_Code;
+         Fault    : Interfaces.C.int := 0);
 
       procedure Expect_Error
         (Endpoint : String;
-         Kind : Network.Errors.Error_Kind;
-         Code : Network.Errors.Operating_System_Code;
-         Fault : Interfaces.C.int := 0)
+         Kind     : Network.Errors.Error_Kind;
+         Code     : Network.Errors.Operating_System_Code;
+         Fault    : Interfaces.C.int := 0)
       is
          Original : constant Managers.Server_Listener_Access := Server;
-         Count : constant Natural := Descriptor_Counters.Count;
+         Count    : constant Natural := Descriptor_Counters.Count;
       begin
          Fail_Next (Fault);
          Managers.Listen (Manager, Endpoint, Server, Error);
@@ -717,14 +725,14 @@ package body Test_Managers is
 
       Manager : Managers.Manager (2);
       Context : Test_Context;
-      Error : Network.Errors.Optional_Error;
-      Server : Managers.Server_Listener_Access := new Recording_Server;
+      Error   : Network.Errors.Optional_Error;
+      Server  : Managers.Server_Listener_Access := new Recording_Server;
 
       Client : Managers.Listener_Access :=
         new Recording_Listener'(Close_On_Write => True, others => <>);
 
-      Port : constant Port_Type := Loopback_Peers.Unused_Port;
-      Peer : Loopback_Peers.Peer;
+      Port             : constant Port_Type := Loopback_Peers.Unused_Port;
+      Peer             : Loopback_Peers.Peer;
       Incoming, Excess : Socket_Type;
    begin
       Op.Register (Parallelize => False);
@@ -758,13 +766,13 @@ package body Test_Managers is
    end Test_Admission;
 
    procedure Test_Mixed_Shutdown (Op : in out Trendy_Test.Operation'Class) is
-      Before : constant Natural := Descriptor_Counters.Count;
-      Manager : Managers.Manager (4);
-      Error : Network.Errors.Optional_Error;
-      Peers : array (Boolean) of Loopback_Peers.Peer;
-      Server : Managers.Server_Listener_Access;
-      Client : Managers.Listener_Access;
-      Context : Test_Context;
+      Before   : constant Natural := Descriptor_Counters.Count;
+      Manager  : Managers.Manager (4);
+      Error    : Network.Errors.Optional_Error;
+      Peers    : array (Boolean) of Loopback_Peers.Peer;
+      Server   : Managers.Server_Listener_Access;
+      Client   : Managers.Listener_Access;
+      Context  : Test_Context;
       Released : Natural;
    begin
       Op.Register (Parallelize => False);
@@ -781,8 +789,10 @@ package body Test_Managers is
             else
                Client := new Recording_Listener;
                Managers.Connect
-                 (Manager, Text (Loopback_Peers.Port (Peers (Server_First))),
-                  Client, Error);
+                 (Manager,
+                  Text (Loopback_Peers.Port (Peers (Server_First))),
+                  Client,
+                  Error);
             end if;
             Op.Assert (not Error.Is_Error);
          end loop;
@@ -806,13 +816,13 @@ package body Test_Managers is
    procedure Test_Server_Failures (Op : in out Trendy_Test.Operation'Class) is
       use GNAT.Sockets;
 
-      Before : constant Natural := Descriptor_Counters.Count;
-      Manager : Managers.Manager (6);
-      Error : Network.Errors.Optional_Error;
-      Server : Managers.Server_Listener_Access;
-      Context : Test_Context;
-      Ports : array (1 .. 2) of Port_Type;
-      Clients : array (1 .. 4) of Socket_Type;
+      Before   : constant Natural := Descriptor_Counters.Count;
+      Manager  : Managers.Manager (6);
+      Error    : Network.Errors.Optional_Error;
+      Server   : Managers.Server_Listener_Access;
+      Context  : Test_Context;
+      Ports    : array (1 .. 2) of Port_Type;
+      Clients  : array (1 .. 4) of Socket_Type;
       Baseline : Natural;
    begin
       Op.Register (Parallelize => False);
@@ -834,10 +844,16 @@ package body Test_Managers is
          Op.Assert (Context.Owner = 2 and Context.Rejection.Value.Code = 9);
          Op.Assert (Context.Counts (Created) = 0);
       end loop;
-      Fail_Next (6);
+      Fail_Next (4);
       Managers.Process_Events (Manager, Context, 0.1);
       Op.Assert (Context.Counts (Failed) = 3 and Context.Owner = 2);
+      Op.Assert (Context.Rejection.Value.Code = 24);
+      Op.Assert (Context.Counts (Created) = 0);
+      Fail_Next (6);
+      Managers.Process_Events (Manager, Context, 0.1);
+      Op.Assert (Context.Counts (Failed) = 4 and Context.Owner = 2);
       Op.Assert (Context.Rejection.Value.Code = 9);
+      Op.Assert (Interfaces.C."=" (Close_Count, 1));
       Op.Assert (Descriptor_Counters.Count = Baseline + 1);
       Close_Socket (Clients (1));
 
@@ -850,6 +866,7 @@ package body Test_Managers is
       for Round in 1 .. 2 loop
          Managers.Process_Events (Manager, Context, 0.1);
          Op.Assert (Context.Counts (Created) = 2 * Round);
+         Op.Assert (Context.Factories = [Round, Round]);
          Op.Assert (Context.Counts (Connected) = 2 * Round);
       end loop;
       Managers.Shutdown (Manager, Context);

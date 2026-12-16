@@ -195,9 +195,9 @@ is
       end if;
    end Last_Error;
 
-   ---------------
-   -- Add_Watch --
-   ---------------
+   ----------
+   -- Bind --
+   ----------
 
    procedure Bind
      (Socket  : Open_Descriptor;
@@ -221,13 +221,20 @@ is
       end if;
    end Bind;
 
+   ------------
+   -- Listen --
+   ------------
+
    procedure Listen
      (Socket : Open_Descriptor;
-      Code   : out Network.Errors.Operating_System_Code)
-   is
+      Code   : out Network.Errors.Operating_System_Code) is
    begin
       Code := (if C_Listen (Socket, 4096) = 0 then 0 else Last_Error);
    end Listen;
+
+   -----------------
+   -- Accept_Peer --
+   -----------------
 
    procedure Accept_Peer
      (Socket   : Open_Descriptor;
@@ -241,7 +248,9 @@ is
    begin
       Incoming :=
         C_Accept
-          (Socket, Value'Access, Length'Access,
+          (Socket,
+           Value'Access,
+           Length'Access,
            Socket_Non_Blocking + Close_On_Exec);
 
       if Incoming = No_Descriptor then
@@ -250,7 +259,9 @@ is
          return;
       end if;
 
-      Port := Network.Addresses.Address_Number (Value.Port (1)) * 256
+      Port :=
+        Network.Addresses.Address_Number (Value.Port (1))
+        * 256
         + Network.Addresses.Address_Number (Value.Port (2));
       if Port = 0 then
          Close (Incoming, Code);
@@ -258,26 +269,34 @@ is
          Remote := (others => <>);
       else
          Remote :=
-           (Host => [for Index in 1 .. 4 =>
-                       Network.Addresses.Octet (Value.Host (Index))],
+           (Host =>
+              [for Index in 1 .. 4 =>
+                 Network.Addresses.Octet (Value.Host (Index))],
             Port => Port);
          Code := 0;
       end if;
    end Accept_Peer;
 
+   ---------------
+   -- Add_Watch --
+   ---------------
+
    procedure Add_Watch
-     (Poll   : Open_Descriptor;
-      Socket : Open_Descriptor;
-      Key    : Event_Key;
-      Code   : out Network.Errors.Operating_System_Code;
+     (Poll      : Open_Descriptor;
+      Socket    : Open_Descriptor;
+      Key       : Event_Key;
+      Code      : out Network.Errors.Operating_System_Code;
       Listening : Boolean := False)
    is
       Value : aliased C_Event :=
         (Flags =>
-           (if Listening then Input_Ready
-            else Input_Ready or Output_Ready
-           or Peer_Closed_Writing
-           or Edge_Triggered),
+           (if Listening
+            then Input_Ready
+            else
+              Input_Ready
+              or Output_Ready
+              or Peer_Closed_Writing
+              or Edge_Triggered),
          Key   => Key);
    begin
       if C_Epoll_Control (Poll, Control_Add, Socket, Value'Access) = 0 then

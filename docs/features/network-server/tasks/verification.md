@@ -7,12 +7,12 @@ acs: ["AC-16", "AC-17"]
 dod: "The client regression suite and separate Silver reports support evidence of 17 passing criteria, unchanged client results, all seven measured targets met and a completed security review."
 files_hint: ["docs/features/network-server/verification.md"]
 file: "docs/features/network-server/tasks/verification.md"
-status: "todo"
+status: "done"
 blocks: []
 owner: "TBD lead"
 estimate: "5h"
 context_budget: "M"
-step: ""
+step: "COMMIT"
 ---
 
 # T14 — Record Silver, regression and security evidence
@@ -116,8 +116,8 @@ Internal — no API surface.
 
 ## Checklist
 
-- [ ] Compare first integrated and final results for all 17 criteria and N1–N7, including unchanged client scenarios — `docs/features/network-server/verification.md`.
-- [ ] Inventory Trusted bindings and exclusions, record separate proof times and complete the security review before merge — `docs/features/network-server/verification.md`.
+- [x] Compare first integrated and final results for all 17 criteria and N1–N7, including unchanged client scenarios — `docs/features/network-server/verification.md`.
+- [x] Inventory Trusted bindings and exclusions, record separate proof times and complete the security review before merge — `docs/features/network-server/verification.md`.
 
 ## Edge cases
 
@@ -127,5 +127,5 @@ Internal — no API surface.
 
 ## Definition of Done
 
-- [ ] The client regression suite and separate Silver reports support evidence of 17 passing criteria, unchanged client results, all seven measured targets met and a completed security review.
-- [ ] Check the constraints above and run `alr build` and `alr -C testsuite/ run` without regressions.
+- [x] The client regression suite and separate Silver reports support evidence of 17 passing criteria, unchanged client results, all seven measured targets met and a completed security review.
+- [x] Check the constraints above and run `alr build` and `alr -C testsuite/ run` without regressions.

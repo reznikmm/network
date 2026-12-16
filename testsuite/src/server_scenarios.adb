@@ -2,7 +2,6 @@
 --
 --  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-
 with Ada.Finalization;
 with GNAT.Sockets;
 with Descriptor_Counters;
@@ -20,12 +19,12 @@ package body Server_Scenarios is
    type Totals is array (Role) of Stream_Element_Count;
 
    type State is record
-      Busy, Stream_Error : Boolean := False;
-      At_Failure : Natural := 0;
-      Created : Natural := 0;
-      Size : Stream_Element_Count := 0;
+      Busy, Stream_Error     : Boolean := False;
+      At_Failure             : Natural := 0;
+      Created                : Natural := 0;
+      Size                   : Stream_Element_Count := 0;
       Sent, Received, Closed : Totals := [others => 0];
-      Failure : Network.Errors.Optional_Error;
+      Failure                : Network.Errors.Optional_Error;
    end record;
 
    package Managers is new Network.Generic_Managers (State);
@@ -51,8 +50,8 @@ package body Server_Scenarios is
    end Finalize;
 
    type Handler is limited new Managers.Listener with record
-      Marker : Lifetime;
-      Side : Role;
+      Marker                           : Lifetime;
+      Side                             : Role;
       Started, Input_Done, Output_Done : Boolean := False;
    end record;
 
@@ -97,9 +96,7 @@ package body Server_Scenarios is
       Context : in out State);
 
    overriding
-   procedure Closed
-     (Self    : in out Handler;
-      Context : in out State);
+   procedure Closed (Self : in out Handler; Context : in out State);
 
    overriding
    procedure Create_Listener
@@ -129,19 +126,20 @@ package body Server_Scenarios is
    end Enter;
 
    procedure Send
-     (Self : Handler;
-      Stream : in out Network.Streams.Stream'Class;
+     (Self    : Handler;
+      Stream  : in out Network.Streams.Stream'Class;
       Context : in out State);
 
    procedure Send
-     (Self : Handler;
-      Stream : in out Network.Streams.Stream'Class;
+     (Self    : Handler;
+      Stream  : in out Network.Streams.Stream'Class;
       Context : in out State)
    is
       Sent : Stream_Element_Count renames Context.Sent (Self.Side);
 
       Limit : constant Stream_Element_Count :=
-        (if Self.Side = Outgoing then Context.Size
+        (if Self.Side = Outgoing
+         then Context.Size
          else Context.Received (Incoming));
 
       Last : Stream_Element_Offset;
@@ -164,25 +162,25 @@ package body Server_Scenarios is
    end Send;
 
    procedure Receive
-     (Self : Handler;
-      Stream : in out Network.Streams.Stream'Class;
+     (Self    : Handler;
+      Stream  : in out Network.Streams.Stream'Class;
       Context : in out State);
 
    procedure Receive
-     (Self : Handler;
-      Stream : in out Network.Streams.Stream'Class;
+     (Self    : Handler;
+      Stream  : in out Network.Streams.Stream'Class;
       Context : in out State)
    is
       Count : Stream_Element_Count renames Context.Received (Self.Side);
-      Data : Stream_Element_Array (1 .. 32_768) := [others => 0];
-      Last : Stream_Element_Offset;
+      Data  : Stream_Element_Array (1 .. 32_768) := [others => 0];
+      Last  : Stream_Element_Offset;
    begin
       loop
          Stream.Read (Data, Last);
          exit when Last = 0;
          pragma Assert (Count + Last <= Context.Size);
-         pragma Assert
-           (Data (1 .. Last) = Payload (Count + 1 .. Count + Last));
+         pragma
+           Assert (Data (1 .. Last) = Payload (Count + 1 .. Count + Last));
 
          if Self.Side = Incoming then
             Echo (Count + 1 .. Count + Last) := Data (1 .. Last);
@@ -224,8 +222,8 @@ package body Server_Scenarios is
       Context : in out State) is
    begin
       Enter (Context);
-      pragma Assert
-        (not Stream.Is_Input_Closed and not Stream.Is_Output_Closed);
+      pragma
+        Assert (not Stream.Is_Input_Closed and not Stream.Is_Output_Closed);
       pragma Assert (not Self.Started);
       Self.Started := True;
       Context.Busy := False;
@@ -291,9 +289,7 @@ package body Server_Scenarios is
       Context.Busy := False;
    end Output_Closed;
 
-   procedure Closed
-     (Self    : in out Handler;
-      Context : in out State) is
+   procedure Closed (Self : in out Handler; Context : in out State) is
    begin
       Enter (Context);
       pragma Assert (Self.Input_Done and Self.Output_Done);
@@ -302,18 +298,18 @@ package body Server_Scenarios is
    end Closed;
 
    procedure Exchange
-     (Op : in out Trendy_Test.Operation'Class;
+     (Op   : in out Trendy_Test.Operation'Class;
       Size : Ada.Streams.Stream_Element_Count)
    is
       Before : constant Natural := Descriptor_Counters.Count;
-      Port : constant String := Loopback_Peers.Unused_Port'Image;
+      Port   : constant String := Loopback_Peers.Unused_Port'Image;
 
       Address : constant String := "127.0.0.1:" & Port (2 .. Port'Last);
 
       Manager : Managers.Manager (3);
       Context : State := (Size => Size, others => <>);
-      Error : Network.Errors.Optional_Error;
-      Owner : Managers.Server_Listener_Access := new Server;
+      Error   : Network.Errors.Optional_Error;
+      Owner   : Managers.Server_Listener_Access := new Server;
 
       Client : Managers.Listener_Access :=
         new Handler'(Side => Outgoing, others => <>);
@@ -338,23 +334,22 @@ package body Server_Scenarios is
    end Exchange;
 
    procedure Recover
-     (Op : in out Trendy_Test.Operation'Class;
-      Cycles, Overloads : Positive)
+     (Op : in out Trendy_Test.Operation'Class; Cycles, Overloads : Positive)
    is
       use GNAT.Sockets;
       use type Network.Errors.Error_Kind;
       use type Network.Errors.Operating_System_Code;
 
       Before : constant Natural := Descriptor_Counters.Count;
-      Port : constant Port_Type := Loopback_Peers.Unused_Port;
-      Image : constant String := Port'Image;
+      Port   : constant Port_Type := Loopback_Peers.Unused_Port;
+      Image  : constant String := Port'Image;
 
       Address : constant String := "127.0.0.1:" & Image (2 .. Image'Last);
 
-      Manager : Managers.Manager (2);
-      Context : State;
-      Error : Network.Errors.Optional_Error;
-      Owner : Managers.Server_Listener_Access := new Server;
+      Manager  : Managers.Manager (2);
+      Context  : State;
+      Error    : Network.Errors.Optional_Error;
+      Owner    : Managers.Server_Listener_Access := new Server;
       Baseline : Natural;
 
       procedure Connect (Peer : out Socket_Type);
@@ -372,8 +367,8 @@ package body Server_Scenarios is
 
       procedure Cycle (Reset, Overload, Exchange : Boolean) is
          Peer, Excess : Socket_Type;
-         Data : Stream_Element_Array (1 .. 8);
-         Last : Stream_Element_Offset;
+         Data         : Stream_Element_Array (1 .. 8);
+         Last         : Stream_Element_Offset;
       begin
          Context := (Size => 8, others => <>);
          Connect (Peer);
@@ -392,8 +387,7 @@ package body Server_Scenarios is
          end if;
 
          if Reset then
-            Set_Socket_Option
-              (Peer, Socket_Level, (Linger, True, 0));
+            Set_Socket_Option (Peer, Socket_Level, (Linger, True, 0));
             Close_Socket (Peer);
          else
             if Exchange then

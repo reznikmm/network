@@ -44,10 +44,10 @@ is
    --------------
 
    procedure Register
-     (Set    : Poll_Set;
-      Socket : Network.Linux.Open_Descriptor;
-      Slot   : Slot_Number;
-      Error  : out Network.Errors.Optional_Error;
+     (Set       : Poll_Set;
+      Socket    : Network.Linux.Open_Descriptor;
+      Slot      : Slot_Number;
+      Error     : out Network.Errors.Optional_Error;
       Listening : Boolean := False)
    is
       Code : Network.Errors.Operating_System_Code;

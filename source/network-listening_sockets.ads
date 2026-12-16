@@ -3,13 +3,14 @@
 --  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 ------------------------------------------------------------------
 
-
 with Network.Addresses;
 with Network.Errors;
 with Network.Linux;
 with Network.Polls;
 
-private package Network.Listening_Sockets with SPARK_Mode is
+private package Network.Listening_Sockets
+  with SPARK_Mode
+is
    pragma Preelaborate;
 
    use type Network.Errors.Error_Kind;
@@ -27,8 +28,9 @@ private package Network.Listening_Sockets with SPARK_Mode is
       Error   : out Network.Errors.Optional_Error)
    with
      Global => null,
-     Pre => Network.Polls.Is_Open (Set) and not Error'Constrained,
-     Post => (Is_Open (Self) = not Error.Is_Error)
+     Pre    => Network.Polls.Is_Open (Set) and not Error'Constrained,
+     Post   =>
+       (Is_Open (Self) = not Error.Is_Error)
        and (if Error.Is_Error
             then Error.Value.Kind /= Network.Errors.Invalid_Address);
 
@@ -39,15 +41,15 @@ private package Network.Listening_Sockets with SPARK_Mode is
       Error    : out Network.Errors.Optional_Error)
    with
      Global => null,
-     Pre => Is_Open (Self) and not Error'Constrained,
-     Post => (if Error.Is_Error then Incoming = Network.Linux.No_Descriptor);
+     Pre    => Is_Open (Self) and not Error'Constrained,
+     Post   => (if Error.Is_Error then Incoming = Network.Linux.No_Descriptor);
    --  No descriptor and no error means the queue was empty.
 
    procedure Close (Self : in out Socket; Set : Network.Polls.Poll_Set)
    with
      Global => null,
-     Pre => Is_Open (Self) and Network.Polls.Is_Open (Set),
-     Post => not Is_Open (Self);
+     Pre    => Is_Open (Self) and Network.Polls.Is_Open (Set),
+     Post   => not Is_Open (Self);
 
 private
 

@@ -48,10 +48,12 @@ package body Network.Poll_Tests is
               Network.Addresses.Port_Number (Loopback_Peers.Unused_Port));
 
          Socket, Incoming : Network.Linux.Descriptor;
-         Clients : array (1 .. 2) of Network.Linux.Descriptor;
-         Remote : Network.Addresses.Address;
-         Code : Network.Errors.Operating_System_Code;
+         Clients          : array (1 .. 2) of Network.Linux.Descriptor;
+         Remote           : Network.Addresses.Address;
+         Code             : Network.Errors.Operating_System_Code;
+
          Events : Network.Polls.Poll_Event_Array (1 .. 1) := [No_Event];
+
          Count : Natural;
       begin
          Network.Linux.Open_Socket (Socket, Code);
@@ -73,7 +75,6 @@ package body Network.Poll_Tests is
          end loop;
          Network.Polls.Release (Set, Socket, Drain => False);
       end;
-
 
       Network.Polls.Close (Set);
       Op.Assert (not Network.Polls.Is_Open (Set));

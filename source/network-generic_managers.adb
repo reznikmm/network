@@ -15,11 +15,14 @@ is
 
    procedure Release (Self : in out Slot)
    with
-     Pre => not Self'Constrained and Self.Kind in Connecting | Connected,
+     Pre  => not Self'Constrained and Self.Kind in Connecting | Connected,
      Post => Self.Kind = Available;
 
-   procedure Release (Self : in out Slot)
-   is
+   -------------
+   -- Release --
+   -------------
+
+   procedure Release (Self : in out Slot) is
       Listener : Listener_Access := Self.Listener;
    begin
       Self := (Kind => Available);
@@ -30,8 +33,8 @@ is
    is (for some Index in Self.Slots'Range =>
          Self.Slots (Index).Kind in Connecting | Connected
          and then Network.Connections.Next_Event
-           (Self.Slots (Index).Connection)
-         /= Network.Connections.No_Event);
+                    (Self.Slots (Index).Connection)
+                  /= Network.Connections.No_Event);
    --  Some slot has an event due for delivery
 
    procedure Deliver
@@ -40,8 +43,8 @@ is
       Terminal_Only : Boolean)
    with
      Global => null,
-     Pre => not Self'Constrained,
-     Post => (if Self.Kind'Old /= Listening then Self.Kind /= Listening);
+     Pre    => not Self'Constrained,
+     Post   => (if Self.Kind'Old /= Listening then Self.Kind /= Listening);
    --  Deliver the pending events of the slot one at a time, including those
    --  caused by operations inside callbacks, and free the Listener after its
    --  terminal callback. Only the slot's own Stream is passed to a callback,
@@ -54,15 +57,11 @@ is
       Context : in out Generic_Managers.Context)
    with
      Global => null,
-     Pre => not Self'Constrained and Network.Polls.Is_Open (Poll),
-     Post => Self.Kind = Available;
+     Pre    => not Self'Constrained and Network.Polls.Is_Open (Poll),
+     Post   => Self.Kind = Available;
    --  Shutdown of one slot (sad.md flow 7): rejected for a connecting
    --  connection, the outstanding end events and closed for a connected
    --  one, then the Listener is freed
-
-   -------------
-   -- Connect --
-   -------------
 
    procedure Prepare
      (Self      : Manager;
@@ -71,12 +70,17 @@ is
       Free_Slot : out Natural;
       Error     : out Network.Errors.Optional_Error)
    with
-     Pre => not Error'Constrained,
+     Pre  => not Error'Constrained,
      Post =>
        (if Error.Is_Error
         then Error.Value.Code = 0
-        else Free_Slot in Self.Slots'Range
+        else
+          Free_Slot in Self.Slots'Range
           and then Self.Slots (Free_Slot).Kind = Available);
+
+   -------------
+   -- Prepare --
+   -------------
 
    procedure Prepare
      (Self      : Manager;
@@ -117,15 +121,19 @@ is
       Error := Network.Errors.No_Error;
    end Prepare;
 
+   ------------
+   -- Listen --
+   ------------
+
    procedure Listen
-     (Self     : in out Open_Manager;
-      Address  : String;
-      Server   : in out Server_Listener_Access;
-      Error    : out Network.Errors.Optional_Error)
+     (Self    : in out Open_Manager;
+      Address : String;
+      Server  : in out Server_Listener_Access;
+      Error   : out Network.Errors.Optional_Error)
    is
-      Value : Network.Addresses.Address;
+      Value     : Network.Addresses.Address;
       Free_Slot : Natural;
-      Socket : Network.Listening_Sockets.Socket;
+      Socket    : Network.Listening_Sockets.Socket;
    begin
       Prepare (Self, Address, Value, Free_Slot, Error);
       if not Error.Is_Error then
@@ -137,6 +145,10 @@ is
          end if;
       end if;
    end Listen;
+
+   -------------
+   -- Connect --
+   -------------
 
    procedure Connect
      (Self     : in out Open_Manager;
@@ -172,8 +184,7 @@ is
             return;
          end if;
 
-         Self.Slots (Free_Slot) :=
-           (Connecting, Listener, Connection);
+         Self.Slots (Free_Slot) := (Connecting, Listener, Connection);
          Listener := null;
       end;
    end Connect;
@@ -196,37 +207,37 @@ is
          Network.Connections.Take_Event (Self.Connection, Event, Error);
 
          case Event is
-            when No_Event      =>
+            when No_Event                      =>
                exit;
 
             when Network.Connections.Connected =>
                Self :=
-                 (Kind => Slot_Kind'(Connected),
-                  Listener => Self.Listener,
+                 (Kind       => Slot_Kind'(Connected),
+                  Listener   => Self.Listener,
                   Connection => Self.Connection);
                Self.Listener.Connected (Self.Connection, Context);
 
-            when Rejected      =>
+            when Rejected                      =>
                Self.Listener.Rejected (Error.Value, Context);
                Release (Self);
 
-            when Can_Read      =>
+            when Can_Read                      =>
                if not Terminal_Only then
                   Self.Listener.Can_Read (Self.Connection, Context);
                end if;
 
-            when Can_Write     =>
+            when Can_Write                     =>
                if not Terminal_Only then
                   Self.Listener.Can_Write (Self.Connection, Context);
                end if;
 
-            when Input_Closed  =>
+            when Input_Closed                  =>
                Self.Listener.Input_Closed (Self.Connection, Error, Context);
 
-            when Output_Closed =>
+            when Output_Closed                 =>
                Self.Listener.Output_Closed (Self.Connection, Error, Context);
 
-            when Closed        =>
+            when Closed                        =>
                Self.Listener.Closed (Context);
                Release (Self);
          end case;
@@ -243,18 +254,18 @@ is
       Network.Polls.Create (Self.Poll, Error);
    end Initialize;
 
-   --------------------
-   -- Process_Events --
-   --------------------
-
    procedure Admit
      (Self    : in out Open_Manager;
       Index   : Positive;
       Context : in out Generic_Managers.Context)
    with
      Global => null,
-     Pre => Index <= Self.Capacity
-       and then Self.Slots (Index).Kind = Listening;
+     Pre    =>
+       Index <= Self.Capacity and then Self.Slots (Index).Kind = Listening;
+
+   -----------
+   -- Admit --
+   -----------
 
    procedure Admit
      (Self    : in out Open_Manager;
@@ -263,9 +274,9 @@ is
    is
       use type Network.Linux.Descriptor;
 
-      Socket : Network.Linux.Descriptor;
-      Remote : Network.Addresses.Address;
-      Error  : Network.Errors.Optional_Error;
+      Socket  : Network.Linux.Descriptor;
+      Remote  : Network.Addresses.Address;
+      Error   : Network.Errors.Optional_Error;
       Ignored : Network.Errors.Operating_System_Code;
    begin
       Network.Listening_Sockets.Accept_Peer
@@ -295,8 +306,11 @@ is
                     (Error.Value, Context);
                else
                   Self.Slots (Index).Server.Create_Listener
-                    ([for I in 1 .. 4 => Octet (Remote.Host (I))],
-                     Port_Number (Remote.Port), Context, Listener);
+                    ([for Position in 1 .. 4 =>
+                        Octet (Remote.Host (Position))],
+                     Port_Number (Remote.Port),
+                     Context,
+                     Listener);
                   Self.Slots (Target) := (Connected, Listener, Connection);
                end if;
             end;
@@ -316,6 +330,10 @@ is
      (Self : in out Open_Manager; Context : in out Generic_Managers.Context)
    with Global => null;
 
+   -----------
+   -- Drain --
+   -----------
+
    procedure Drain
      (Self : in out Open_Manager; Context : in out Generic_Managers.Context) is
    begin
@@ -323,6 +341,10 @@ is
          Deliver (Self.Slots (Index), Context, Terminal_Only => False);
       end loop;
    end Drain;
+
+   --------------------
+   -- Process_Events --
+   --------------------
 
    procedure Process_Events
      (Self    : in out Open_Manager;

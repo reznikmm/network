@@ -15,7 +15,8 @@ package body Test_Errors is
       Op.Register (Parallelize => False);
 
       Op.Assert
-        (Network.Errors.Description (Network.Errors.Address_In_Use)'Length > 0);
+        (Network.Errors.Description (Network.Errors.Address_In_Use)'Length
+         > 0);
 
       for Kind in Network.Errors.Error_Kind loop
          declare

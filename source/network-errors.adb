@@ -14,7 +14,7 @@ is
    function Description (Kind : Error_Kind) return String
    is (case Kind is
          when Invalid_Address     => "invalid address",
-         when Address_In_Use => "address already in use",
+         when Address_In_Use      => "address already in use",
          when Refused             => "connection refused",
          when Unreachable         => "network or host unreachable",
          when Timed_Out           => "connection timed out",

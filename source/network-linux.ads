@@ -73,8 +73,8 @@ is
      (Code : Network.Errors.Operating_System_Code) return Network.Errors.Error
    is ((Kind =>
           (case Code is
-             when System.OS_Constants.EADDRINUSE =>
-                Network.Errors.Address_In_Use,
+             when System.OS_Constants.EADDRINUSE   =>
+               Network.Errors.Address_In_Use,
              when System.OS_Constants.ECONNREFUSED => Network.Errors.Refused,
              when System.OS_Constants.ENETUNREACH
                 | System.OS_Constants.EHOSTUNREACH
@@ -139,10 +139,13 @@ is
       Code     : out Network.Errors.Operating_System_Code)
    with
      Global => null,
-     Post => (if Code = 0 then Incoming in Open_Descriptor
-              else Incoming = No_Descriptor);
-   --  Trusted accept4(2) on a nonblocking IPv4 listener. Success yields
-   --  a new nonblocking close-on-exec socket and a host-order endpoint.
+     Post   =>
+       (if Code = 0
+        then Incoming in Open_Descriptor
+        else Incoming = No_Descriptor);
+   --  Trusted accept4(2) on a nonblocking IPv4 listener.
+   --  A zero peer port cannot be represented. Close it and report EINVAL.
+   --  Success yields a nonblocking close-on-exec socket and host endpoint.
    --  Try_Again means an empty queue. Other failures retain errno.
 
    procedure Connect
@@ -276,10 +279,10 @@ is
    --  The set is closed with Close.
 
    procedure Add_Watch
-     (Poll   : Open_Descriptor;
-      Socket : Open_Descriptor;
-      Key    : Event_Key;
-      Code   : out Network.Errors.Operating_System_Code;
+     (Poll      : Open_Descriptor;
+      Socket    : Open_Descriptor;
+      Key       : Event_Key;
+      Code      : out Network.Errors.Operating_System_Code;
       Listening : Boolean := False)
    with Global => null;
    --  Listening selects level-triggered input only. Otherwise use

@@ -34,9 +34,9 @@ client_pattern='example_clients.ad?'
 files=()
 while IFS= read -r file; do
    files+=("$file")
-done < <(find source testsuite/src -type f \
+done < <(find source testsuite/src examples/tcp_echo_server/src -type f \
    \( -path 'source/*' -o -name 'example_clients.ad?' \
-      -o -name 'stream_usage_proof.ad?' \) \
+      -o -path 'examples/tcp_echo_server/src/*' -o -name 'stream_usage_proof.ad?' \) \
    \( -name '*.ads' -o -name '*.adb' -o -name '*.ada' \) | LC_ALL=C sort)
 
 if [ "${#files[@]}" -eq 0 ]; then
@@ -124,7 +124,7 @@ done
 
 if [ "$status" -eq 0 ]; then
    echo "ok: ${#files[@]} files scanned, SPARK_Mode in every unit except" \
-      "$allowed_off (both proved clients included), no proof annotations," \
+      "$allowed_off (proved clients and server included), no proof annotations," \
       "assumptions, GNATprove warning switches or pragma Warnings (Off)" \
       "beyond the System.OS_Constants pair, no exception handler in the" \
       "example client"

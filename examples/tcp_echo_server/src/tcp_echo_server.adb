@@ -25,9 +25,9 @@ procedure Tcp_Echo_Server with SPARK_Mode is
       Capacity : constant := 16_384;
 
       type Handler is new Managers.Listener with record
-         Data : Stream_Element_Array (1 .. Capacity) := [others => 0];
+         Data  : Stream_Element_Array (1 .. Capacity) := [others => 0];
          First : Stream_Element_Offset range 1 .. Capacity + 1 := 1;
-         Last : Stream_Element_Offset range 0 .. Capacity := 0;
+         Last  : Stream_Element_Offset range 0 .. Capacity := 0;
       end record;
 
       overriding
@@ -69,9 +69,7 @@ procedure Tcp_Echo_Server with SPARK_Mode is
          Context : in out State);
 
       overriding
-      procedure Closed
-        (Self    : in out Handler;
-         Context : in out State);
+      procedure Closed (Self : in out Handler; Context : in out State);
 
       overriding
       procedure Create_Listener
@@ -91,19 +89,19 @@ procedure Tcp_Echo_Server with SPARK_Mode is
 
    package body Echo is
 
-      procedure Closed
-        (Self    : in out Handler;
-         Context : in out State) is null;
+      procedure Closed (Self : in out Handler; Context : in out State) is null;
 
       procedure Rejected
         (Self    : in out Handler;
          Error   : Network.Errors.Error;
-         Context : in out State) is null;
+         Context : in out State)
+      is null;
 
       procedure Connected
         (Self    : in out Handler;
          Stream  : in out Network.Streams.Stream'Class;
-         Context : in out State) is null;
+         Context : in out State)
+      is null;
 
       procedure Pump
         (Self : in out Handler; Stream : in out Network.Streams.Stream'Class);
@@ -220,7 +218,6 @@ begin
       else
          while not Context.Stop loop
             pragma Loop_Invariant (Managers.Is_Open (Manager));
-
 
             Managers.Process_Events (Manager, Context, 1.0);
          end loop;

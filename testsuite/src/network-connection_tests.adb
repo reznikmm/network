@@ -188,7 +188,6 @@ package body Network.Connection_Tests is
          Op.Assert (Descriptor_Counters.Count = Before);
       end;
 
-
       Loopback_Peers.Start (Peer, Loopback_Peers.Sink);
       Open_Watched
         (Op,

@@ -109,15 +109,21 @@ is
       Slot   : Network.Polls.Slot_Number;
       Error  : out Network.Errors.Optional_Error)
    with
-     Global => null,
+     Global    => null,
      Pre'Class =>
-       State (Self) = Closed and Socket in Network.Linux.Open_Descriptor
-       and Network.Polls.Is_Open (Set) and not Error'Constrained,
-     Post =>
+       State (Self) = Closed
+       and Socket in Network.Linux.Open_Descriptor
+       and Network.Polls.Is_Open (Set)
+       and not Error'Constrained,
+     Post      =>
        Socket = Network.Linux.No_Descriptor
-       and (if Error.Is_Error then State (Self) = Closed
-            else State (Self) = Connected and Next_Event (Self) = Connected
-              and not Self.Is_Input_Closed and not Self.Is_Output_Closed);
+       and (if Error.Is_Error
+            then State (Self) = Closed
+            else
+              State (Self) = Connected
+              and Next_Event (Self) = Connected
+              and not Self.Is_Input_Closed
+              and not Self.Is_Output_Closed);
    --  Consume the accepted descriptor even if registration fails.
 
    procedure Open
