@@ -3,6 +3,7 @@
 --  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 with Ada.Calendar;
+with Ada.Finalization;
 with Ada.Streams;
 
 with GNAT.Sockets;
@@ -15,6 +16,18 @@ with Network.Generic_Managers;
 with Network.Streams;
 
 package body Test_Managers is
+
+   Finalizations : Natural := 0;
+
+   type Lifetime is new Ada.Finalization.Limited_Controlled with null record;
+
+   overriding
+   procedure Finalize (Self : in out Lifetime);
+
+   procedure Finalize (Self : in out Lifetime) is
+   begin
+      Finalizations := Finalizations + 1;
+   end Finalize;
 
    procedure Fail_Next (Operation : Interfaces.C.int)
    with Import, Convention => C, External_Name => "fail_next";
@@ -60,7 +73,8 @@ package body Test_Managers is
 
    use type Managers.Listener_Access;
 
-   type Recording_Listener is new Managers.Listener with record
+   type Recording_Listener is limited new Managers.Listener with record
+      Marker : Lifetime;
       Close_On_Write : Boolean := False;
       --  On can write, write a few bytes and close the Stream
    end record;
@@ -123,7 +137,8 @@ package body Test_Managers is
    use type Managers.Server_Listener_Access;
    use type Managers.IPv4_Octets;
 
-   type Recording_Server is new Managers.Server_Listener with record
+   type Recording_Server is limited new Managers.Server_Listener with record
+      Marker : Lifetime;
       Identity : Positive := 1;
    end record;
 
@@ -381,7 +396,7 @@ package body Test_Managers is
       Manager : Managers.Manager (Capacity => 2);
 
       Listener : Managers.Listener_Access :=
-        new Recording_Listener'(Close_On_Write => True);
+        new Recording_Listener'(Close_On_Write => True, others => <>);
 
       Context : Test_Context;
       Error   : Network.Errors.Optional_Error;
@@ -706,7 +721,7 @@ package body Test_Managers is
       Server : Managers.Server_Listener_Access := new Recording_Server;
 
       Client : Managers.Listener_Access :=
-        new Recording_Listener'(Close_On_Write => True);
+        new Recording_Listener'(Close_On_Write => True, others => <>);
 
       Port : constant Port_Type := Loopback_Peers.Unused_Port;
       Peer : Loopback_Peers.Peer;
@@ -741,5 +756,108 @@ package body Test_Managers is
       Close_Socket (Incoming);
       Loopback_Peers.Stop (Peer);
    end Test_Admission;
+
+   procedure Test_Mixed_Shutdown (Op : in out Trendy_Test.Operation'Class) is
+      Before : constant Natural := Descriptor_Counters.Count;
+      Manager : Managers.Manager (4);
+      Error : Network.Errors.Optional_Error;
+      Peers : array (Boolean) of Loopback_Peers.Peer;
+      Server : Managers.Server_Listener_Access;
+      Client : Managers.Listener_Access;
+      Context : Test_Context;
+      Released : Natural;
+   begin
+      Op.Register (Parallelize => False);
+      for Server_First in Boolean loop
+         Context := (others => <>);
+         Released := Finalizations;
+         Managers.Initialize (Manager, Error);
+         Loopback_Peers.Start (Peers (Server_First), Loopback_Peers.Sink);
+         for First in reverse Boolean loop
+            if First = Server_First then
+               Server := new Recording_Server;
+               Managers.Listen
+                 (Manager, Text (Loopback_Peers.Unused_Port), Server, Error);
+            else
+               Client := new Recording_Listener;
+               Managers.Connect
+                 (Manager, Text (Loopback_Peers.Port (Peers (Server_First))),
+                  Client, Error);
+            end if;
+            Op.Assert (not Error.Is_Error);
+         end loop;
+         Managers.Process_Events (Manager, Context, 0.2);
+         Op.Assert (Context.Counts (Connected) = 1);
+         Client := new Recording_Listener;
+         Managers.Connect
+           (Manager, Text (Loopback_Peers.Unused_Port), Client, Error);
+         Op.Assert (not Error.Is_Error);
+         Managers.Shutdown (Manager, Context);
+         Op.Assert (not Context.Nested and Context.Counts (Closed) = 1);
+         Op.Assert (Context.Counts (Rejected) = 1);
+         Op.Assert (Context.Counts (Input_Closed) = 1);
+         Op.Assert (Context.Counts (Output_Closed) = 1);
+         Op.Assert (Finalizations = Released + 3);
+         Loopback_Peers.Stop (Peers (Server_First));
+         Op.Assert (Descriptor_Counters.Count = Before);
+      end loop;
+   end Test_Mixed_Shutdown;
+
+   procedure Test_Server_Failures (Op : in out Trendy_Test.Operation'Class) is
+      use GNAT.Sockets;
+
+      Before : constant Natural := Descriptor_Counters.Count;
+      Manager : Managers.Manager (6);
+      Error : Network.Errors.Optional_Error;
+      Server : Managers.Server_Listener_Access;
+      Context : Test_Context;
+      Ports : array (1 .. 2) of Port_Type;
+      Clients : array (1 .. 4) of Socket_Type;
+      Baseline : Natural;
+   begin
+      Op.Register (Parallelize => False);
+      Managers.Initialize (Manager, Error);
+      for Index in Ports'Range loop
+         Ports (Index) := Loopback_Peers.Unused_Port;
+         Server := new Recording_Server'(Identity => Index, others => <>);
+         Managers.Listen (Manager, Text (Ports (Index)), Server, Error);
+         Op.Assert (not Error.Is_Error);
+      end loop;
+      Baseline := Descriptor_Counters.Count;
+      Create_Socket (Clients (1));
+      Connect_Socket
+        (Clients (1), (Family_Inet, Loopback_Inet_Addr, Ports (2)));
+      for Attempt in 1 .. 2 loop
+         Fail_Next (5);
+         Managers.Process_Events (Manager, Context, 0.1);
+         Op.Assert (Context.Counts (Failed) = Attempt);
+         Op.Assert (Context.Owner = 2 and Context.Rejection.Value.Code = 9);
+         Op.Assert (Context.Counts (Created) = 0);
+      end loop;
+      Fail_Next (6);
+      Managers.Process_Events (Manager, Context, 0.1);
+      Op.Assert (Context.Counts (Failed) = 3 and Context.Owner = 2);
+      Op.Assert (Context.Rejection.Value.Code = 9);
+      Op.Assert (Descriptor_Counters.Count = Baseline + 1);
+      Close_Socket (Clients (1));
+
+      for Index in Clients'Range loop
+         Create_Socket (Clients (Index));
+         Connect_Socket
+           (Clients (Index),
+            (Family_Inet, Loopback_Inet_Addr, Ports (1 + Index mod 2)));
+      end loop;
+      for Round in 1 .. 2 loop
+         Managers.Process_Events (Manager, Context, 0.1);
+         Op.Assert (Context.Counts (Created) = 2 * Round);
+         Op.Assert (Context.Counts (Connected) = 2 * Round);
+      end loop;
+      Managers.Shutdown (Manager, Context);
+      Op.Assert (not Context.Nested and Context.Counts (Closed) = 4);
+      for Client of Clients loop
+         Close_Socket (Client);
+      end loop;
+      Op.Assert (Descriptor_Counters.Count = Before);
+   end Test_Server_Failures;
 
 end Test_Managers;

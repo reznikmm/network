@@ -41,4 +41,8 @@ package Test_Managers is
 
    procedure Test_Admission (Op : in out Trendy_Test.Operation'Class);
 
+   procedure Test_Mixed_Shutdown (Op : in out Trendy_Test.Operation'Class);
+
+   procedure Test_Server_Failures (Op : in out Trendy_Test.Operation'Class);
+
 end Test_Managers;

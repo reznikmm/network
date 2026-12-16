@@ -34,6 +34,8 @@ int __wrap_listen(int socket, int backlog) {
 int __real_epoll_ctl(int, int, int, struct epoll_event *);
 int __wrap_epoll_ctl(int poll, int operation, int socket,
                      struct epoll_event *event) {
+    if (operation == EPOLL_CTL_ADD && fail(6))
+        return __real_epoll_ctl(-1, operation, socket, event);
     if (operation == EPOLL_CTL_ADD && fail(3))
         return -1;
     return __real_epoll_ctl(poll, operation, socket, event);
@@ -42,5 +44,7 @@ int __wrap_epoll_ctl(int poll, int operation, int socket,
 int __real_accept4(int, struct sockaddr *, socklen_t *, int);
 int __wrap_accept4(int socket, struct sockaddr *address,
                    socklen_t *length, int flags) {
+    if (fail(5))
+        return __real_accept4(-1, address, length, flags);
     return fail(4) ? -1 : __real_accept4(socket, address, length, flags);
 }

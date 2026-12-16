@@ -216,7 +216,7 @@
         "testsuite/src/testsuite.adb"
       ],
       "file": "docs/features/network-server/tasks/failure-paths.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T11",

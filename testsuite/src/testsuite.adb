@@ -54,6 +54,8 @@ procedure Testsuite is
       Network.Connection_Tests.Test_Close_Input_After_Peer_End'Access,
       Network.Connection_Tests.Test_Release_Removes_Watch'Access,
       Network.Connection_Tests.Test_Close_Drains'Access,
+      Test_Managers.Test_Server_Failures'Access,
+      Test_Managers.Test_Mixed_Shutdown'Access,
       Test_Managers.Test_Admission'Access,
       Test_Managers.Test_Listen'Access,
       Test_Managers.Test_Initialize'Access,

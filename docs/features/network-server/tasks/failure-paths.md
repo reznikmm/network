@@ -7,12 +7,12 @@ acs: ["AC-09", "AC-10", "AC-12", "AC-14"]
 dod: "Test_Failures checks original codes, progress and single close and Test_Closes verifies final callbacks, exact releases and reuse."
 files_hint: ["testsuite/src/test_failures.adb", "testsuite/src/test_closes.adb", "testsuite/src/test_failures.ads", "testsuite/src/test_closes.ads", "testsuite/src/testsuite.adb"]
 file: "docs/features/network-server/tasks/failure-paths.md"
-status: "todo"
+status: "done"
 blocks: ["T14"]
 owner: "TBD lead"
 estimate: "6h"
 context_budget: "M"
-step: ""
+step: "COMMIT"
 ---
 
 # T10 — Exercise admission failures and mixed shutdown
@@ -130,8 +130,8 @@ No DB changes.
 
 ## Checklist
 
-- [ ] Induce actual accept and registration errors in isolated fixtures and track descriptors, callback depth and factory counts — `testsuite/src/test_failures.adb`.
-- [ ] Exercise repeated failures alongside other ready sockets and shut down mixed slots in both ownership orders — `testsuite/src/test_failures.adb`, `testsuite/src/test_closes.adb`, `testsuite/src/test_failures.ads`, `testsuite/src/test_closes.ads`, `testsuite/src/testsuite.adb`.
+- [x] Induce actual accept and registration errors in isolated fixtures and track descriptors, callback depth and factory counts — `testsuite/src/test_failures.adb`.
+- [x] Exercise repeated failures alongside other ready sockets and shut down mixed slots in both ownership orders — `testsuite/src/test_failures.adb`, `testsuite/src/test_closes.adb`, `testsuite/src/test_failures.ads`, `testsuite/src/test_closes.ads`, `testsuite/src/testsuite.adb`.
 
 ## Edge cases
 
@@ -142,5 +142,5 @@ No DB changes.
 
 ## Definition of Done
 
-- [ ] Test_Failures checks original codes, progress and single close and Test_Closes verifies final callbacks, exact releases and reuse.
-- [ ] Check the constraints above and run `alr build` and `alr -C testsuite/ run` without regressions.
+- [x] Test_Failures checks original codes, progress and single close and Test_Closes verifies final callbacks, exact releases and reuse.
+- [x] Check the constraints above and run `alr build` and `alr -C testsuite/ run` without regressions.
