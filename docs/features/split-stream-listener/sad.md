@@ -122,6 +122,125 @@ testsuite/src/                    Runtime scenarios and proof clients
 
 ## 6. Runtime view
 
+### Stream readiness and half-close
+
+The client implements the five Stream_Listener callbacks. The service delivers them one at a time. Only the two directional closures carry a Boolean Error flag. This example shows two clean closures.
+
+```mermaid
+sequenceDiagram
+    participant S as Service
+    participant C as Client
+    Note over S,C: Connected has returned with both directions open
+    loop While both directions remain open and readiness is due
+        alt Input ready
+            S->>C: Deliver Can_Read
+        else Output ready
+            S->>C: Deliver Can_Write
+        end
+        C-->>S: Return
+    end
+    alt Input ends first
+        S->>C: Deliver Input_Closed with False immediately
+        C-->>S: Return
+        Note over S,C: Suppress Can_Read and keep output usable
+        loop Whenever output is ready until it ends
+            S->>C: Deliver Can_Write
+            C-->>S: Return
+        end
+        S->>C: Deliver Output_Closed with False
+    else Output ends first
+        S->>C: Deliver Output_Closed with False immediately
+        C-->>S: Return
+        Note over S,C: Suppress Can_Write and keep input usable
+        loop Whenever input is ready until it ends
+            S->>C: Deliver Can_Read
+            C-->>S: Return
+        end
+        S->>C: Deliver Input_Closed with False
+    end
+    C-->>S: Return
+    S->>C: Deliver Closed once with only the listener and Context
+    C-->>S: Return
+    S->>S: Release listener
+    Note over S,C: Each direction closed once and delivery has ended
+```
+
+### Failed direction before clean closure
+
+The client copies the failure into Context while the failed direction’s callback is active. The other direction remains usable until it closes cleanly.
+
+```mermaid
+sequenceDiagram
+    participant S as Service
+    participant C as Client
+    Note over S,C: Both directions are open and only one fails
+    S->>S: Publish the failed direction’s original cause
+    alt Input fails first
+        S->>C: Deliver Input_Closed with True
+    else Output fails first
+        S->>C: Deliver Output_Closed with True
+    end
+    loop Each query during the failed closure
+        C->>S: Query Last_Error on this stream
+        S-->>C: Return the original kind and code
+    end
+    C->>C: Copy the error into Context
+    C-->>S: Return
+    S->>S: Clear Current_Error
+    Note over S,C: The copy retains both values while the other direction stays open
+    alt Output ends cleanly after input failed
+        S->>C: Deliver Output_Closed with False
+    else Input ends cleanly after output failed
+        S->>C: Deliver Input_Closed with False
+    end
+    C->>S: Query Last_Error on this stream
+    S-->>C: Return No_Error
+    C-->>S: Return
+    S->>C: Deliver Closed with Context
+    C-->>S: Return
+    S->>S: Release listener
+    Note over S,C: Context still holds the original kind and code
+```
+
+### Shared failure and diagnostic isolation
+
+One failure ends both directions of stream A. Stream B remains healthy. The service delivers Input_Closed and Output_Closed once each, in whichever order they become due.
+
+```mermaid
+sequenceDiagram
+    participant S as Service
+    participant C as Client
+    Note over S,C: Both directions of A are open and B is healthy
+    S->>S: Record the same cause for both directions of A
+    loop Once per direction of A
+        opt Valid query before delivery
+            C->>S: Query Last_Error on A
+            S-->>C: Return No_Error
+        end
+        S->>S: Publish the original cause on A
+        alt Delivering input closure
+            S->>C: Deliver Input_Closed on A with True
+        else Delivering output closure
+            S->>C: Deliver Output_Closed on A with True
+        end
+        loop Each query during this callback
+            alt Query the affected stream
+                C->>S: Query Last_Error on A
+                S-->>C: Return the same original kind and operating-system code
+            else Query the healthy stream
+                C->>S: Query Last_Error on B
+                S-->>C: Return No_Error
+            end
+        end
+        C-->>S: Return
+        S->>S: Clear Current_Error on A
+    end
+    S->>C: Deliver Closed with Context
+    C-->>S: Return
+    S->>S: Release the listener for A
+    Note over S,C: No valid query exposes a pending or previous cause
+```
+
 ### Outgoing startup and cancellation
 
 ```mermaid
@@ -189,6 +308,24 @@ sequenceDiagram
 ```
 
 Deliver each direction’s closure once as soon as due. Suppress Can_Read after Input_Closed and Can_Write after Output_Closed. The opposite open direction remains eligible for readiness. Reverse the directions for failed input. A failure affecting both open directions supplies the same original cause to each callback, with a clear between them. Closed follows both closures exactly once. A value saved in Context survives listener release.
+
+### Incoming connection and listener transfer
+
+The client supplies the server factory and the connection listener. The service manages the accepted connection.
+
+```mermaid
+sequenceDiagram
+    participant S as Service
+    participant C as Client
+    Note over S,C: The server has accepted a new connection
+    S->>C: Call Create_Listener for this connection
+    C-->>S: Transfer a fresh non-null Connection_Listener
+    S->>S: Store the listener in the connection slot
+    S->>C: Deliver Connected first with both directions open
+    C->>C: Initialize the connection in Context
+    C-->>S: Return
+    Note over S,C: Stream events now follow the same rules as for an outgoing connection
+```
 
 ## 7. Deployment view
 
