@@ -78,6 +78,8 @@ Shutdown cancels a pending outgoing attempt with Error kind Other and operating-
 **When** the Manager reports the two outcomes
 **Then** only the failed direction produces a diagnostic, exactly once through Input_Failed for input or Output_Failed for output. The Connection_Listener receives the original Error kind and operating-system code even after socket release. A copy remains valid after disconnection. Only the failed direction's closure carries Error set to true.
 
+For every failure, including those in AC-03, Input_Failed returns before Input_Closed for failed input, and Output_Failed returns before Output_Closed for failed output. This rule imposes no order between directions.
+
 ### AC-03 (US-02) — shared failure
 
 **Given** both directions are open
@@ -93,12 +95,12 @@ Shutdown cancels a pending outgoing attempt with Error kind Other and operating-
 ### AC-05 (US-03) — error
 
 **Given** a client supplies a Connection_Listener
-**When** the attempt fails immediately
-**Then** the client retains ownership, receives the startup error and receives no callback.
+**When** Connect returns a startup error
+**Then** the client retains ownership of the same Connection_Listener, its reference remains unchanged and no callback occurs for this attempt.
 
 ### AC-06 (US-03) — happy path
 
-**Given** the Manager takes ownership of an outgoing Connection_Listener
+**Given** Connect returns without an error, transferring ownership of the outgoing Connection_Listener to the Manager and setting the caller’s reference to null
 **When** the attempt resolves
 **Then** success delivers Connected exactly once with both directions open. Connected returns a fresh non-null Stream_Listener to the Manager before any stream event. Failure delivers only Rejected exactly once with the full transport error and no Stream. The Manager releases the Connection_Listener after Rejected returns.
 
@@ -106,7 +108,9 @@ Shutdown cancels a pending outgoing attempt with Error kind Other and operating-
 
 **Given** the Manager owns an outgoing Connection_Listener whose attempt is still pending
 **When** the Application developer calls Shutdown
-**Then** the Manager delivers Rejected exactly once with the cancellation diagnostic defined in §1 and no Stream. It delivers no other event to that listener and releases it after Rejected returns, before Shutdown returns.
+**Then** the Manager delivers Rejected exactly once with the cancellation diagnostic defined in §1 and no Stream. It delivers no other event to that listener and releases it after Rejected returns.
+
+Outside a callback of the same Manager, Shutdown completes before it returns. Inside such a callback, Shutdown records the request and returns without dispatching events. The Manager processes the request as soon as the callback returns, before resuming ordinary event dispatch. In both cases, shutdown completes only after all pending attempts have been rejected and their listeners released.
 
 ### AC-07 (US-04) — cross-context
 
@@ -124,13 +128,19 @@ Shutdown cancels a pending outgoing attempt with Error kind Other and operating-
 
 **Given** Connected has returned a Stream_Listener for an outgoing or accepted connection
 **When** both directions finish
-**Then** each direction receives its closure event once. Closed follows both exactly once as the last stream event. Disconnected occurs exactly once as the last connection event. The Manager retains both listeners through both terminal callbacks and releases each once.
+**Then** each direction receives its closure event once. Closed follows both exactly once as the last stream event. After Closed returns, the Manager calls Disconnected exactly once as the last connection event. The Manager retains both listeners until Disconnected returns, then releases the Stream_Listener first and the Connection_Listener second, each exactly once.
 
 ### AC-08a (US-03, US-04) — half-close
 
 **Given** a connected Stream with both directions open
 **When** one direction finishes while the other remains open
 **Then** the Manager delivers that direction's closure event without waiting for the other direction to finish. No Can_Read follows Input_Closed and no Can_Write follows Output_Closed. The open direction remains usable and eligible for readiness events. Neither Closed nor Disconnected occurs until both directions have closed.
+
+### AC-08b (US-03, US-04) — shutdown of established connections
+
+**Given** an established outgoing or accepted connection
+**When** the Manager processes a Shutdown request, including one deferred under AC-06a
+**Then** the Manager closes each still-open direction as for an ordinary Close, with Error set to false and no new diagnostic. Previously recorded failures retain their original diagnostics and flags. The Manager delivers any remaining events under AC-02, AC-03 and AC-08 without repeating events already delivered. Shutdown completes only after both listeners have been released.
 
 ### AC-09 (US-05) — authorization
 
@@ -170,5 +180,4 @@ Shutdown cancels a pending outgoing attempt with Error kind Other and operating-
 
 ## 8. Open questions
 
-- [ ] Must Input_Failed and Output_Failed precede their matching directional closure events? — owner: Library maintainer, due: before design approval.
-- [ ] Must Closed precede Disconnected, and is there a required release order after both return? — owner: Library maintainer, due: before design approval.
+None.
