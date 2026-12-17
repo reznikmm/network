@@ -21,7 +21,11 @@ package body Server_Scenarios is
 
    type Peer_Flags is array (1 .. 2) of Boolean;
 
+   type Peer_Ports is array (1 .. 2) of Natural;
+
    type State is record
+      Ports                             : Peer_Ports := [others => 0];
+      Disconnected, Diagnosed           : Peer_Flags := [others => False];
       One_Way                           : Boolean := False;
       Sender                            : Role := Outgoing;
       Reads_After_End, Writes_After_End : Natural := 0;
@@ -41,7 +45,12 @@ package body Server_Scenarios is
 
    Live : Natural := 0;
 
-   type Lifetime is new Ada.Finalization.Limited_Controlled with null record;
+   Next_Pair, Last_Disconnected, Last_Stream_Release : Natural := 0;
+
+   type Lifetime is new Ada.Finalization.Limited_Controlled with record
+      Pair      : Natural := 0;
+      Is_Stream : Boolean := False;
+   end record;
 
    overriding
    procedure Initialize (Self : in out Lifetime);
@@ -51,12 +60,22 @@ package body Server_Scenarios is
 
    procedure Initialize (Self : in out Lifetime) is
    begin
-      Live := Live + 1;
+      if not Self.Is_Stream then
+         Live := Live + 1;
+      end if;
    end Initialize;
 
    procedure Finalize (Self : in out Lifetime) is
    begin
-      Live := Live - 1;
+      if Self.Is_Stream then
+         pragma Assert (Last_Disconnected = Self.Pair);
+         Last_Stream_Release := Self.Pair;
+      else
+         if Self.Pair /= 0 then
+            pragma Assert (Last_Stream_Release = Self.Pair);
+         end if;
+         Live := Live - 1;
+      end if;
    end Finalize;
 
    type Handler is limited new Managers.Connection_Listener with record
@@ -67,6 +86,7 @@ package body Server_Scenarios is
    end record;
 
    type Stream_Handler is limited new Listeners.Stream_Listener with record
+      Marker                           : Lifetime;
       Identity                         : Natural := 0;
       Side                             : Role;
       Started, Input_Done, Output_Done : Boolean := False;
@@ -78,19 +98,16 @@ package body Server_Scenarios is
    procedure Input_Failed
      (Self    : in out Handler;
       Error   : Network.Errors.Error;
-      Context : in out State)
-   is null;
+      Context : in out State);
 
    overriding
    procedure Output_Failed
      (Self    : in out Handler;
       Error   : Network.Errors.Error;
-      Context : in out State)
-   is null;
+      Context : in out State);
 
    overriding
-   procedure Disconnected (Self : in out Handler; Context : in out State)
-   is null;
+   procedure Disconnected (Self : in out Handler; Context : in out State);
 
    overriding
    procedure Connected
@@ -242,6 +259,12 @@ package body Server_Scenarios is
    begin
       Enter (Context);
       Context.Created := Context.Created + 1;
+      declare
+         use type Managers.IPv4_Octets;
+      begin
+         pragma Assert (Remote_Address = [127, 0, 0, 1]);
+         Context.Ports (Context.Created) := Natural (Remote_Port);
+      end;
       Listener :=
         new Handler'
           (Side => Incoming, Identity => Context.Created, others => <>);
@@ -265,13 +288,17 @@ package body Server_Scenarios is
       Context  : in out State;
       Listener : out Managers.Stream_Listener_Access) is
    begin
+      Enter (Context);
+      Next_Pair := Next_Pair + 1;
+      Self.Marker.Pair := Next_Pair;
       Listener :=
         new Stream_Handler'
-          (Identity => Self.Identity,
+          (Marker   =>
+             (Ada.Finalization.Limited_Controlled with Next_Pair, True),
+           Identity => Self.Identity,
            Side     => Self.Side,
            Started  => True,
            others   => <>);
-      Enter (Context);
       pragma
         Assert (not Stream.Is_Input_Closed and not Stream.Is_Output_Closed);
       pragma Assert (not Self.Started);
@@ -285,6 +312,47 @@ package body Server_Scenarios is
       end if;
       Context.Depth := Context.Depth - 1;
    end Connected;
+
+   overriding
+   procedure Input_Failed
+     (Self    : in out Handler;
+      Error   : Network.Errors.Error;
+      Context : in out State) is
+   begin
+      Enter (Context);
+      if Self.Side = Incoming then
+         pragma Assert (Context.Started (Self.Identity));
+         Context.Diagnosed (Self.Identity) := True;
+      end if;
+      Context.Depth := Context.Depth - 1;
+   end Input_Failed;
+
+   overriding
+   procedure Output_Failed
+     (Self    : in out Handler;
+      Error   : Network.Errors.Error;
+      Context : in out State) is
+   begin
+      Enter (Context);
+      if Self.Side = Incoming then
+         pragma Assert (Context.Started (Self.Identity));
+         Context.Diagnosed (Self.Identity) := True;
+      end if;
+      Context.Depth := Context.Depth - 1;
+   end Output_Failed;
+
+   overriding
+   procedure Disconnected (Self : in out Handler; Context : in out State) is
+   begin
+      Enter (Context);
+      if Self.Side = Incoming then
+         pragma Assert (Context.Finished (Self.Identity));
+         pragma Assert (not Context.Disconnected (Self.Identity));
+         Context.Disconnected (Self.Identity) := True;
+      end if;
+      Last_Disconnected := Self.Marker.Pair;
+      Context.Depth := Context.Depth - 1;
+   end Disconnected;
 
    procedure Rejected
      (Self    : in out Handler;
@@ -487,6 +555,7 @@ package body Server_Scenarios is
               (Context.Failure.Value.Kind
                = Network.Errors.Resources_Exhausted);
             Op.Assert (Context.At_Failure = Baseline + 3);
+            Op.Assert (Context.Started = [True, False] and Live = 1);
             Receive_Socket (Excess, Data, Last);
             Op.Assert (Last = 0);
             Close_Socket (Excess);
@@ -540,6 +609,11 @@ package body Server_Scenarios is
          Connect (Target, Other);
          Op.Assert (Context.Created = 2 and Live = 2);
          Op.Assert (Context.Started = [True, True]);
+         Op.Assert (Context.Ports (1) /= Context.Ports (2));
+         Op.Assert
+           (Context.Ports (1) = Natural (Get_Socket_Name (Survivor).Port));
+         Op.Assert
+           (Context.Ports (2) = Natural (Get_Socket_Name (Other).Port));
 
          Send_Socket (Survivor, Payload (1 .. 4), Last);
          Op.Assert (Last = 4);
@@ -552,6 +626,8 @@ package body Server_Scenarios is
          end loop;
          Op.Assert (Context.Stream_Error and Live = 1);
          Op.Assert (Context.Finished = [False, True]);
+         Op.Assert (Context.Disconnected = [False, True]);
+         Op.Assert (Context.Diagnosed = [False, True]);
          Op.Assert (Context.Sent (Incoming) = 4);
          Context.Stream_Error := False;
 
@@ -564,6 +640,8 @@ package body Server_Scenarios is
          end loop;
          Op.Assert (Context.Closed (Incoming) = 2 and Live = 0);
          Op.Assert (Context.Finished = [True, True]);
+         Op.Assert (Context.Disconnected = [True, True]);
+         Op.Assert (Context.Diagnosed = [False, True]);
          Op.Assert (Context.Depth = 0 and Context.Peak = 1);
          Op.Assert (not Context.Stream_Error and not Context.Failure.Is_Error);
          Receive_Socket (Survivor, Data, Last, Wait_For_A_Full_Reception);

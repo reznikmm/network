@@ -6,12 +6,12 @@ deps: ["T20"]
 acs: ["AC-07", "AC-07a", "AC-08"]
 dod: "Server_Scenarios and Test_Stress pass recovery and distinct-owner checks with peak depth one."
 files_hint: ["testsuite/src/server_scenarios.adb", "testsuite/src/test_stress.adb"]
-status: "todo"
+status: "done"
 blocks: ["T25"]
 owner: "TBD lead"
 estimate: "6h"
 context_budget: "M"
-step: ""
+step: "COMMIT"
 ---
 
 # T24 — Exercise admission failures and fresh listener pairs
