@@ -49,24 +49,30 @@ package body Test_Closes is
    Failure : constant Network.Errors.Optional_Error :=
      (True, (Network.Errors.Reset, 104));
 
+   Other_Failure : constant Network.Errors.Optional_Error :=
+     (True, (Network.Errors.Other, 32));
+
    type Test_Context is record
-      Inject          : Boolean := False;
-      Input_First     : Boolean := False;
-      Fail_Input      : Boolean := False;
-      Counts          : Callback_Counts := [others => 0];
-      Log             : Callback_Log := [others => None];
-      Log_Length      : Natural := 0;
-      Input_Error     : Network.Errors.Optional_Error;
-      Output_Error    : Network.Errors.Optional_Error;
-      Received        : Ada.Streams.Stream_Element_Array (1 .. 64);
-      Received_Length : Ada.Streams.Stream_Element_Count := 0;
-      Done_Once       : Boolean := False;
+      Both, Disconnected_Returned   : Boolean := False;
+      Input_Returns, Output_Returns : Natural := 0;
+      Inject                        : Boolean := False;
+      Input_First                   : Boolean := False;
+      Fail_Input                    : Boolean := False;
+      Counts                        : Callback_Counts := [others => 0];
+      Log                           : Callback_Log := [others => None];
+      Log_Length                    : Natural := 0;
+      Input_Error                   : Network.Errors.Optional_Error;
+      Output_Error                  : Network.Errors.Optional_Error;
+      Received                      :
+        Ada.Streams.Stream_Element_Array (1 .. 64);
+      Received_Length               : Ada.Streams.Stream_Element_Count := 0;
+      Done_Once                     : Boolean := False;
       --  The scenario action has been done
-      Hold_Reads      : Boolean := False;
+      Hold_Reads                    : Boolean := False;
       --  A can read after Close_Input does not read yet
-      Flags_Wrong     : Boolean := False;
+      Flags_Wrong                   : Boolean := False;
       --  Is_Input_Closed or Is_Output_Closed had an unexpected value
-      Misplaced       : Boolean := False;
+      Misplaced                     : Boolean := False;
       --  A callback came after closed, or can read after input closed, or
       --  can write after output closed
    end record;
@@ -111,8 +117,7 @@ package body Test_Closes is
 
    overriding
    procedure Disconnected
-     (Self : in out Recording_Listener; Context : in out Test_Context)
-   is null;
+     (Self : in out Recording_Listener; Context : in out Test_Context);
 
    overriding
    procedure Connected
@@ -292,11 +297,25 @@ package body Test_Closes is
          Network.Connection_Tests.Queue_End
            (Stream,
             Context.Input_First,
-            (if Context.Input_First = Context.Fail_Input
+            (if Context.Both
+             then (if Context.Input_First then Failure else Other_Failure)
+             elsif Context.Input_First = Context.Fail_Input
              then Failure
              else Network.Errors.No_Error));
       end if;
    end Connected;
+
+   overriding
+   procedure Disconnected
+     (Self : in out Recording_Listener; Context : in out Test_Context)
+   is
+      pragma Unreferenced (Self);
+
+   begin
+      pragma Assert (Context.Counts (Closed) = 1);
+      pragma Assert (not Context.Disconnected_Returned);
+      Context.Disconnected_Returned := True;
+   end Disconnected;
 
    overriding
    procedure Input_Failed
@@ -308,7 +327,9 @@ package body Test_Closes is
 
    begin
       pragma Assert (not Context.Input_Error.Is_Error);
+      pragma Assert (Context.Counts (Input_Closed) = 0);
       Context.Input_Error := (True, Error);
+      Context.Input_Returns := Context.Input_Returns + 1;
    end Input_Failed;
 
    overriding
@@ -321,7 +342,9 @@ package body Test_Closes is
 
    begin
       pragma Assert (not Context.Output_Error.Is_Error);
+      pragma Assert (Context.Counts (Output_Closed) = 0);
       Context.Output_Error := (True, Error);
+      Context.Output_Returns := Context.Output_Returns + 1;
    end Output_Failed;
 
    -----------
@@ -357,6 +380,7 @@ package body Test_Closes is
       Context : in out Test_Context) is
    begin
       Enter (Context, Input_Closed);
+      pragma Assert (Context.Input_Returns = Boolean'Pos (Error));
       pragma Assert (Context.Input_Error.Is_Error = Error);
 
       if Context.Inject then
@@ -364,7 +388,11 @@ package body Test_Closes is
             Network.Connection_Tests.Queue_End
               (Stream,
                not Context.Input_First,
-               (if Error then Network.Errors.No_Error else Failure));
+               (if Context.Both
+                then Other_Failure
+                elsif Error
+                then Network.Errors.No_Error
+                else Failure));
          end if;
 
          Stream.Close_Input;
@@ -402,6 +430,7 @@ package body Test_Closes is
 
    begin
       Enter (Context, Output_Closed);
+      pragma Assert (Context.Output_Returns = Boolean'Pos (Error));
       pragma Assert (Context.Output_Error.Is_Error = Error);
 
       if Context.Inject then
@@ -409,7 +438,11 @@ package body Test_Closes is
             Network.Connection_Tests.Queue_End
               (Stream,
                not Context.Input_First,
-               (if Error then Network.Errors.No_Error else Failure));
+               (if Context.Both
+                then Failure
+                elsif Error
+                then Network.Errors.No_Error
+                else Failure));
          end if;
 
          Stream.Close_Output;
@@ -671,24 +704,39 @@ package body Test_Closes is
 
       for Input_First in Boolean loop
          for Fail_Input in Boolean loop
-            declare
-               Context : Test_Context :=
-                 (Inject      => True,
-                  Input_First => Input_First,
-                  Fail_Input  => Fail_Input,
-                  others      => <>);
-            begin
-               Run_Scenario (Op, Close_On_First_Read, Context);
-               Op.Assert
-                 (Context.Log (2)
-                  = (if Input_First then Input_Closed else Output_Closed));
-               Op.Assert
-                 (Context.Input_Error
-                  = (if Fail_Input then Failure else Network.Errors.No_Error));
-               Op.Assert
-                 (Context.Output_Error
-                  = (if Fail_Input then Network.Errors.No_Error else Failure));
-            end;
+            for Both in Boolean loop
+               declare
+                  Context : Test_Context :=
+                    (Inject      => True,
+                     Input_First => Input_First,
+                     Fail_Input  => Fail_Input,
+                     Both        => Both,
+                     others      => <>);
+               begin
+                  Run_Scenario (Op, Close_On_First_Read, Context);
+                  Op.Assert (Context.Disconnected_Returned);
+                  Op.Assert
+                    (Context.Log (2)
+                     = (if Input_First then Input_Closed else Output_Closed));
+                  Op.Assert
+                    (Context.Input_Returns = Boolean'Pos (Both or Fail_Input));
+                  Op.Assert
+                    (Context.Output_Returns
+                     = Boolean'Pos (Both or not Fail_Input));
+                  Op.Assert
+                    (Context.Input_Error
+                     = (if Both or Fail_Input
+                        then Failure
+                        else Network.Errors.No_Error));
+                  Op.Assert
+                    (Context.Output_Error
+                     = (if Both
+                        then Other_Failure
+                        elsif Fail_Input
+                        then Network.Errors.No_Error
+                        else Failure));
+               end;
+            end loop;
          end loop;
       end loop;
    end Test_Diagnostic_Orders;

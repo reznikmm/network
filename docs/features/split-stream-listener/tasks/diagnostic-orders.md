@@ -6,12 +6,12 @@ deps: ["T20"]
 acs: ["AC-02", "AC-03"]
 dod: "Test_Closes passes both direction orders and compares original kind and code after disconnection."
 files_hint: ["testsuite/src/test_closes.adb"]
-status: "todo"
+status: "done"
 blocks: ["T25"]
 owner: "TBD lead"
 estimate: "5h"
 context_budget: "M"
-step: ""
+step: "COMMIT"
 ---
 
 # T21 — Trace both diagnostic orders through socket release

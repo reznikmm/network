@@ -15,7 +15,7 @@
 | T18 | [Migrate the TCP client and echo server to separate objects](examples.md) | wiring | TBD lead | 5h | T17 | done | COMMIT |
 | T19 | [Check twelve required callbacks and three typed boundaries](role-checks.md) | tests | TBD lead | 6h | T18, T14 | done | COMMIT |
 | T20 | [Publish a compilable listener migration in the README](migration-guide.md) | docs | TBD lead | 4h | T19 | done | COMMIT |
-| T21 | [Trace both diagnostic orders through socket release](diagnostic-orders.md) | tests | TBD lead | 5h | T20 | todo | — |
+| T21 | [Trace both diagnostic orders through socket release](diagnostic-orders.md) | tests | TBD lead | 5h | T20 | done | COMMIT |
 | T22 | [Check shared causes and isolation across slot reuse](isolation.md) | tests | TBD lead | 5h | T20 | todo | — |
 | T23 | [Trace outgoing ownership and pending cancellation](startup.md) | tests | TBD lead | 5h | T20 | todo | — |
 | T24 | [Exercise admission failures and fresh listener pairs](acceptance.md) | tests | TBD lead | 6h | T20 | todo | — |
