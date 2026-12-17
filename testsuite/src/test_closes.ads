@@ -6,6 +6,8 @@ with Trendy_Test;
 
 package Test_Closes is
 
+   procedure Test_Diagnostic_Orders (Op : in out Trendy_Test.Operation'Class);
+
    procedure Test_Graceful (Op : in out Trendy_Test.Operation'Class);
    --  The peer ends its output; on input closed the Listener closes output;
    --  output closed then closed follow, no descriptor stays open (AC-08)

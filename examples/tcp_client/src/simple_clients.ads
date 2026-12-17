@@ -10,6 +10,7 @@
 with Ada.Streams;
 
 with Network.Errors;
+with Network.Generic_Listeners;
 with Network.Generic_Managers;
 with Network.Streams;
 
@@ -52,15 +53,37 @@ is
       --  Rejected or Closed has been delivered
    end record;
 
-   package Managers is new Network.Generic_Managers (Client_Context);
+   package Listeners is new Network.Generic_Listeners (Client_Context);
 
-   type Simple_Listener is new Managers.Listener with null record;
+   package Managers is new Network.Generic_Managers (Listeners);
+
+   type Simple_Listener is new Managers.Connection_Listener with null record;
+
+   type Stream_Handler is new Listeners.Stream_Listener with null record;
+
+   overriding
+   procedure Input_Failed
+     (Self    : in out Simple_Listener;
+      Error   : Network.Errors.Error;
+      Context : in out Client_Context);
+
+   overriding
+   procedure Output_Failed
+     (Self    : in out Simple_Listener;
+      Error   : Network.Errors.Error;
+      Context : in out Client_Context);
+
+   overriding
+   procedure Disconnected
+     (Self : in out Simple_Listener; Context : in out Client_Context)
+   is null;
 
    overriding
    procedure Connected
-     (Self    : in out Simple_Listener;
-      Stream  : in out Network.Streams.Stream'Class;
-      Context : in out Client_Context);
+     (Self     : in out Simple_Listener;
+      Stream   : in out Network.Streams.Stream'Class;
+      Context  : in out Client_Context;
+      Listener : out Managers.Stream_Listener_Access);
 
    overriding
    procedure Rejected
@@ -70,32 +93,32 @@ is
 
    overriding
    procedure Can_Read
-     (Self    : in out Simple_Listener;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Context : in out Client_Context);
 
    overriding
    procedure Can_Write
-     (Self    : in out Simple_Listener;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Context : in out Client_Context);
 
    overriding
    procedure Input_Closed
-     (Self    : in out Simple_Listener;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
-      Error   : Network.Errors.Optional_Error;
+      Error   : Boolean;
       Context : in out Client_Context);
 
    overriding
    procedure Output_Closed
-     (Self    : in out Simple_Listener;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
-      Error   : Network.Errors.Optional_Error;
+      Error   : Boolean;
       Context : in out Client_Context);
 
    overriding
    procedure Closed
-     (Self : in out Simple_Listener; Context : in out Client_Context);
+     (Self : in out Stream_Handler; Context : in out Client_Context);
 
 end Simple_Clients;

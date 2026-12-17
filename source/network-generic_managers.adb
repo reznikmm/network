@@ -13,6 +13,11 @@ is
    use type Network.Connections.Event_Kind;
    use type Network.Connections.Connection_State;
 
+   procedure Free_Stream is new
+     Ada.Unchecked_Deallocation
+       (Listeners.Stream_Listener'Class,
+        Stream_Listener_Access);
+
    procedure Release (Self : in out Slot)
    with
      Pre  => not Self'Constrained and Self.Kind in Connecting | Connected,
@@ -23,9 +28,11 @@ is
    -------------
 
    procedure Release (Self : in out Slot) is
-      Listener : Listener_Access := Self.Listener;
+      Listener : Connection_Listener_Access := Self.Listener;
+      Handler  : Stream_Listener_Access := Self.Stream_Handler;
    begin
       Self := (Kind => Available);
+      Free_Stream (Handler);
       Free (Listener);
    end Release;
 
@@ -39,7 +46,7 @@ is
 
    procedure Deliver
      (Self          : in out Slot;
-      Context       : in out Generic_Managers.Context;
+      Context       : in out Listeners.Context;
       Terminal_Only : Boolean)
    with
      Global => null,
@@ -54,7 +61,7 @@ is
    procedure End_Slot
      (Self    : in out Slot;
       Poll    : Network.Polls.Poll_Set;
-      Context : in out Generic_Managers.Context)
+      Context : in out Listeners.Context)
    with
      Global => null,
      Pre    => not Self'Constrained and Network.Polls.Is_Open (Poll),
@@ -153,7 +160,7 @@ is
    procedure Connect
      (Self     : in out Open_Manager;
       Address  : String;
-      Listener : in out Listener_Access;
+      Listener : in out Connection_Listener_Access;
       Error    : out Network.Errors.Optional_Error)
    is
       Value     : Network.Addresses.Address;
@@ -184,7 +191,7 @@ is
             return;
          end if;
 
-         Self.Slots (Free_Slot) := (Connecting, Listener, Connection);
+         Self.Slots (Free_Slot) := (Connecting, Listener, null, Connection);
          Listener := null;
       end;
    end Connect;
@@ -195,7 +202,7 @@ is
 
    procedure Deliver
      (Self          : in out Slot;
-      Context       : in out Generic_Managers.Context;
+      Context       : in out Listeners.Context;
       Terminal_Only : Boolean)
    is
       use all type Network.Connections.Event_Kind;
@@ -206,16 +213,30 @@ is
       while Self.Kind in Connecting | Slot_Kind'(Connected) loop
          Network.Connections.Take_Event (Self.Connection, Event, Error);
 
+         --  Protect ownership if the transport violates startup ordering.
+         if (Event = Network.Connections.Connected
+             and then Self.Stream_Handler /= null)
+           or else (Event
+                    not in No_Event | Network.Connections.Connected | Rejected
+                    and then Self.Stream_Handler = null)
+         then
+            Network.Connections.Abandon (Self.Connection);
+            Release (Self);
+            exit;
+         end if;
+
          case Event is
             when No_Event                      =>
                exit;
 
             when Network.Connections.Connected =>
                Self :=
-                 (Kind       => Slot_Kind'(Connected),
-                  Listener   => Self.Listener,
-                  Connection => Self.Connection);
-               Self.Listener.Connected (Self.Connection, Context);
+                 (Kind           => Slot_Kind'(Connected),
+                  Listener       => Self.Listener,
+                  Stream_Handler => null,
+                  Connection     => Self.Connection);
+               Self.Listener.Connected
+                 (Self.Connection, Context, Self.Stream_Handler);
 
             when Rejected                      =>
                Self.Listener.Rejected (Error.Value, Context);
@@ -223,22 +244,33 @@ is
 
             when Can_Read                      =>
                if not Terminal_Only then
-                  Self.Listener.Can_Read (Self.Connection, Context);
+                  Self.Stream_Handler.Can_Read (Self.Connection, Context);
                end if;
 
             when Can_Write                     =>
                if not Terminal_Only then
-                  Self.Listener.Can_Write (Self.Connection, Context);
+                  Self.Stream_Handler.Can_Write (Self.Connection, Context);
                end if;
 
             when Input_Closed                  =>
-               Self.Listener.Input_Closed (Self.Connection, Error, Context);
+               if Error.Is_Error then
+                  Self.Listener.Input_Failed (Error.Value, Context);
+               end if;
+
+               Self.Stream_Handler.Input_Closed
+                 (Self.Connection, Error.Is_Error, Context);
 
             when Output_Closed                 =>
-               Self.Listener.Output_Closed (Self.Connection, Error, Context);
+               if Error.Is_Error then
+                  Self.Listener.Output_Failed (Error.Value, Context);
+               end if;
+
+               Self.Stream_Handler.Output_Closed
+                 (Self.Connection, Error.Is_Error, Context);
 
             when Closed                        =>
-               Self.Listener.Closed (Context);
+               Self.Stream_Handler.Closed (Context);
+               Self.Listener.Disconnected (Context);
                Release (Self);
          end case;
       end loop;
@@ -257,7 +289,7 @@ is
    procedure Admit
      (Self    : in out Open_Manager;
       Index   : Positive;
-      Context : in out Generic_Managers.Context)
+      Context : in out Listeners.Context)
    with
      Global => null,
      Pre    =>
@@ -270,7 +302,7 @@ is
    procedure Admit
      (Self    : in out Open_Manager;
       Index   : Positive;
-      Context : in out Generic_Managers.Context)
+      Context : in out Listeners.Context)
    is
       use type Network.Linux.Descriptor;
 
@@ -295,7 +327,7 @@ is
                Connection : Network.Connections.Connection :=
                  Network.Connections.Empty;
 
-               Listener : Listener_Access;
+               Listener : Connection_Listener_Access;
             begin
                Connection.Adopt (Socket, Self.Poll, Target, Error);
 
@@ -305,13 +337,14 @@ is
                   Self.Slots (Index).Server.Accept_Failed
                     (Error.Value, Context);
                else
-                  Self.Slots (Index).Server.Create_Listener
+                  Self.Slots (Index).Server.Accepted
                     ([for Position in 1 .. 4 =>
                         Octet (Remote.Host (Position))],
                      Port_Number (Remote.Port),
                      Context,
                      Listener);
-                  Self.Slots (Target) := (Connected, Listener, Connection);
+                  Self.Slots (Target) :=
+                    (Connected, Listener, null, Connection);
                end if;
             end;
             return;
@@ -327,7 +360,7 @@ is
    end Admit;
 
    procedure Drain
-     (Self : in out Open_Manager; Context : in out Generic_Managers.Context)
+     (Self : in out Open_Manager; Context : in out Listeners.Context)
    with Global => null;
 
    -----------
@@ -335,7 +368,7 @@ is
    -----------
 
    procedure Drain
-     (Self : in out Open_Manager; Context : in out Generic_Managers.Context) is
+     (Self : in out Open_Manager; Context : in out Listeners.Context) is
    begin
       for Index in Self.Slots'Range loop
          Deliver (Self.Slots (Index), Context, Terminal_Only => False);
@@ -348,7 +381,7 @@ is
 
    procedure Process_Events
      (Self    : in out Open_Manager;
-      Context : in out Generic_Managers.Context;
+      Context : in out Listeners.Context;
       Timeout : Duration)
    is
       Count : Natural;
@@ -400,7 +433,7 @@ is
    procedure End_Slot
      (Self    : in out Slot;
       Poll    : Network.Polls.Poll_Set;
-      Context : in out Generic_Managers.Context) is
+      Context : in out Listeners.Context) is
    begin
       if Self.Kind = Listening then
          declare
@@ -436,7 +469,7 @@ is
    --------------
 
    procedure Shutdown
-     (Self : in out Manager; Context : in out Generic_Managers.Context) is
+     (Self : in out Manager; Context : in out Listeners.Context) is
    begin
       for Index in Self.Slots'Range loop
          End_Slot (Self.Slots (Index), Self.Poll, Context);

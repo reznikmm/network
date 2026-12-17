@@ -9,6 +9,7 @@
 
 with Ada.Streams;
 
+with Network.Generic_Listeners;
 with Network.Generic_Managers;
 
 package Example_Clients
@@ -67,7 +68,9 @@ is
       --  Closed was delivered by Process_Events, before Shutdown
    end record;
 
-   package Managers is new Network.Generic_Managers (Counter_Context);
+   package Listeners is new Network.Generic_Listeners (Counter_Context);
+
+   package Managers is new Network.Generic_Managers (Listeners);
 
    procedure Run
      (Manager : in out Managers.Manager;

@@ -17,6 +17,8 @@ package Test_Managers is
    --  With every slot used, Connect gives Resources_Exhausted with code 0
    --  and the caller keeps the Listener (AC-02b)
 
+   procedure Test_Refusal (Op : in out Trendy_Test.Operation'Class);
+
    procedure Test_Connected (Op : in out Trendy_Test.Operation'Class);
    --  Connected comes once and first, then can write; no callback inside
    --  Connect; the Context counter equals the callbacks called (AC-01,

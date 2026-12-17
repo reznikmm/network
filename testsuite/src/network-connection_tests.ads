@@ -3,8 +3,14 @@
 --  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 with Trendy_Test;
+with Network.Streams;
+with Network.Errors;
 
 package Network.Connection_Tests is
+   procedure Queue_End
+     (Stream : in out Network.Streams.Stream'Class;
+      Input  : Boolean;
+      Cause  : Network.Errors.Optional_Error);
 
    procedure Test_Open_Abandon (Op : in out Trendy_Test.Operation'Class);
    --  Open to a listening peer starts connecting; Abandon releases the

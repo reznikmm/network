@@ -383,7 +383,7 @@ private
    end record;
 
    function Empty return Connection
-   is (Connection'(Data => <>));
+   is (Connection'(others => <>));
 
    function State (Self : Connection'Class) return Connection_State
    is (Self.Data.State);

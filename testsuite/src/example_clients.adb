@@ -9,9 +9,11 @@ package body Example_Clients
   with SPARK_Mode
 is
 
-   use type Managers.Listener_Access;
+   use type Managers.Connection_Listener_Access;
 
-   type Echo_Listener is new Managers.Listener with record
+   type Echo_Listener is new Managers.Connection_Listener with null record;
+
+   type Stream_Handler is new Listeners.Stream_Listener with record
       Sent       :
         Ada.Streams.Stream_Element_Count range 0 .. Payload_Length := 0;
       --  The number of Payload bytes the kernel has accepted
@@ -22,10 +24,30 @@ is
      (Context : in out Counter_Context; Kind : Event_Kind);
 
    overriding
-   procedure Connected
+   procedure Input_Failed
      (Self    : in out Echo_Listener;
-      Stream  : in out Network.Streams.Stream'Class;
-      Context : in out Counter_Context);
+      Error   : Network.Errors.Error;
+      Context : in out Counter_Context)
+   is null;
+
+   overriding
+   procedure Output_Failed
+     (Self    : in out Echo_Listener;
+      Error   : Network.Errors.Error;
+      Context : in out Counter_Context)
+   is null;
+
+   overriding
+   procedure Disconnected
+     (Self : in out Echo_Listener; Context : in out Counter_Context)
+   is null;
+
+   overriding
+   procedure Connected
+     (Self     : in out Echo_Listener;
+      Stream   : in out Network.Streams.Stream'Class;
+      Context  : in out Counter_Context;
+      Listener : out Managers.Stream_Listener_Access);
 
    overriding
    procedure Rejected
@@ -35,33 +57,33 @@ is
 
    overriding
    procedure Can_Read
-     (Self    : in out Echo_Listener;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Context : in out Counter_Context);
 
    overriding
    procedure Can_Write
-     (Self    : in out Echo_Listener;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Context : in out Counter_Context);
 
    overriding
    procedure Input_Closed
-     (Self    : in out Echo_Listener;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
-      Error   : Network.Errors.Optional_Error;
+      Error   : Boolean;
       Context : in out Counter_Context);
 
    overriding
    procedure Output_Closed
-     (Self    : in out Echo_Listener;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
-      Error   : Network.Errors.Optional_Error;
+      Error   : Boolean;
       Context : in out Counter_Context);
 
    overriding
    procedure Closed
-     (Self : in out Echo_Listener; Context : in out Counter_Context);
+     (Self : in out Stream_Handler; Context : in out Counter_Context);
 
    ------------------
    -- Record_Event --
@@ -93,13 +115,15 @@ is
 
    overriding
    procedure Connected
-     (Self    : in out Echo_Listener;
-      Stream  : in out Network.Streams.Stream'Class;
-      Context : in out Counter_Context)
+     (Self     : in out Echo_Listener;
+      Stream   : in out Network.Streams.Stream'Class;
+      Context  : in out Counter_Context;
+      Listener : out Managers.Stream_Listener_Access)
    is
       pragma Unreferenced (Self, Stream);
 
    begin
+      Listener := new Stream_Handler;
       Record_Event (Context, Connected);
    end Connected;
 
@@ -125,7 +149,7 @@ is
 
    overriding
    procedure Can_Read
-     (Self    : in out Echo_Listener;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Context : in out Counter_Context)
    is
@@ -160,7 +184,7 @@ is
 
    overriding
    procedure Can_Write
-     (Self    : in out Echo_Listener;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Context : in out Counter_Context)
    is
@@ -187,9 +211,9 @@ is
 
    overriding
    procedure Input_Closed
-     (Self    : in out Echo_Listener;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
-      Error   : Network.Errors.Optional_Error;
+      Error   : Boolean;
       Context : in out Counter_Context)
    is
       pragma Unreferenced (Error);
@@ -209,9 +233,9 @@ is
 
    overriding
    procedure Output_Closed
-     (Self    : in out Echo_Listener;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
-      Error   : Network.Errors.Optional_Error;
+      Error   : Boolean;
       Context : in out Counter_Context)
    is
       pragma Unreferenced (Self, Stream, Error);
@@ -226,7 +250,7 @@ is
 
    overriding
    procedure Closed
-     (Self : in out Echo_Listener; Context : in out Counter_Context)
+     (Self : in out Stream_Handler; Context : in out Counter_Context)
    is
       pragma Unreferenced (Self);
 
@@ -243,7 +267,7 @@ is
       Context : in out Counter_Context;
       Address : String)
    is
-      Listener : Managers.Listener_Access := new Echo_Listener;
+      Listener : Managers.Connection_Listener_Access := new Echo_Listener;
       Error    : Network.Errors.Optional_Error;
    begin
       Managers.Initialize (Manager, Error);

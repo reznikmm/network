@@ -9,7 +9,7 @@ with Descriptor_Counters;
 with Loopback_Peers;
 with Network.Addresses;
 with Network.Connections;
-with Network.Errors;
+with Network.Connections.Queue_End;
 with Network.Linux;
 with Network.Polls;
 
@@ -323,10 +323,24 @@ package body Network.Connection_Tests is
       Set           : Network.Polls.Poll_Set;
       Event         : Network.Connections.Event_Kind;
       Error         : Network.Errors.Optional_Error;
+      Control       : Network.Connections.Connection;
+      Healthy       : Loopback_Peers.Peer;
+      Control_Set   : Network.Polls.Poll_Set;
+      Control_Event : Network.Connections.Event_Kind;
+      Control_Error : Network.Errors.Optional_Error;
       Input_Closed  : Natural := 0;
       Output_Closed : Natural := 0;
    begin
       Op.Register (Parallelize => False);
+
+      Loopback_Peers.Start (Healthy, Loopback_Peers.Sink);
+      Open_Watched
+        (Op,
+         Control,
+         Control_Set,
+         Network.Addresses.Port_Number (Loopback_Peers.Port (Healthy)));
+      Next_Event (Control, Control_Set, Event, Error);
+      Op.Assert (Event = Network.Connections.Connected);
 
       Loopback_Peers.Start (Peer, Loopback_Peers.Reset);
       Open_Watched
@@ -344,6 +358,14 @@ package body Network.Connection_Tests is
 
          exit when
            Event in Network.Connections.No_Event | Network.Connections.Closed;
+
+         Network.Connections.Take_Event
+           (Control, Control_Event, Control_Error);
+         Op.Assert (Control.State = Network.Connections.Connected);
+         Op.Assert (not Control_Error.Is_Error);
+         Op.Assert
+           (Control_Event
+            in Network.Connections.No_Event | Network.Connections.Can_Write);
 
          case Event is
             when Network.Connections.Input_Closed  =>
@@ -377,6 +399,12 @@ package body Network.Connection_Tests is
       Op.Assert
         (Network.Connections.State (Connection) = Network.Connections.Closed);
 
+      Control.Close;
+      Expect (Op, Control, Control_Set, Network.Connections.Input_Closed);
+      Expect (Op, Control, Control_Set, Network.Connections.Output_Closed);
+      Expect (Op, Control, Control_Set, Network.Connections.Closed);
+      Network.Polls.Close (Control_Set);
+      Loopback_Peers.Stop (Healthy);
       Network.Polls.Close (Set);
       Loopback_Peers.Wait (Peer);
       Op.Assert (Descriptor_Counters.Count = Before);
@@ -425,6 +453,40 @@ package body Network.Connection_Tests is
       Network.Polls.Close (Set);
       Loopback_Peers.Wait (Peer);
       Op.Assert (Descriptor_Counters.Count = Before);
+      --  Shutdown calls Finish before taking any outstanding events.
+      for Input in Boolean loop
+         declare
+            use type Network.Errors.Optional_Error;
+
+            Cause : constant Network.Errors.Optional_Error :=
+              (True, (Network.Errors.Reset, 104));
+
+            Pending : Loopback_Peers.Peer;
+         begin
+            Loopback_Peers.Start (Pending, Loopback_Peers.Sink);
+            Open_Watched
+              (Op,
+               Connection,
+               Set,
+               Network.Addresses.Port_Number (Loopback_Peers.Port (Pending)));
+            Expect (Op, Connection, Set, Network.Connections.Connected);
+            Network.Connections.Queue_End (Connection, Input, Cause);
+            Connection.Finish;
+            Network.Connections.Take_Event (Connection, Event, Error);
+            Op.Assert (Event = Network.Connections.Input_Closed);
+            Op.Assert
+              (Error = (if Input then Cause else Network.Errors.No_Error));
+            Network.Connections.Take_Event (Connection, Event, Error);
+            Op.Assert (Event = Network.Connections.Output_Closed);
+            Op.Assert
+              (Error = (if Input then Network.Errors.No_Error else Cause));
+            Op.Assert (Connection.State = Network.Connections.Released);
+            Expect (Op, Connection, Set, Network.Connections.Closed);
+            Network.Polls.Close (Set);
+            Loopback_Peers.Wait (Pending);
+            Op.Assert (Descriptor_Counters.Count = Before);
+         end;
+      end loop;
    end Test_Close;
 
    ----------------------
@@ -830,5 +892,14 @@ package body Network.Connection_Tests is
       Network.Polls.Close (Set);
       Op.Assert (Descriptor_Counters.Count = Before);
    end Test_Write_After_Reset;
+
+   procedure Queue_End
+     (Stream : in out Network.Streams.Stream'Class;
+      Input  : Boolean;
+      Cause  : Network.Errors.Optional_Error) is
+   begin
+      Network.Connections.Queue_End
+        (Network.Connections.Connection (Stream), Input, Cause);
+   end Queue_End;
 
 end Network.Connection_Tests;

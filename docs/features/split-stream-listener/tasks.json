@@ -1,0 +1,279 @@
+{
+  "slug": "split-stream-listener",
+  "tasks": [
+    {
+      "id": "T14",
+      "title": "Check the five stream primitives in isolation",
+      "layer": "tests",
+      "deps": [],
+      "acs": [
+        "AC-01",
+        "AC-09"
+      ],
+      "dod": "The protocol.ads compile check accepts the extension without transport types and each omission fails on the intended override.",
+      "files_hint": [
+        "testsuite/compile/stream_role/"
+      ],
+      "file": "docs/features/split-stream-listener/tasks/stream-role.md",
+      "status": "done"
+    },
+    {
+      "id": "T15",
+      "title": "Separate the listener interfaces and dispatch to two owners",
+      "layer": "app",
+      "deps": [],
+      "acs": [
+        "AC-02",
+        "AC-06",
+        "AC-07",
+        "AC-08",
+        "AC-08b"
+      ],
+      "dod": "The library and proof instance compile and the migrated suite observes Closed before Disconnected with ordered finalization.",
+      "files_hint": [
+        "source/network-generic_managers.ads",
+        "source/network-generic_managers.adb",
+        "source/network-proof_instantiation.ads"
+      ],
+      "file": "docs/features/split-stream-listener/tasks/manager-dispatch.md",
+      "status": "done"
+    },
+    {
+      "id": "T16",
+      "title": "Remove TCP diagnostic views and retain event causes",
+      "layer": "domain",
+      "deps": [
+        "T15"
+      ],
+      "acs": [
+        "AC-02",
+        "AC-03",
+        "AC-10"
+      ],
+      "dod": "Connection tests pass after descriptor release and a source audit finds no diagnostic getter or Current_Error state.",
+      "files_hint": [
+        "source/network-generic_managers.ads",
+        "source/network-tcp.ads",
+        "source/network-tcp.adb",
+        "source/network-connections.ads",
+        "source/network-connections.adb",
+        "testsuite/src/network-connection_tests.adb",
+        "testsuite/compile/tcp_query/",
+        "testsuite/compile/checks.gpr",
+        "testsuite/compile/check.sh"
+      ],
+      "file": "docs/features/split-stream-listener/tasks/tcp-query.md",
+      "status": "done"
+    },
+    {
+      "id": "T17",
+      "title": "Split runtime test listeners and record callback identities",
+      "layer": "wiring",
+      "deps": [
+        "T16"
+      ],
+      "acs": [
+        "AC-06",
+        "AC-07",
+        "AC-08",
+        "AC-10"
+      ],
+      "dod": "The migrated runtime suite passes with separate listener identities and no legacy factory or getter calls.",
+      "files_hint": [
+        "source/network-generic_managers.ads",
+        "testsuite/src/example_clients.ads",
+        "testsuite/src/example_clients.adb",
+        "testsuite/src/server_scenarios.adb",
+        "testsuite/src/test_managers.adb",
+        "testsuite/src/test_closes.adb",
+        "testsuite/src/test_failures.adb",
+        "testsuite/src/test_stress.adb"
+      ],
+      "file": "docs/features/split-stream-listener/tasks/test-consumers.md",
+      "status": "done"
+    },
+    {
+      "id": "T18",
+      "title": "Migrate the TCP client and echo server to separate objects",
+      "layer": "wiring",
+      "deps": [
+        "T17"
+      ],
+      "acs": [
+        "AC-06",
+        "AC-07",
+        "AC-10"
+      ],
+      "dod": "Both alr -C examples/tcp_client build and alr -C examples/tcp_echo_server build pass without adapters.",
+      "files_hint": [
+        "source/network-generic_managers.ads",
+        "examples/tcp_client/src/",
+        "examples/tcp_echo_server/src/"
+      ],
+      "file": "docs/features/split-stream-listener/tasks/examples.md",
+      "status": "done"
+    },
+    {
+      "id": "T19",
+      "title": "Check twelve required callbacks and three typed boundaries",
+      "layer": "tests",
+      "deps": [
+        "T18",
+        "T14"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-09",
+        "AC-10"
+      ],
+      "dod": "The compile harness accepts all three roles and confirms all twelve missing overrides and three wrong-role errors.",
+      "files_hint": [
+        "source/network-generic_managers.ads",
+        "testsuite/compile/connection_role/",
+        "testsuite/compile/check.sh"
+      ],
+      "file": "docs/features/split-stream-listener/tasks/role-checks.md",
+      "status": "done"
+    },
+    {
+      "id": "T20",
+      "title": "Publish a compilable listener migration in the README",
+      "layer": "docs",
+      "deps": [
+        "T19"
+      ],
+      "acs": [
+        "AC-01",
+        "AC-09",
+        "AC-10"
+      ],
+      "dod": "testsuite/compile/check.sh compiles the extracted migration.adb and passes its positive and negative fixtures.",
+      "files_hint": [
+        "source/network-generic_managers.ads",
+        "README.md"
+      ],
+      "file": "docs/features/split-stream-listener/tasks/migration-guide.md",
+      "status": "done"
+    },
+    {
+      "id": "T21",
+      "title": "Trace both diagnostic orders through socket release",
+      "layer": "tests",
+      "deps": [
+        "T20"
+      ],
+      "acs": [
+        "AC-02",
+        "AC-03"
+      ],
+      "dod": "Test_Closes passes both direction orders and compares original kind and code after disconnection.",
+      "files_hint": [
+        "testsuite/src/test_closes.adb"
+      ],
+      "file": "docs/features/split-stream-listener/tasks/diagnostic-orders.md",
+      "status": "done"
+    },
+    {
+      "id": "T22",
+      "title": "Check shared causes and isolation across slot reuse",
+      "layer": "tests",
+      "deps": [
+        "T20"
+      ],
+      "acs": [
+        "AC-02",
+        "AC-03",
+        "AC-04"
+      ],
+      "dod": "Test_Failures and the private connection tests pass shared-cause, interleaving and clean reuse checks.",
+      "files_hint": [
+        "testsuite/src/test_failures.adb",
+        "testsuite/src/network-connection_tests.adb"
+      ],
+      "file": "docs/features/split-stream-listener/tasks/isolation.md",
+      "status": "done"
+    },
+    {
+      "id": "T23",
+      "title": "Trace outgoing ownership and pending cancellation",
+      "layer": "tests",
+      "deps": [
+        "T20"
+      ],
+      "acs": [
+        "AC-05",
+        "AC-06",
+        "AC-06a"
+      ],
+      "dod": "Test_Managers passes retained-owner, successful transfer, refusal and pending shutdown traces with peak depth one.",
+      "files_hint": [
+        "testsuite/src/test_managers.adb"
+      ],
+      "file": "docs/features/split-stream-listener/tasks/startup.md",
+      "status": "done"
+    },
+    {
+      "id": "T24",
+      "title": "Exercise admission failures and fresh listener pairs",
+      "layer": "tests",
+      "deps": [
+        "T20"
+      ],
+      "acs": [
+        "AC-07",
+        "AC-07a",
+        "AC-08"
+      ],
+      "dod": "Server_Scenarios and Test_Stress pass recovery and distinct-owner checks with peak depth one.",
+      "files_hint": [
+        "testsuite/src/server_scenarios.adb",
+        "testsuite/src/test_stress.adb"
+      ],
+      "file": "docs/features/split-stream-listener/tasks/acceptance.md",
+      "status": "done"
+    },
+    {
+      "id": "T25",
+      "title": "Verify half-close and established shutdown for both origins",
+      "layer": "tests",
+      "deps": [
+        "T21",
+        "T24"
+      ],
+      "acs": [
+        "AC-08",
+        "AC-08a",
+        "AC-08b"
+      ],
+      "dod": "Test_Closes and Server_Scenarios pass both half-close orders and outstanding-only shutdown traces at depth one.",
+      "files_hint": [
+        "testsuite/src/test_closes.adb",
+        "testsuite/src/server_scenarios.adb"
+      ],
+      "file": "docs/features/split-stream-listener/tasks/half-close.md",
+      "status": "done"
+    },
+    {
+      "id": "T26",
+      "title": "Repeat Silver analysis and review ownership and isolation",
+      "layer": "tests",
+      "deps": [
+        "T22",
+        "T23",
+        "T25"
+      ],
+      "acs": [
+        "AC-04",
+        "AC-08",
+        "AC-08b",
+        "AC-10"
+      ],
+      "dod": "GNATprove completes with zero newly unproved runtime checks and the verification report records passing builds, fixtures, runtime suite and security review.",
+      "files_hint": [
+        "docs/features/split-stream-listener/verification.md"
+      ],
+      "file": "docs/features/split-stream-listener/tasks/proof-review.md",
+      "status": "done"
+    }
+  ]
+}
