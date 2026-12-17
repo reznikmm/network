@@ -107,10 +107,12 @@ For every failure, including those in AC-03, Input_Failed returns before Input_C
 ### AC-06a (US-03) — shutdown during connection setup
 
 **Given** the Manager owns an outgoing Connection_Listener whose attempt is still pending
-**When** the Application developer calls Shutdown
+**When** the Manager begins processing Shutdown and the attempt is still pending
 **Then** the Manager delivers Rejected exactly once with the cancellation diagnostic defined in §1 and no Stream. It delivers no other event to that listener and releases it after Rejected returns.
 
-Outside a callback of the same Manager, Shutdown completes before it returns. Inside such a callback, Shutdown records the request and returns without dispatching events. The Manager processes the request as soon as the callback returns, before resuming ordinary event dispatch. In both cases, shutdown completes only after all pending attempts have been rejected and their listeners released.
+Outside a callback of the same Manager, Shutdown completes before it returns. Inside such a callback, Shutdown records the request and returns without dispatching events. After the callback returns, the Manager delivers all remaining ordinary events in the current epoll batch, including the final Drain. It processes Shutdown after that Drain and before Process_Events returns, without waiting for another batch.
+
+Attempts that resolve during the batch follow AC-06. Shutdown rejects only attempts still pending at the batch boundary. Established connections follow AC-08b. Shutdown completes only after all required callbacks have returned and the Manager has released the affected listeners.
 
 ### AC-07 (US-04) — cross-context
 
