@@ -6,12 +6,12 @@ deps: ["T21", "T24"]
 acs: ["AC-08", "AC-08a", "AC-08b"]
 dod: "Test_Closes and Server_Scenarios pass both half-close orders and outstanding-only shutdown traces at depth one."
 files_hint: ["testsuite/src/test_closes.adb", "testsuite/src/server_scenarios.adb"]
-status: "todo"
+status: "done"
 blocks: ["T26"]
 owner: "TBD lead"
 estimate: "6h"
 context_budget: "M"
-step: ""
+step: "COMMIT"
 ---
 
 # T25 — Verify half-close and established shutdown for both origins

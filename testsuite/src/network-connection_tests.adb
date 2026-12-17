@@ -453,6 +453,40 @@ package body Network.Connection_Tests is
       Network.Polls.Close (Set);
       Loopback_Peers.Wait (Peer);
       Op.Assert (Descriptor_Counters.Count = Before);
+      --  Shutdown calls Finish before taking any outstanding events.
+      for Input in Boolean loop
+         declare
+            use type Network.Errors.Optional_Error;
+
+            Cause : constant Network.Errors.Optional_Error :=
+              (True, (Network.Errors.Reset, 104));
+
+            Pending : Loopback_Peers.Peer;
+         begin
+            Loopback_Peers.Start (Pending, Loopback_Peers.Sink);
+            Open_Watched
+              (Op,
+               Connection,
+               Set,
+               Network.Addresses.Port_Number (Loopback_Peers.Port (Pending)));
+            Expect (Op, Connection, Set, Network.Connections.Connected);
+            Network.Connections.Queue_End (Connection, Input, Cause);
+            Connection.Finish;
+            Network.Connections.Take_Event (Connection, Event, Error);
+            Op.Assert (Event = Network.Connections.Input_Closed);
+            Op.Assert
+              (Error = (if Input then Cause else Network.Errors.No_Error));
+            Network.Connections.Take_Event (Connection, Event, Error);
+            Op.Assert (Event = Network.Connections.Output_Closed);
+            Op.Assert
+              (Error = (if Input then Network.Errors.No_Error else Cause));
+            Op.Assert (Connection.State = Network.Connections.Released);
+            Expect (Op, Connection, Set, Network.Connections.Closed);
+            Network.Polls.Close (Set);
+            Loopback_Peers.Wait (Pending);
+            Op.Assert (Descriptor_Counters.Count = Before);
+         end;
+      end loop;
    end Test_Close;
 
    ----------------------

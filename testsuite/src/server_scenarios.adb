@@ -6,6 +6,7 @@ with Ada.Finalization;
 with GNAT.Sockets;
 with Descriptor_Counters;
 with Loopback_Peers;
+with Network.Connection_Tests;
 with Network.Errors;
 with Network.Generic_Listeners;
 with Network.Generic_Managers;
@@ -23,7 +24,12 @@ package body Server_Scenarios is
 
    type Peer_Ports is array (1 .. 2) of Natural;
 
+   Failure : constant Network.Errors.Optional_Error :=
+     (True, (Network.Errors.Reset, 104));
+
    type State is record
+      Stop_After_Error, Stop_Requested  : Boolean := False;
+      Starts, Disconnects, Diagnostics  : Totals := [others => 0];
       Ports                             : Peer_Ports := [others => 0];
       Disconnected, Diagnosed           : Peer_Flags := [others => False];
       One_Way                           : Boolean := False;
@@ -307,6 +313,10 @@ package body Server_Scenarios is
          Context.Started (Self.Identity) := True;
       end if;
       Self.Started := True;
+      Context.Starts (Self.Side) := Context.Starts (Self.Side) + 1;
+      if Context.Stop_After_Error and Self.Side = Context.Sender then
+         Network.Connection_Tests.Queue_End (Stream, True, Failure);
+      end if;
       if Context.One_Way and Self.Side /= Context.Sender then
          Stream.Close_Output;
       end if;
@@ -320,6 +330,15 @@ package body Server_Scenarios is
       Context : in out State) is
    begin
       Enter (Context);
+      Context.Diagnostics (Self.Side) := Context.Diagnostics (Self.Side) + 1;
+      if Context.Stop_After_Error then
+         declare
+            use type Network.Errors.Error;
+         begin
+            pragma Assert (Error = Failure.Value);
+            Context.Stop_Requested := True;
+         end;
+      end if;
       if Self.Side = Incoming then
          pragma Assert (Context.Started (Self.Identity));
          Context.Diagnosed (Self.Identity) := True;
@@ -334,6 +353,7 @@ package body Server_Scenarios is
       Context : in out State) is
    begin
       Enter (Context);
+      Context.Diagnostics (Self.Side) := Context.Diagnostics (Self.Side) + 1;
       if Self.Side = Incoming then
          pragma Assert (Context.Started (Self.Identity));
          Context.Diagnosed (Self.Identity) := True;
@@ -350,6 +370,7 @@ package body Server_Scenarios is
          pragma Assert (not Context.Disconnected (Self.Identity));
          Context.Disconnected (Self.Identity) := True;
       end if;
+      Context.Disconnects (Self.Side) := Context.Disconnects (Self.Side) + 1;
       Last_Disconnected := Self.Marker.Pair;
       Context.Depth := Context.Depth - 1;
    end Disconnected;
@@ -386,7 +407,9 @@ package body Server_Scenarios is
       if Self.Input_Done then
          Context.Writes_After_End := Context.Writes_After_End + 1;
       end if;
-      Send (Self, Stream, Context);
+      if not Context.Stop_After_Error then
+         Send (Self, Stream, Context);
+      end if;
       Context.Depth := Context.Depth - 1;
    end Can_Write;
 
@@ -399,6 +422,10 @@ package body Server_Scenarios is
       Enter (Context);
       pragma Assert (Self.Started and not Self.Input_Done);
       Self.Input_Done := True;
+      if Context.Stop_After_Error then
+         pragma Assert (Error = (Self.Side = Context.Sender));
+         pragma Assert (Context.Stop_Requested);
+      end if;
       if Error then
          Context.Stream_Error := True;
       elsif not Stream.Is_Output_Closed then
@@ -416,6 +443,9 @@ package body Server_Scenarios is
       Enter (Context);
       pragma Assert (Self.Started and not Self.Output_Done);
       Self.Output_Done := True;
+      if Context.Stop_After_Error then
+         pragma Assert (not Error);
+      end if;
       Context.Stream_Error := Context.Stream_Error or Error;
       Context.Depth := Context.Depth - 1;
    end Output_Closed;
@@ -459,14 +489,34 @@ package body Server_Scenarios is
       Op.Assert (not Error.Is_Error);
       for Attempt in 1 .. 1000 loop
          Managers.Process_Events (Manager, Context, 0.01);
-         exit when Context.Closed = [1, 1];
+         exit when
+           Context.Closed = [1, 1]
+           or (Context.Stop_Requested and Context.Starts = [1, 1]);
       end loop;
       Op.Assert (Context.Created = 1 and not Context.Failure.Is_Error);
       Op.Assert
-        (not Context.Stream_Error and Context.Depth = 0 and Context.Peak = 1);
-      Op.Assert (Context.Closed = [1, 1] and Live = 0);
-
+        (Context.Stream_Error = Context.Stop_After_Error
+         and Context.Depth = 0
+         and Context.Peak = 1);
+      if Context.Stop_After_Error then
+         Op.Assert (Context.Stop_Requested and Context.Depth = 0);
+         Op.Assert (Context.Closed = [0, 0] and Live = 2);
+         Op.Assert (Context.Diagnostics (Context.Sender) = 1);
+      else
+         Op.Assert (Context.Closed = [1, 1] and Live = 0);
+      end if;
       Managers.Shutdown (Manager, Context);
+      Op.Assert (not Managers.Is_Open (Manager));
+      Op.Assert (not Managers.Holds_Listeners (Manager));
+      Op.Assert (Context.Closed = [1, 1] and Live = 0);
+      Op.Assert (Context.Disconnects = [1, 1] and Context.Peak = 1);
+      Op.Assert (Context.Depth = 0);
+      if Context.Stop_After_Error then
+         Op.Assert (Context.Diagnostics (Context.Sender) = 1);
+         Op.Assert
+           (Context.Diagnostics (Outgoing) + Context.Diagnostics (Incoming)
+            = 1);
+      end if;
       Op.Assert (Descriptor_Counters.Count = Before);
    end Run_Exchange;
 
@@ -501,6 +551,12 @@ package body Server_Scenarios is
             Op.Assert (Context.Sent (Sender) = Payload'Length);
             Op.Assert (Context.Reads_After_End > 0);
             Op.Assert (Context.Writes_After_End > 0);
+         end;
+         declare
+            Context : State :=
+              (Stop_After_Error => True, Sender => Sender, others => <>);
+         begin
+            Run_Exchange (Op, Context);
          end;
       end loop;
    end Half_Close;
