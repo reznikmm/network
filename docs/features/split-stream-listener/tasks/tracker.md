@@ -8,7 +8,7 @@
 
 | # | Task | Layer | Owner | Estimate | Blocked by | Status | Step |
 |---|---|---|---|---|---|---|---|
-| T14 | [Check the five stream primitives in isolation](stream-role.md) | tests | TBD lead | 2h | — | todo | — |
+| T14 | [Check the five stream primitives in isolation](stream-role.md) | tests | TBD lead | 2h | — | done | COMMIT |
 | T15 | [Separate the listener interfaces and dispatch to two owners](manager-dispatch.md) | app | TBD lead | 8h | — | todo | — |
 | T16 | [Remove TCP diagnostic views and retain event causes](tcp-query.md) | domain | TBD lead | 5h | T15 | todo | — |
 | T17 | [Split runtime test listeners and record callback identities](test-consumers.md) | wiring | TBD lead | 8h | T16 | todo | — |

@@ -6,12 +6,12 @@ deps: []
 acs: ["AC-01", "AC-09"]
 dod: "The protocol.ads compile check accepts the extension without transport types and each omission fails on the intended override."
 files_hint: ["testsuite/compile/stream_role/"]
-status: "todo"
+status: "done"
 blocks: ["T19"]
 owner: "TBD lead"
 estimate: "2h"
 context_budget: "M"
-step: ""
+step: "COMMIT"
 ---
 
 # T14 — Check the five stream primitives in isolation
