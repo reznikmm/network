@@ -18,9 +18,12 @@ with Network.Streams;
 
 package body Test_Managers is
 
-   Finalizations : Natural := 0;
+   Finalizations     : Natural := 0;
+   Terminal_Releases : Natural := 0;
 
-   type Lifetime is new Ada.Finalization.Limited_Controlled with null record;
+   type Lifetime is new Ada.Finalization.Limited_Controlled with record
+      Terminal_Returned : Boolean := False;
+   end record;
 
    overriding
    procedure Finalize (Self : in out Lifetime);
@@ -28,6 +31,9 @@ package body Test_Managers is
    procedure Finalize (Self : in out Lifetime) is
    begin
       Finalizations := Finalizations + 1;
+      if Self.Terminal_Returned then
+         Terminal_Releases := Terminal_Releases + 1;
+      end if;
    end Finalize;
 
    function Close_Count return Interfaces.C.int
@@ -262,6 +268,7 @@ package body Test_Managers is
    begin
       Enter (Context, Closed);
       Leave (Context);
+      Self.Marker.Terminal_Returned := True;
    end Closed;
 
    ---------------
@@ -275,6 +282,8 @@ package body Test_Managers is
       Context : in out Test_Context) is
    begin
       Enter (Context, Connected);
+      pragma
+        Assert (not Stream.Is_Input_Closed and not Stream.Is_Output_Closed);
       Leave (Context);
    end Connected;
 
@@ -323,6 +332,7 @@ package body Test_Managers is
       Enter (Context, Rejected);
       Context.Rejection := (Is_Error => True, Value => Error);
       Leave (Context);
+      Self.Marker.Terminal_Returned := True;
    end Rejected;
 
    -----------
@@ -375,10 +385,38 @@ package body Test_Managers is
    end Process_Until;
 
    --------------------
-   -- Test_Connected --
+   -- Test_Refusal   --
    --------------------
 
+   procedure Test_Refusal (Op : in out Trendy_Test.Operation'Class) is
+      Initial : constant Natural := Terminal_Releases;
+
+      Manager  : Managers.Manager (1);
+      Listener : Managers.Connection_Listener_Access := new Recording_Listener;
+      Error    : Network.Errors.Optional_Error;
+      Context  : Test_Context;
+   begin
+      Op.Register (Parallelize => False);
+      Total_Callbacks := 0;
+      Managers.Initialize (Manager, Error);
+      Op.Assert (not Error.Is_Error);
+      Managers.Connect
+        (Manager, Text (Loopback_Peers.Unused_Port), Listener, Error);
+      Op.Assert (not Error.Is_Error and Listener = null);
+      Process_Until (Op, Manager, Context, Rejected);
+      Op.Assert (Context.First = Rejected and Context.Callbacks = 1);
+      Op.Assert
+        (Context.Rejection.Is_Error
+         and then Context.Rejection.Value.Kind = Network.Errors.Refused
+         and then Context.Rejection.Value.Code /= 0);
+      Op.Assert (Terminal_Releases = Initial + 1);
+      Managers.Shutdown (Manager, Context);
+      Op.Assert (Context.Callbacks = 1);
+   end Test_Refusal;
+
    procedure Test_Connected (Op : in out Trendy_Test.Operation'Class) is
+      Initial : constant Natural := Terminal_Releases;
+
       Peer     : Loopback_Peers.Peer;
       Manager  : Managers.Manager (Capacity => 2);
       Listener : Managers.Connection_Listener_Access := new Recording_Listener;
@@ -395,7 +433,7 @@ package body Test_Managers is
       Managers.Connect
         (Manager, Text (Loopback_Peers.Port (Peer)), Listener, Error);
       Op.Assert (not Error.Is_Error);
-      Op.Assert (Context.Callbacks = 0);
+      Op.Assert (Context.Callbacks = 0 and Listener = null);
 
       Process_Until (Op, Manager, Context, Can_Write);
       Op.Assert (Context.First = Connected);
@@ -407,6 +445,8 @@ package body Test_Managers is
       Op.Assert (Context.Callbacks = Total_Callbacks);
       Managers.Shutdown (Manager, Context);
       Loopback_Peers.Stop (Peer);
+      Op.Assert (Context.Counts (Closed) = 1);
+      Op.Assert (Terminal_Releases = Initial + 1);
    end Test_Connected;
 
    -------------------------
@@ -462,7 +502,9 @@ package body Test_Managers is
    -------------------
 
    procedure Test_Shutdown (Op : in out Trendy_Test.Operation'Class) is
-      Before     : constant Natural := Descriptor_Counters.Count;
+      Before  : constant Natural := Descriptor_Counters.Count;
+      Initial : constant Natural := Terminal_Releases;
+
       Peer       : Loopback_Peers.Peer;
       Manager    : Managers.Manager (Capacity => 2);
       Connecting : Managers.Connection_Listener_Access :=
@@ -490,8 +532,11 @@ package body Test_Managers is
         (Manager, Text (Loopback_Peers.Port (Peer)), Connecting, Error);
       Op.Assert (not Error.Is_Error);
 
+      Op.Assert (Connecting = null and Connected = null);
       Context.Counts := [others => 0];
       Managers.Shutdown (Manager, Context);
+      Op.Assert (Terminal_Releases = Initial + 2);
+      Op.Assert (Context.Counts (Test_Managers.Connected) = 0);
       Op.Assert (not Context.Nested);
       Op.Assert (not Managers.Is_Open (Manager));
       Op.Assert (not Managers.Holds_Listeners (Manager));
@@ -583,8 +628,11 @@ package body Test_Managers is
    procedure Test_Invalid_Address (Op : in out Trendy_Test.Operation'Class) is
       Manager  : Managers.Manager (Capacity => 2);
       Listener : Managers.Connection_Listener_Access := new Recording_Listener;
-      Error    : Network.Errors.Optional_Error;
-      Context  : Test_Context;
+      Original : constant Managers.Connection_Listener_Access := Listener;
+      Initial  : constant Natural := Finalizations;
+
+      Error   : Network.Errors.Optional_Error;
+      Context : Test_Context;
 
       procedure Check (Address : String);
       --  Connect to Address gives Invalid_Address with code 0
@@ -597,7 +645,7 @@ package body Test_Managers is
       begin
          Managers.Connect (Manager, Address, Listener, Error);
          Op.Assert (Error.Is_Error);
-         Op.Assert (Listener /= null);
+         Op.Assert (Listener = Original and Finalizations = Initial);
 
          if Error.Is_Error then
             Op.Assert (Error.Value.Kind = Network.Errors.Invalid_Address);
@@ -621,6 +669,7 @@ package body Test_Managers is
 
       Op.Assert (not Managers.Holds_Listeners (Manager));
       Managers.Free (Listener);
+      Op.Assert (Finalizations = Initial + 1);
 
       Managers.Process_Events (Manager, Context, 0.0);
       Op.Assert (Context.Callbacks = 0);

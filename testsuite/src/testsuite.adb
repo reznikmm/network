@@ -61,6 +61,7 @@ procedure Testsuite is
       Test_Managers.Test_Initialize'Access,
       Test_Managers.Test_Invalid_Address'Access,
       Test_Managers.Test_No_Free_Slot'Access,
+      Test_Managers.Test_Refusal'Access,
       Test_Managers.Test_Connected'Access,
       Test_Managers.Test_Close_In_Write'Access,
       Test_Managers.Test_Timeout'Access,

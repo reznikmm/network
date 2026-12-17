@@ -6,12 +6,12 @@ deps: ["T5"]
 acs: ["AC-05", "AC-06", "AC-06a"]
 dod: "Test_Managers confirms ownership and exact event counts for all four startup paths."
 files_hint: ["testsuite/src/test_managers.adb"]
-status: "todo"
+status: "done"
 blocks: ["T13"]
 owner: "TBD lead"
 estimate: "5h"
 context_budget: "M"
-step: ""
+step: "COMMIT"
 ---
 
 # T9 — Trace outgoing transfer, rejection and pending shutdown
@@ -116,9 +116,9 @@ No DB changes.
 
 ## Checklist
 
-- [ ] Locate the relevant declarations and scenarios in `testsuite/src/test_managers.adb`.
-- [ ] Record access identity, first event, callback return and release order for invalid address, success, asynchronous refusal and pending cancellation. Free only retained clients.
-- [ ] Check the edge case below and capture the result for review.
+- [x] Locate the relevant declarations and scenarios in `testsuite/src/test_managers.adb`.
+- [x] Record access identity, first event, callback return and release order for invalid address, success, asynchronous refusal and pending cancellation. Free only retained clients.
+- [x] Check the edge case below and capture the result for review.
 
 ## Edge cases
 
@@ -128,6 +128,6 @@ No DB changes.
 
 ## Definition of Done
 
-- [ ] Test_Managers confirms ownership and exact event counts for all four startup paths.
-- [ ] Verify the quoted constraints and check touched Ada units for style and compiler warnings.
-- [ ] Run `alr build` and `alr -C testsuite/ run`.
+- [x] Test_Managers confirms ownership and exact event counts for all four startup paths.
+- [x] Verify the quoted constraints and check touched Ada units for style and compiler warnings.
+- [x] Run `alr build` and `alr -C testsuite/ run`.
