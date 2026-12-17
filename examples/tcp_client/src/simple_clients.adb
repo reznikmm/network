@@ -2,6 +2,8 @@
 --
 --  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
+with Network.TCP;
+
 package body Simple_Clients
   with SPARK_Mode
 is
@@ -114,15 +116,15 @@ is
    procedure Input_Closed
      (Self    : in out Simple_Listener;
       Stream  : in out Network.Streams.Stream'Class;
-      Error   : Network.Errors.Optional_Error;
+      Error   : Boolean;
       Context : in out Client_Context)
    is
       pragma Unreferenced (Self);
 
    begin
-      Remember (Context, Error);
+      Remember (Context, Network.TCP.Last_Error (Stream));
 
-      if Error.Is_Error then
+      if Error then
          Stream.Close;
       end if;
    end Input_Closed;
@@ -135,13 +137,15 @@ is
    procedure Output_Closed
      (Self    : in out Simple_Listener;
       Stream  : in out Network.Streams.Stream'Class;
-      Error   : Network.Errors.Optional_Error;
+      Error   : Boolean;
       Context : in out Client_Context)
    is
-      pragma Unreferenced (Self, Stream);
+      pragma Unreferenced (Self);
 
    begin
-      Remember (Context, Error);
+      if Error then
+         Remember (Context, Network.TCP.Last_Error (Stream));
+      end if;
    end Output_Closed;
 
    --------------

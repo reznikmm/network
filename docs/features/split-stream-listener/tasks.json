@@ -63,7 +63,7 @@
         "source/network-proof_instantiation.ads"
       ],
       "file": "docs/features/split-stream-listener/tasks/manager-dispatch.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T4",
@@ -87,7 +87,7 @@
         "testsuite/src/test_stress.adb"
       ],
       "file": "docs/features/split-stream-listener/tasks/test-consumers.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T5",
@@ -107,7 +107,7 @@
         "examples/tcp_echo_server/src/"
       ],
       "file": "docs/features/split-stream-listener/tasks/examples.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T6",

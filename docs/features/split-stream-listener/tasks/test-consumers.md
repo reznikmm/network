@@ -6,12 +6,12 @@ deps: ["T3"]
 acs: ["AC-10"]
 dod: "The migrated testsuite passes including end-to-end and stress scenarios."
 files_hint: ["source/network-generic_managers.ads", "testsuite/src/example_clients.ads", "testsuite/src/example_clients.adb", "testsuite/src/server_scenarios.adb", "testsuite/src/test_managers.adb", "testsuite/src/test_closes.adb", "testsuite/src/test_failures.adb", "testsuite/src/test_stress.adb"]
-status: "todo"
+status: "done"
 blocks: ["T5"]
 owner: "TBD lead"
 estimate: "6h"
 context_budget: "L"   # justified: All runtime consumers must switch together for the suite to compile.
-step: ""
+step: "COMMIT"
 ---
 
 # T4 — Migrate the runtime suite to shared listener instances
@@ -109,9 +109,9 @@ No DB changes.
 
 ## Checklist
 
-- [ ] Locate the relevant declarations and scenarios in `testsuite/src/example_clients.ads`, `testsuite/src/example_clients.adb`, `testsuite/src/server_scenarios.adb`, `testsuite/src/test_managers.adb`, `testsuite/src/test_closes.adb`, `testsuite/src/test_failures.adb`, `testsuite/src/test_stress.adb`.
-- [ ] Update each test context, extension aggregate, factory and access value. Retain existing cause assertions by copying Last_Error during closure. Preserve full Rejected payload checks.
-- [ ] Check the edge case below and capture the result for review.
+- [x] Locate the relevant declarations and scenarios in `testsuite/src/example_clients.ads`, `testsuite/src/example_clients.adb`, `testsuite/src/server_scenarios.adb`, `testsuite/src/test_managers.adb`, `testsuite/src/test_closes.adb`, `testsuite/src/test_failures.adb`, `testsuite/src/test_stress.adb`.
+- [x] Update each test context, extension aggregate, factory and access value. Retain existing cause assertions by copying Last_Error during closure. Preserve full Rejected payload checks.
+- [x] Check the edge case below and capture the result for review.
 
 ## Edge cases
 
@@ -121,6 +121,6 @@ No DB changes.
 
 ## Definition of Done
 
-- [ ] The migrated testsuite passes including end-to-end and stress scenarios.
-- [ ] Verify the quoted constraints and check touched Ada units for style and compiler warnings.
-- [ ] Run `alr build` and `alr -C testsuite/ run`. Build both example crates in the shared gate.
+- [x] The migrated testsuite passes including end-to-end and stress scenarios.
+- [x] Verify the quoted constraints and check touched Ada units for style and compiler warnings.
+- [x] Run `alr build` and `alr -C testsuite/ run`. Build both example crates in the shared gate.

@@ -6,6 +6,7 @@ with Ada.Streams;
 with Interfaces.C;
 
 with Network.Errors;
+with Network.Generic_Listeners;
 with Network.Generic_Managers;
 with Network.Streams;
 
@@ -19,14 +20,16 @@ procedure Tcp_Echo_Server with SPARK_Mode, No_Return is
       Failure_Code : Network.Errors.Operating_System_Code := 0;
    end record;
 
-   package Managers is new Network.Generic_Managers (State);
+   package Listeners is new Network.Generic_Listeners (State);
+
+   package Managers is new Network.Generic_Managers (Listeners);
 
    package Echo is
       type Server is new Managers.Server_Listener with null record;
 
       Capacity : constant := 16_384;
 
-      type Handler is new Managers.Listener with record
+      type Handler is new Managers.Connection_Listener with record
          Data  : Stream_Element_Array (1 .. Capacity) := [others => 0];
          First : Stream_Element_Offset range 1 .. Capacity + 1 := 1;
          Last  : Stream_Element_Offset range 0 .. Capacity := 0;
@@ -60,14 +63,14 @@ procedure Tcp_Echo_Server with SPARK_Mode, No_Return is
       procedure Input_Closed
         (Self    : in out Handler;
          Stream  : in out Network.Streams.Stream'Class;
-         Error   : Network.Errors.Optional_Error;
+         Error   : Boolean;
          Context : in out State);
 
       overriding
       procedure Output_Closed
         (Self    : in out Handler;
          Stream  : in out Network.Streams.Stream'Class;
-         Error   : Network.Errors.Optional_Error;
+         Error   : Boolean;
          Context : in out State);
 
       overriding
@@ -79,7 +82,7 @@ procedure Tcp_Echo_Server with SPARK_Mode, No_Return is
          Remote_Address : Managers.IPv4_Octets;
          Remote_Port    : Managers.Port_Number;
          Context        : in out State;
-         Listener       : out Managers.Listener_Access);
+         Listener       : out Managers.Connection_Listener_Access);
 
       overriding
       procedure Accept_Failed
@@ -137,7 +140,7 @@ procedure Tcp_Echo_Server with SPARK_Mode, No_Return is
          Remote_Address : Managers.IPv4_Octets;
          Remote_Port    : Managers.Port_Number;
          Context        : in out State;
-         Listener       : out Managers.Listener_Access)
+         Listener       : out Managers.Connection_Listener_Access)
       is
          pragma Unreferenced (Self, Remote_Address, Remote_Port, Context);
       begin
@@ -179,12 +182,12 @@ procedure Tcp_Echo_Server with SPARK_Mode, No_Return is
       procedure Input_Closed
         (Self    : in out Handler;
          Stream  : in out Network.Streams.Stream'Class;
-         Error   : Network.Errors.Optional_Error;
+         Error   : Boolean;
          Context : in out State)
       is
          pragma Unreferenced (Context);
       begin
-         if Error.Is_Error then
+         if Error then
             Stream.Close;
          else
             Pump (Self, Stream);
@@ -194,12 +197,12 @@ procedure Tcp_Echo_Server with SPARK_Mode, No_Return is
       procedure Output_Closed
         (Self    : in out Handler;
          Stream  : in out Network.Streams.Stream'Class;
-         Error   : Network.Errors.Optional_Error;
+         Error   : Boolean;
          Context : in out State)
       is
          pragma Unreferenced (Self, Context);
       begin
-         if Error.Is_Error then
+         if Error then
             Stream.Close;
          end if;
       end Output_Closed;

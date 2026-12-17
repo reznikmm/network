@@ -87,7 +87,7 @@ procedure Tcp_Client is
 
    Manager  : Simple_Clients.Managers.Manager (Capacity => 1);
    Context  : Simple_Clients.Client_Context;
-   Listener : Simple_Clients.Managers.Listener_Access :=
+   Listener : Simple_Clients.Managers.Connection_Listener_Access :=
      new Simple_Clients.Simple_Listener;
    Error    : Network.Errors.Optional_Error;
    Valid    : Boolean;

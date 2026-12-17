@@ -7,6 +7,7 @@ with GNAT.Sockets;
 with Descriptor_Counters;
 with Loopback_Peers;
 with Network.Errors;
+with Network.Generic_Listeners;
 with Network.Generic_Managers;
 with Network.Streams;
 
@@ -27,7 +28,9 @@ package body Server_Scenarios is
       Failure                : Network.Errors.Optional_Error;
    end record;
 
-   package Managers is new Network.Generic_Managers (State);
+   package Listeners is new Network.Generic_Listeners (State);
+
+   package Managers is new Network.Generic_Managers (Listeners);
 
    Live : Natural := 0;
 
@@ -49,7 +52,7 @@ package body Server_Scenarios is
       Live := Live - 1;
    end Finalize;
 
-   type Handler is limited new Managers.Listener with record
+   type Handler is limited new Managers.Connection_Listener with record
       Marker                           : Lifetime;
       Side                             : Role;
       Started, Input_Done, Output_Done : Boolean := False;
@@ -85,14 +88,14 @@ package body Server_Scenarios is
    procedure Input_Closed
      (Self    : in out Handler;
       Stream  : in out Network.Streams.Stream'Class;
-      Error   : Network.Errors.Optional_Error;
+      Error   : Boolean;
       Context : in out State);
 
    overriding
    procedure Output_Closed
      (Self    : in out Handler;
       Stream  : in out Network.Streams.Stream'Class;
-      Error   : Network.Errors.Optional_Error;
+      Error   : Boolean;
       Context : in out State);
 
    overriding
@@ -104,7 +107,7 @@ package body Server_Scenarios is
       Remote_Address : Managers.IPv4_Octets;
       Remote_Port    : Managers.Port_Number;
       Context        : in out State;
-      Listener       : out Managers.Listener_Access);
+      Listener       : out Managers.Connection_Listener_Access);
 
    overriding
    procedure Accept_Failed
@@ -197,7 +200,7 @@ package body Server_Scenarios is
       Remote_Address : Managers.IPv4_Octets;
       Remote_Port    : Managers.Port_Number;
       Context        : in out State;
-      Listener       : out Managers.Listener_Access) is
+      Listener       : out Managers.Connection_Listener_Access) is
    begin
       Enter (Context);
       Context.Created := Context.Created + 1;
@@ -262,13 +265,13 @@ package body Server_Scenarios is
    procedure Input_Closed
      (Self    : in out Handler;
       Stream  : in out Network.Streams.Stream'Class;
-      Error   : Network.Errors.Optional_Error;
+      Error   : Boolean;
       Context : in out State) is
    begin
       Enter (Context);
       pragma Assert (Self.Started and not Self.Input_Done);
       Self.Input_Done := True;
-      if Error.Is_Error then
+      if Error then
          Context.Stream_Error := True;
       elsif not Stream.Is_Output_Closed then
          Send (Self, Stream, Context);
@@ -279,13 +282,13 @@ package body Server_Scenarios is
    procedure Output_Closed
      (Self    : in out Handler;
       Stream  : in out Network.Streams.Stream'Class;
-      Error   : Network.Errors.Optional_Error;
+      Error   : Boolean;
       Context : in out State) is
    begin
       Enter (Context);
       pragma Assert (Self.Started and not Self.Output_Done);
       Self.Output_Done := True;
-      Context.Stream_Error := Context.Stream_Error or Error.Is_Error;
+      Context.Stream_Error := Context.Stream_Error or Error;
       Context.Busy := False;
    end Output_Closed;
 
@@ -311,7 +314,7 @@ package body Server_Scenarios is
       Error   : Network.Errors.Optional_Error;
       Owner   : Managers.Server_Listener_Access := new Server;
 
-      Client : Managers.Listener_Access :=
+      Client : Managers.Connection_Listener_Access :=
         new Handler'(Side => Outgoing, others => <>);
    begin
       Managers.Initialize (Manager, Error);

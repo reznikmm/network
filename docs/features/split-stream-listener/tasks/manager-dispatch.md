@@ -6,12 +6,12 @@ deps: ["T1", "T2"]
 acs: ["AC-02", "AC-03", "AC-04", "AC-05", "AC-06", "AC-06a", "AC-07", "AC-08", "AC-08a", "AC-09"]
 dod: "The proof instance builds and the migrated manager, failure and closure suites pass."
 files_hint: ["source/network-generic_managers.ads", "source/network-generic_managers.adb", "source/network-proof_instantiation.ads"]
-status: "todo"
+status: "done"
 blocks: ["T4"]
 owner: "TBD lead"
 estimate: "8h"
 context_budget: "L"   # justified: The manager contract and its dispatch implementation must compile together.
-step: ""
+step: "COMMIT"
 ---
 
 # T3 — Transfer typed listeners and scope diagnostics in Deliver
@@ -193,9 +193,9 @@ No DB changes.
 
 ## Checklist
 
-- [ ] Locate the relevant declarations and scenarios in `source/network-generic_managers.ads`, `source/network-generic_managers.adb`, `source/network-proof_instantiation.ads`.
-- [ ] Replace the Context formal and both ownership boundaries. Update Free, slot transitions and the Arbitrary_Context proof instance. Publish each Take_Event cause around its Boolean callback and clear on return. Keep rejection separate. Instantiate Generic_Listeners once and pass that instance to Generic_Managers.
-- [ ] Check the edge case below and capture the result for review.
+- [x] Locate the relevant declarations and scenarios in `source/network-generic_managers.ads`, `source/network-generic_managers.adb`, `source/network-proof_instantiation.ads`.
+- [x] Replace the Context formal and both ownership boundaries. Update Free, slot transitions and the Arbitrary_Context proof instance. Publish each Take_Event cause around its Boolean callback and clear on return. Keep rejection separate. Instantiate Generic_Listeners once and pass that instance to Generic_Managers.
+- [x] Check the edge case below and capture the result for review.
 
 ## Edge cases
 
@@ -205,6 +205,6 @@ No DB changes.
 
 ## Definition of Done
 
-- [ ] The proof instance builds and the migrated manager, failure and closure suites pass.
-- [ ] Verify the quoted constraints and check touched Ada units for style and compiler warnings.
-- [ ] Run `alr build` and `alr -C testsuite/ run`. Build both example crates in the shared gate.
+- [x] The proof instance builds and the migrated manager, failure and closure suites pass.
+- [x] Verify the quoted constraints and check touched Ada units for style and compiler warnings.
+- [x] Run `alr build` and `alr -C testsuite/ run`. Build both example crates in the shared gate.

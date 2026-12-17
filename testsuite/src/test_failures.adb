@@ -2,6 +2,7 @@
 --
 --  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
+with Network.TCP;
 with Ada.Streams;
 
 with GNAT.Sockets;
@@ -9,6 +10,7 @@ with GNAT.Sockets;
 with Descriptor_Counters;
 with Loopback_Peers;
 with Network.Errors;
+with Network.Generic_Listeners;
 with Network.Generic_Managers;
 with Network.Streams;
 
@@ -44,11 +46,13 @@ package body Test_Failures is
       --  input closed, or can write came after output closed
    end record;
 
-   package Managers is new Network.Generic_Managers (Test_Context);
+   package Listeners is new Network.Generic_Listeners (Test_Context);
 
-   use type Managers.Listener_Access;
+   package Managers is new Network.Generic_Managers (Listeners);
 
-   type Recording_Listener is new Managers.Listener with record
+   use type Managers.Connection_Listener_Access;
+
+   type Recording_Listener is new Managers.Connection_Listener with record
       Writes : Boolean := False;
       --  Write a byte on every can write
    end record;
@@ -85,14 +89,14 @@ package body Test_Failures is
    procedure Input_Closed
      (Self    : in out Recording_Listener;
       Stream  : in out Network.Streams.Stream'Class;
-      Error   : Network.Errors.Optional_Error;
+      Error   : Boolean;
       Context : in out Test_Context);
 
    overriding
    procedure Output_Closed
      (Self    : in out Recording_Listener;
       Stream  : in out Network.Streams.Stream'Class;
-      Error   : Network.Errors.Optional_Error;
+      Error   : Boolean;
       Context : in out Test_Context);
 
    overriding
@@ -202,11 +206,12 @@ package body Test_Failures is
    procedure Input_Closed
      (Self    : in out Recording_Listener;
       Stream  : in out Network.Streams.Stream'Class;
-      Error   : Network.Errors.Optional_Error;
+      Error   : Boolean;
       Context : in out Test_Context) is
    begin
       Enter (Context, Input_Closed);
-      Context.Input_Error := Error;
+      Context.Input_Error := Network.TCP.Last_Error (Stream);
+      pragma Assert (Context.Input_Error.Is_Error = Error);
    end Input_Closed;
 
    -------------------
@@ -217,11 +222,12 @@ package body Test_Failures is
    procedure Output_Closed
      (Self    : in out Recording_Listener;
       Stream  : in out Network.Streams.Stream'Class;
-      Error   : Network.Errors.Optional_Error;
+      Error   : Boolean;
       Context : in out Test_Context) is
    begin
       Enter (Context, Output_Closed);
-      Context.Output_Error := Error;
+      Context.Output_Error := Network.TCP.Last_Error (Stream);
+      pragma Assert (Context.Output_Error.Is_Error = Error);
    end Output_Closed;
 
    -------------------
@@ -282,7 +288,7 @@ package body Test_Failures is
    procedure Test_Refused (Op : in out Trendy_Test.Operation'Class) is
       Before   : constant Natural := Descriptor_Counters.Count;
       Manager  : Managers.Manager (Capacity => 2);
-      Listener : Managers.Listener_Access := new Recording_Listener;
+      Listener : Managers.Connection_Listener_Access := new Recording_Listener;
       Context  : Test_Context;
       Error    : Network.Errors.Optional_Error;
    begin
@@ -349,8 +355,9 @@ package body Test_Failures is
       Peer    : Loopback_Peers.Peer;
       Manager : Managers.Manager (Capacity => 2);
 
-      Listener : Managers.Listener_Access :=
-        new Recording_Listener'(Managers.Listener with Writes => Writes);
+      Listener : Managers.Connection_Listener_Access :=
+        new Recording_Listener'
+          (Managers.Connection_Listener with Writes => Writes);
 
       Context : Test_Context;
       Error   : Network.Errors.Optional_Error;

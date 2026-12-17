@@ -23,7 +23,7 @@ is
    -------------
 
    procedure Release (Self : in out Slot) is
-      Listener : Listener_Access := Self.Listener;
+      Listener : Connection_Listener_Access := Self.Listener;
    begin
       Self := (Kind => Available);
       Free (Listener);
@@ -39,7 +39,7 @@ is
 
    procedure Deliver
      (Self          : in out Slot;
-      Context       : in out Generic_Managers.Context;
+      Context       : in out Listeners.Context;
       Terminal_Only : Boolean)
    with
      Global => null,
@@ -54,7 +54,7 @@ is
    procedure End_Slot
      (Self    : in out Slot;
       Poll    : Network.Polls.Poll_Set;
-      Context : in out Generic_Managers.Context)
+      Context : in out Listeners.Context)
    with
      Global => null,
      Pre    => not Self'Constrained and Network.Polls.Is_Open (Poll),
@@ -153,7 +153,7 @@ is
    procedure Connect
      (Self     : in out Open_Manager;
       Address  : String;
-      Listener : in out Listener_Access;
+      Listener : in out Connection_Listener_Access;
       Error    : out Network.Errors.Optional_Error)
    is
       Value     : Network.Addresses.Address;
@@ -195,7 +195,7 @@ is
 
    procedure Deliver
      (Self          : in out Slot;
-      Context       : in out Generic_Managers.Context;
+      Context       : in out Listeners.Context;
       Terminal_Only : Boolean)
    is
       use all type Network.Connections.Event_Kind;
@@ -232,10 +232,16 @@ is
                end if;
 
             when Input_Closed                  =>
-               Self.Listener.Input_Closed (Self.Connection, Error, Context);
+               Self.Connection.Publish (Error);
+               Self.Listener.Input_Closed
+                 (Self.Connection, Error.Is_Error, Context);
+               Self.Connection.Clear;
 
             when Output_Closed                 =>
-               Self.Listener.Output_Closed (Self.Connection, Error, Context);
+               Self.Connection.Publish (Error);
+               Self.Listener.Output_Closed
+                 (Self.Connection, Error.Is_Error, Context);
+               Self.Connection.Clear;
 
             when Closed                        =>
                Self.Listener.Closed (Context);
@@ -257,7 +263,7 @@ is
    procedure Admit
      (Self    : in out Open_Manager;
       Index   : Positive;
-      Context : in out Generic_Managers.Context)
+      Context : in out Listeners.Context)
    with
      Global => null,
      Pre    =>
@@ -270,7 +276,7 @@ is
    procedure Admit
      (Self    : in out Open_Manager;
       Index   : Positive;
-      Context : in out Generic_Managers.Context)
+      Context : in out Listeners.Context)
    is
       use type Network.Linux.Descriptor;
 
@@ -295,7 +301,7 @@ is
                Connection : Network.Connections.Connection :=
                  Network.Connections.Empty;
 
-               Listener : Listener_Access;
+               Listener : Connection_Listener_Access;
             begin
                Connection.Adopt (Socket, Self.Poll, Target, Error);
 
@@ -327,7 +333,7 @@ is
    end Admit;
 
    procedure Drain
-     (Self : in out Open_Manager; Context : in out Generic_Managers.Context)
+     (Self : in out Open_Manager; Context : in out Listeners.Context)
    with Global => null;
 
    -----------
@@ -335,7 +341,7 @@ is
    -----------
 
    procedure Drain
-     (Self : in out Open_Manager; Context : in out Generic_Managers.Context) is
+     (Self : in out Open_Manager; Context : in out Listeners.Context) is
    begin
       for Index in Self.Slots'Range loop
          Deliver (Self.Slots (Index), Context, Terminal_Only => False);
@@ -348,7 +354,7 @@ is
 
    procedure Process_Events
      (Self    : in out Open_Manager;
-      Context : in out Generic_Managers.Context;
+      Context : in out Listeners.Context;
       Timeout : Duration)
    is
       Count : Natural;
@@ -400,7 +406,7 @@ is
    procedure End_Slot
      (Self    : in out Slot;
       Poll    : Network.Polls.Poll_Set;
-      Context : in out Generic_Managers.Context) is
+      Context : in out Listeners.Context) is
    begin
       if Self.Kind = Listening then
          declare
@@ -436,7 +442,7 @@ is
    --------------
 
    procedure Shutdown
-     (Self : in out Manager; Context : in out Generic_Managers.Context) is
+     (Self : in out Manager; Context : in out Listeners.Context) is
    begin
       for Index in Self.Slots'Range loop
          End_Slot (Self.Slots (Index), Self.Poll, Context);

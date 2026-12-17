@@ -2,6 +2,7 @@
 --
 --  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
+with Network.TCP;
 with Ada.Streams;
 with Ada.Text_IO;
 
@@ -11,6 +12,7 @@ with Descriptor_Counters;
 with Loopback_Peers;
 with Server_Scenarios;
 with Network.Errors;
+with Network.Generic_Listeners;
 with Network.Generic_Managers;
 with Network.Streams;
 
@@ -71,9 +73,11 @@ package body Test_Stress is
       Rejection       : Network.Errors.Optional_Error;
    end record;
 
-   package Managers is new Network.Generic_Managers (Test_Context);
+   package Listeners is new Network.Generic_Listeners (Test_Context);
 
-   type Recording_Listener is new Managers.Listener with record
+   package Managers is new Network.Generic_Managers (Listeners);
+
+   type Recording_Listener is new Managers.Connection_Listener with record
       Scenario : Scenario_Kind;
    end record;
 
@@ -115,14 +119,14 @@ package body Test_Stress is
    procedure Input_Closed
      (Self    : in out Recording_Listener;
       Stream  : in out Network.Streams.Stream'Class;
-      Error   : Network.Errors.Optional_Error;
+      Error   : Boolean;
       Context : in out Test_Context);
 
    overriding
    procedure Output_Closed
      (Self    : in out Recording_Listener;
       Stream  : in out Network.Streams.Stream'Class;
-      Error   : Network.Errors.Optional_Error;
+      Error   : Boolean;
       Context : in out Test_Context);
 
    overriding
@@ -256,14 +260,15 @@ package body Test_Stress is
    procedure Input_Closed
      (Self    : in out Recording_Listener;
       Stream  : in out Network.Streams.Stream'Class;
-      Error   : Network.Errors.Optional_Error;
+      Error   : Boolean;
       Context : in out Test_Context)
    is
       pragma Unreferenced (Self);
 
    begin
       Enter (Context, Input_Closed);
-      Context.Input_Error := Error;
+      Context.Input_Error := Network.TCP.Last_Error (Stream);
+      pragma Assert (Context.Input_Error.Is_Error = Error);
 
       if not Stream.Is_Output_Closed then
          Stream.Close_Output;
@@ -278,14 +283,15 @@ package body Test_Stress is
    procedure Output_Closed
      (Self    : in out Recording_Listener;
       Stream  : in out Network.Streams.Stream'Class;
-      Error   : Network.Errors.Optional_Error;
+      Error   : Boolean;
       Context : in out Test_Context)
    is
-      pragma Unreferenced (Self, Stream);
+      pragma Unreferenced (Self);
 
    begin
       Enter (Context, Output_Closed);
-      Context.Output_Error := Error;
+      Context.Output_Error := Network.TCP.Last_Error (Stream);
+      pragma Assert (Context.Output_Error.Is_Error = Error);
    end Output_Closed;
 
    -------------------
@@ -362,8 +368,9 @@ package body Test_Stress is
    is
       Peer : Loopback_Peers.Peer;
 
-      Listener : Managers.Listener_Access :=
-        new Recording_Listener'(Managers.Listener with Scenario => Plain);
+      Listener : Managers.Connection_Listener_Access :=
+        new Recording_Listener'
+          (Managers.Connection_Listener with Scenario => Plain);
 
       Context : Test_Context;
       Error   : Network.Errors.Optional_Error;
@@ -447,8 +454,9 @@ package body Test_Stress is
       Peer    : Loopback_Peers.Peer;
       Manager : Managers.Manager (Capacity => 2);
 
-      Listener : Managers.Listener_Access :=
-        new Recording_Listener'(Managers.Listener with Scenario => Scenario);
+      Listener : Managers.Connection_Listener_Access :=
+        new Recording_Listener'
+          (Managers.Connection_Listener with Scenario => Scenario);
 
       Error    : Network.Errors.Optional_Error;
       Released : Boolean := False;

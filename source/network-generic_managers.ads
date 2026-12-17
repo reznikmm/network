@@ -6,6 +6,7 @@
 with Ada.Unchecked_Deallocation;
 
 with Network.Errors;
+with Network.Generic_Listeners;
 with Network.Streams;
 
 private with Network.Connections;
@@ -13,8 +14,7 @@ private with Network.Polls;
 private with Network.Listening_Sockets;
 
 generic
-   type Context (<>) is limited private;
-   --  The Application developer's state; no formal subprograms (spec §1).
+   with package Listeners is new Network.Generic_Listeners (<>);
 package Network.Generic_Managers with SPARK_Mode is
    pragma Preelaborate;
 
@@ -25,72 +25,35 @@ package Network.Generic_Managers with SPARK_Mode is
    --  Listener  --
    ----------------
 
-   type Listener is limited interface;
-   --  Every callback is abstract: a Listener overrides all seven (an
-   --  overriding may be "is null"). Callbacks are called only from
-   --  Process_Events and Shutdown, one at a time (spec AC-16, AC-17).
+   type Connection_Listener is limited interface and Listeners.Stream_Listener;
+   --  All seven callbacks are abstract and run one at a time.
 
-   type Listener_Access is access Listener'Class;
+   type Connection_Listener_Access is access Connection_Listener'Class;
    --  Owning access: Connect moves it into the Manager (ADR-0001).
 
    procedure Connected
-     (Self    : in out Listener;
+     (Self    : in out Connection_Listener;
       Stream  : in out Network.Streams.Stream'Class;
-      Context : in out Generic_Managers.Context)
+      Context : in out Listeners.Context)
    is abstract
    with
      Global    => null,
      Pre'Class => not Stream.Is_Input_Closed and not Stream.Is_Output_Closed;
 
    procedure Rejected
-     (Self    : in out Listener;
+     (Self    : in out Connection_Listener;
       Error   : Network.Errors.Error;
-      Context : in out Generic_Managers.Context)
+      Context : in out Listeners.Context)
    is abstract
    with Global => null;
    --  Terminal: no other event follows; the Manager then frees the Listener.
 
-   procedure Can_Read
-     (Self    : in out Listener;
-      Stream  : in out Network.Streams.Stream'Class;
-      Context : in out Generic_Managers.Context)
-   is abstract
-   with Global => null, Pre'Class => not Stream.Is_Input_Closed;
-
-   procedure Can_Write
-     (Self    : in out Listener;
-      Stream  : in out Network.Streams.Stream'Class;
-      Context : in out Generic_Managers.Context)
-   is abstract
-   with Global => null, Pre'Class => not Stream.Is_Output_Closed;
-
-   procedure Input_Closed
-     (Self    : in out Listener;
-      Stream  : in out Network.Streams.Stream'Class;
-      Error   : Network.Errors.Optional_Error;
-      Context : in out Generic_Managers.Context)
-   is abstract
-   with Global => null, Pre'Class => Stream.Is_Input_Closed;
-
-   procedure Output_Closed
-     (Self    : in out Listener;
-      Stream  : in out Network.Streams.Stream'Class;
-      Error   : Network.Errors.Optional_Error;
-      Context : in out Generic_Managers.Context)
-   is abstract
-   with Global => null, Pre'Class => Stream.Is_Output_Closed;
-
-   procedure Closed
-     (Self : in out Listener; Context : in out Generic_Managers.Context)
-   is abstract
-   with Global => null;
-   --  Terminal: the last event of a connected Stream; the Manager then
-   --  frees the Listener.
-
    procedure Free is new
-     Ada.Unchecked_Deallocation (Listener'Class, Listener_Access);
+     Ada.Unchecked_Deallocation
+       (Connection_Listener'Class,
+        Connection_Listener_Access);
    --  For a Listener that Connect handed back with an error. Declared after
-   --  every Listener primitive: the instantiation freezes Listener.
+   --  every primitive because the instantiation freezes the type.
 
    ---------------
    --  Manager  --
@@ -137,7 +100,7 @@ package Network.Generic_Managers with SPARK_Mode is
    procedure Connect
      (Self     : in out Open_Manager;
       Address  : String;
-      Listener : in out Listener_Access;
+      Listener : in out Connection_Listener_Access;
       Error    : out Network.Errors.Optional_Error)
    with
      Global => null,
@@ -169,8 +132,8 @@ package Network.Generic_Managers with SPARK_Mode is
      (Self           : in out Server_Listener;
       Remote_Address : IPv4_Octets;
       Remote_Port    : Port_Number;
-      Context        : in out Generic_Managers.Context;
-      Listener       : out Listener_Access)
+      Context        : in out Listeners.Context;
+      Listener       : out Connection_Listener_Access)
    is abstract
    with Global => null, Post'Class => Listener /= null;
    --  After successful registration, return normally and transfer ownership
@@ -182,7 +145,7 @@ package Network.Generic_Managers with SPARK_Mode is
    procedure Accept_Failed
      (Self    : in out Server_Listener;
       Error   : Network.Errors.Error;
-      Context : in out Generic_Managers.Context)
+      Context : in out Listeners.Context)
    is abstract
    with Global => null;
 
@@ -210,7 +173,7 @@ package Network.Generic_Managers with SPARK_Mode is
 
    procedure Process_Events
      (Self    : in out Open_Manager;
-      Context : in out Generic_Managers.Context;
+      Context : in out Listeners.Context;
       Timeout : Duration)
    with Global => null, Pre => Timeout in 0.0 .. Maximum_Timeout;
    --  Waits once for kernel events, no longer than Timeout (zero: does not
@@ -219,7 +182,7 @@ package Network.Generic_Managers with SPARK_Mode is
    --  return before Timeout when a signal interrupts the wait.
 
    procedure Shutdown
-     (Self : in out Manager; Context : in out Generic_Managers.Context)
+     (Self : in out Manager; Context : in out Listeners.Context)
    with
      Global => null,
      Pre    => Is_Open (Self),
@@ -241,7 +204,7 @@ private
             Socket : Network.Listening_Sockets.Socket;
 
          when Connecting | Connected =>
-            Listener   : Listener_Access;
+            Listener   : Connection_Listener_Access;
             Connection : Network.Connections.Connection;
       end case;
    end record

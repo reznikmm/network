@@ -6,12 +6,12 @@ deps: ["T4"]
 acs: ["AC-07", "AC-10"]
 dod: "Both alr -C examples/tcp_client build and alr -C examples/tcp_echo_server build pass without adapters."
 files_hint: ["source/network-generic_managers.ads", "examples/tcp_client/src/", "examples/tcp_echo_server/src/"]
-status: "todo"
+status: "done"
 blocks: ["T6", "T7", "T8", "T9", "T10", "T12"]
 owner: "TBD lead"
 estimate: "4h"
 context_budget: "M"
-step: ""
+step: "COMMIT"
 ---
 
 # T5 — Migrate the TCP client and echo server
@@ -113,9 +113,9 @@ No DB changes.
 
 ## Checklist
 
-- [ ] Locate the relevant declarations and scenarios in `examples/tcp_client/src/`, `examples/tcp_echo_server/src/`.
-- [ ] Update Simple_Clients and both mains. Share the instance per application and return a fresh typed handler from the echo factory. Copy any needed TCP details before returning.
-- [ ] Check the edge case below and capture the result for review.
+- [x] Locate the relevant declarations and scenarios in `examples/tcp_client/src/`, `examples/tcp_echo_server/src/`.
+- [x] Update Simple_Clients and both mains. Share the instance per application and return a fresh typed handler from the echo factory. Copy any needed TCP details before returning.
+- [x] Check the edge case below and capture the result for review.
 
 ## Edge cases
 
@@ -125,6 +125,6 @@ No DB changes.
 
 ## Definition of Done
 
-- [ ] Both alr -C examples/tcp_client build and alr -C examples/tcp_echo_server build pass without adapters.
-- [ ] Verify the quoted constraints and check touched Ada units for style and compiler warnings.
-- [ ] Run `alr build` and `alr -C testsuite/ run`. Build both example crates in the shared gate.
+- [x] Both alr -C examples/tcp_client build and alr -C examples/tcp_echo_server build pass without adapters.
+- [x] Verify the quoted constraints and check touched Ada units for style and compiler warnings.
+- [x] Run `alr build` and `alr -C testsuite/ run`. Build both example crates in the shared gate.

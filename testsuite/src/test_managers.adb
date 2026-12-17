@@ -12,6 +12,7 @@ with Interfaces.C;
 with Descriptor_Counters;
 with Loopback_Peers;
 with Network.Errors;
+with Network.Generic_Listeners;
 with Network.Generic_Managers;
 with Network.Streams;
 
@@ -76,11 +77,14 @@ package body Test_Managers is
       --  An input closed or output closed came with an error
    end record;
 
-   package Managers is new Network.Generic_Managers (Test_Context);
+   package Listeners is new Network.Generic_Listeners (Test_Context);
 
-   use type Managers.Listener_Access;
+   package Managers is new Network.Generic_Managers (Listeners);
 
-   type Recording_Listener is limited new Managers.Listener with record
+   use type Managers.Connection_Listener_Access;
+
+   type Recording_Listener is limited new Managers.Connection_Listener
+   with record
       Marker         : Lifetime;
       Close_On_Write : Boolean := False;
       --  On can write, write a few bytes and close the Stream
@@ -125,14 +129,14 @@ package body Test_Managers is
    procedure Input_Closed
      (Self    : in out Recording_Listener;
       Stream  : in out Network.Streams.Stream'Class;
-      Error   : Network.Errors.Optional_Error;
+      Error   : Boolean;
       Context : in out Test_Context);
 
    overriding
    procedure Output_Closed
      (Self    : in out Recording_Listener;
       Stream  : in out Network.Streams.Stream'Class;
-      Error   : Network.Errors.Optional_Error;
+      Error   : Boolean;
       Context : in out Test_Context);
 
    overriding
@@ -156,7 +160,7 @@ package body Test_Managers is
       Remote_Address : Managers.IPv4_Octets;
       Remote_Port    : Managers.Port_Number;
       Context        : in out Test_Context;
-      Listener       : out Managers.Listener_Access);
+      Listener       : out Managers.Connection_Listener_Access);
 
    overriding
    procedure Accept_Failed
@@ -169,7 +173,7 @@ package body Test_Managers is
       Remote_Address : Managers.IPv4_Octets;
       Remote_Port    : Managers.Port_Number;
       Context        : in out Test_Context;
-      Listener       : out Managers.Listener_Access) is
+      Listener       : out Managers.Connection_Listener_Access) is
    begin
       Enter (Context, Created);
       Context.Factories (Self.Identity) :=
@@ -282,11 +286,11 @@ package body Test_Managers is
    procedure Input_Closed
      (Self    : in out Recording_Listener;
       Stream  : in out Network.Streams.Stream'Class;
-      Error   : Network.Errors.Optional_Error;
+      Error   : Boolean;
       Context : in out Test_Context) is
    begin
       Enter (Context, Input_Closed);
-      Context.End_Error := Context.End_Error or Error.Is_Error;
+      Context.End_Error := Context.End_Error or Error;
       Leave (Context);
    end Input_Closed;
 
@@ -298,11 +302,11 @@ package body Test_Managers is
    procedure Output_Closed
      (Self    : in out Recording_Listener;
       Stream  : in out Network.Streams.Stream'Class;
-      Error   : Network.Errors.Optional_Error;
+      Error   : Boolean;
       Context : in out Test_Context) is
    begin
       Enter (Context, Output_Closed);
-      Context.End_Error := Context.End_Error or Error.Is_Error;
+      Context.End_Error := Context.End_Error or Error;
       Leave (Context);
    end Output_Closed;
 
@@ -377,7 +381,7 @@ package body Test_Managers is
    procedure Test_Connected (Op : in out Trendy_Test.Operation'Class) is
       Peer     : Loopback_Peers.Peer;
       Manager  : Managers.Manager (Capacity => 2);
-      Listener : Managers.Listener_Access := new Recording_Listener;
+      Listener : Managers.Connection_Listener_Access := new Recording_Listener;
       Context  : Test_Context;
       Error    : Network.Errors.Optional_Error;
    begin
@@ -413,7 +417,7 @@ package body Test_Managers is
       Peer    : Loopback_Peers.Peer;
       Manager : Managers.Manager (Capacity => 2);
 
-      Listener : Managers.Listener_Access :=
+      Listener : Managers.Connection_Listener_Access :=
         new Recording_Listener'(Close_On_Write => True, others => <>);
 
       Context : Test_Context;
@@ -461,8 +465,10 @@ package body Test_Managers is
       Before     : constant Natural := Descriptor_Counters.Count;
       Peer       : Loopback_Peers.Peer;
       Manager    : Managers.Manager (Capacity => 2);
-      Connecting : Managers.Listener_Access := new Recording_Listener;
-      Connected  : Managers.Listener_Access := new Recording_Listener;
+      Connecting : Managers.Connection_Listener_Access :=
+        new Recording_Listener;
+      Connected  : Managers.Connection_Listener_Access :=
+        new Recording_Listener;
       Context    : Test_Context;
       Error      : Network.Errors.Optional_Error;
    begin
@@ -576,7 +582,7 @@ package body Test_Managers is
 
    procedure Test_Invalid_Address (Op : in out Trendy_Test.Operation'Class) is
       Manager  : Managers.Manager (Capacity => 2);
-      Listener : Managers.Listener_Access := new Recording_Listener;
+      Listener : Managers.Connection_Listener_Access := new Recording_Listener;
       Error    : Network.Errors.Optional_Error;
       Context  : Test_Context;
 
@@ -629,8 +635,8 @@ package body Test_Managers is
    procedure Test_No_Free_Slot (Op : in out Trendy_Test.Operation'Class) is
       Peer    : Loopback_Peers.Peer;
       Manager : Managers.Manager (Capacity => 1);
-      First   : Managers.Listener_Access := new Recording_Listener;
-      Second  : Managers.Listener_Access := new Recording_Listener;
+      First   : Managers.Connection_Listener_Access := new Recording_Listener;
+      Second  : Managers.Connection_Listener_Access := new Recording_Listener;
       Error   : Network.Errors.Optional_Error;
       Context : Test_Context;
    begin
@@ -738,7 +744,7 @@ package body Test_Managers is
       Error   : Network.Errors.Optional_Error;
       Server  : Managers.Server_Listener_Access := new Recording_Server;
 
-      Client : Managers.Listener_Access :=
+      Client : Managers.Connection_Listener_Access :=
         new Recording_Listener'(Close_On_Write => True, others => <>);
 
       Port             : constant Port_Type := Loopback_Peers.Unused_Port;
@@ -781,7 +787,7 @@ package body Test_Managers is
       Error    : Network.Errors.Optional_Error;
       Peers    : array (Boolean) of Loopback_Peers.Peer;
       Server   : Managers.Server_Listener_Access;
-      Client   : Managers.Listener_Access;
+      Client   : Managers.Connection_Listener_Access;
       Context  : Test_Context;
       Released : Natural;
    begin

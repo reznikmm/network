@@ -9,9 +9,9 @@ package body Example_Clients
   with SPARK_Mode
 is
 
-   use type Managers.Listener_Access;
+   use type Managers.Connection_Listener_Access;
 
-   type Echo_Listener is new Managers.Listener with record
+   type Echo_Listener is new Managers.Connection_Listener with record
       Sent       :
         Ada.Streams.Stream_Element_Count range 0 .. Payload_Length := 0;
       --  The number of Payload bytes the kernel has accepted
@@ -49,14 +49,14 @@ is
    procedure Input_Closed
      (Self    : in out Echo_Listener;
       Stream  : in out Network.Streams.Stream'Class;
-      Error   : Network.Errors.Optional_Error;
+      Error   : Boolean;
       Context : in out Counter_Context);
 
    overriding
    procedure Output_Closed
      (Self    : in out Echo_Listener;
       Stream  : in out Network.Streams.Stream'Class;
-      Error   : Network.Errors.Optional_Error;
+      Error   : Boolean;
       Context : in out Counter_Context);
 
    overriding
@@ -189,7 +189,7 @@ is
    procedure Input_Closed
      (Self    : in out Echo_Listener;
       Stream  : in out Network.Streams.Stream'Class;
-      Error   : Network.Errors.Optional_Error;
+      Error   : Boolean;
       Context : in out Counter_Context)
    is
       pragma Unreferenced (Error);
@@ -211,7 +211,7 @@ is
    procedure Output_Closed
      (Self    : in out Echo_Listener;
       Stream  : in out Network.Streams.Stream'Class;
-      Error   : Network.Errors.Optional_Error;
+      Error   : Boolean;
       Context : in out Counter_Context)
    is
       pragma Unreferenced (Self, Stream, Error);
@@ -243,7 +243,7 @@ is
       Context : in out Counter_Context;
       Address : String)
    is
-      Listener : Managers.Listener_Access := new Echo_Listener;
+      Listener : Managers.Connection_Listener_Access := new Echo_Listener;
       Error    : Network.Errors.Optional_Error;
    begin
       Managers.Initialize (Manager, Error);
