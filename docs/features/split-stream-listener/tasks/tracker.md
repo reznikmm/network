@@ -20,6 +20,6 @@
 | T23 | [Trace outgoing ownership and pending cancellation](startup.md) | tests | TBD lead | 5h | T20 | done | COMMIT |
 | T24 | [Exercise admission failures and fresh listener pairs](acceptance.md) | tests | TBD lead | 6h | T20 | done | COMMIT |
 | T25 | [Verify half-close and established shutdown for both origins](half-close.md) | tests | TBD lead | 6h | T21, T24 | done | COMMIT |
-| T26 | [Repeat Silver analysis and review ownership and isolation](proof-review.md) | tests | TBD lead | 6h | T22, T23, T25 | todo | — |
+| T26 | [Repeat Silver analysis and review ownership and isolation](proof-review.md) | tests | TBD lead | 6h | T22, T23, T25 | done | COMMIT |
 
 **Total** 13 tasks, 71 person-hours.

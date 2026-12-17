@@ -6,12 +6,12 @@ deps: ["T22", "T23", "T25"]
 acs: ["AC-04", "AC-08", "AC-08b", "AC-10"]
 dod: "GNATprove completes with zero newly unproved runtime checks and the verification report records passing builds, fixtures, runtime suite and security review."
 files_hint: ["docs/features/split-stream-listener/verification.md"]
-status: "todo"
+status: "done"
 blocks: []
 owner: "TBD lead"
 estimate: "6h"
 context_budget: "M"
-step: ""
+step: "COMMIT"
 ---
 
 # T26 — Repeat Silver analysis and review ownership and isolation

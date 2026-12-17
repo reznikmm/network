@@ -112,7 +112,10 @@ is
    procedure Input_Failed
      (Self    : in out Simple_Listener;
       Error   : Network.Errors.Error;
-      Context : in out Client_Context) is
+      Context : in out Client_Context)
+   is
+      pragma Unreferenced (Self);
+
    begin
       Remember (Context, (True, Error));
    end Input_Failed;
@@ -121,7 +124,10 @@ is
    procedure Output_Failed
      (Self    : in out Simple_Listener;
       Error   : Network.Errors.Error;
-      Context : in out Client_Context) is
+      Context : in out Client_Context)
+   is
+      pragma Unreferenced (Self);
+
    begin
       Remember (Context, (True, Error));
    end Output_Failed;
@@ -137,7 +143,7 @@ is
       Error   : Boolean;
       Context : in out Client_Context)
    is
-      pragma Unreferenced (Self);
+      pragma Unreferenced (Self, Context);
 
    begin
       if Error then
@@ -155,12 +161,8 @@ is
       Stream  : in out Network.Streams.Stream'Class;
       Error   : Boolean;
       Context : in out Client_Context)
-   is
-      pragma Unreferenced (Self);
-
-   begin
-      pragma Assert (not Error or else Context.Error.Is_Error);
-   end Output_Closed;
+   is null;
+   --  Output_Failed has already saved any diagnostic.
 
    --------------
    -- Rejected --
