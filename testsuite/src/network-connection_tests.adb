@@ -326,6 +326,8 @@ package body Network.Connection_Tests is
       Control       : Network.Connections.Connection;
       Healthy       : Loopback_Peers.Peer;
       Control_Set   : Network.Polls.Poll_Set;
+      Control_Event : Network.Connections.Event_Kind;
+      Control_Error : Network.Errors.Optional_Error;
       Input_Closed  : Natural := 0;
       Output_Closed : Natural := 0;
    begin
@@ -357,7 +359,13 @@ package body Network.Connection_Tests is
          exit when
            Event in Network.Connections.No_Event | Network.Connections.Closed;
 
-         Op.Assert (Control.State /= Network.Connections.Closed);
+         Network.Connections.Take_Event
+           (Control, Control_Event, Control_Error);
+         Op.Assert (Control.State = Network.Connections.Connected);
+         Op.Assert (not Control_Error.Is_Error);
+         Op.Assert
+           (Control_Event
+            in Network.Connections.No_Event | Network.Connections.Can_Write);
 
          case Event is
             when Network.Connections.Input_Closed  =>

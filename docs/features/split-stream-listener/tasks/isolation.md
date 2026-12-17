@@ -6,12 +6,12 @@ deps: ["T20"]
 acs: ["AC-02", "AC-03", "AC-04"]
 dod: "Test_Failures and the private connection tests pass shared-cause, interleaving and clean reuse checks."
 files_hint: ["testsuite/src/test_failures.adb", "testsuite/src/network-connection_tests.adb"]
-status: "todo"
+status: "done"
 blocks: ["T26"]
 owner: "TBD lead"
 estimate: "5h"
 context_budget: "M"
-step: ""
+step: "COMMIT"
 ---
 
 # T22 — Check shared causes and isolation across slot reuse
