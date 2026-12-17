@@ -15,7 +15,7 @@
 | T5 | [Migrate the TCP client and echo server](examples.md) | wiring | TBD lead | 4h | T4 | done | COMMIT |
 | T6 | [Check both ownership boundaries at compile time](role-checks.md) | tests | TBD lead | 4h | T5 | done | COMMIT |
 | T7 | [Exercise independent failures through descriptor release](diagnostic-orders.md) | tests | TBD lead | 5h | T5 | done | COMMIT |
-| T8 | [Verify shared causes and isolation across streams and reuse](isolation.md) | tests | TBD lead | 6h | T5 | todo | — |
+| T8 | [Verify shared causes and isolation across streams and reuse](isolation.md) | tests | TBD lead | 6h | T5 | done | COMMIT |
 | T9 | [Trace outgoing transfer, rejection and pending shutdown](startup.md) | tests | TBD lead | 5h | T5 | todo | — |
 | T10 | [Trace fresh factory products and serialized callbacks](acceptance.md) | tests | TBD lead | 5h | T5 | todo | — |
 | T11 | [Verify readiness after either half-close](half-close.md) | tests | TBD lead | 4h | T7, T10 | todo | — |

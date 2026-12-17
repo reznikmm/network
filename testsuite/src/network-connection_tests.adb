@@ -323,10 +323,22 @@ package body Network.Connection_Tests is
       Set           : Network.Polls.Poll_Set;
       Event         : Network.Connections.Event_Kind;
       Error         : Network.Errors.Optional_Error;
+      Control       : Network.Connections.Connection;
+      Healthy       : Loopback_Peers.Peer;
+      Control_Set   : Network.Polls.Poll_Set;
       Input_Closed  : Natural := 0;
       Output_Closed : Natural := 0;
    begin
       Op.Register (Parallelize => False);
+
+      Loopback_Peers.Start (Healthy, Loopback_Peers.Sink);
+      Open_Watched
+        (Op,
+         Control,
+         Control_Set,
+         Network.Addresses.Port_Number (Loopback_Peers.Port (Healthy)));
+      Next_Event (Control, Control_Set, Event, Error);
+      Op.Assert (Event = Network.Connections.Connected);
 
       Loopback_Peers.Start (Peer, Loopback_Peers.Reset);
       Open_Watched
@@ -344,6 +356,18 @@ package body Network.Connection_Tests is
 
          exit when
            Event in Network.Connections.No_Event | Network.Connections.Closed;
+
+         Op.Assert (not Connection.Last_Error.Is_Error);
+         if Event
+            in Network.Connections.Input_Closed
+             | Network.Connections.Output_Closed
+         then
+            Connection.Publish (Error);
+            Op.Assert (Connection.Last_Error.Is_Error);
+            Op.Assert (not Control.Last_Error.Is_Error);
+            Connection.Clear;
+            Op.Assert (not Connection.Last_Error.Is_Error);
+         end if;
 
          case Event is
             when Network.Connections.Input_Closed  =>
@@ -377,6 +401,12 @@ package body Network.Connection_Tests is
       Op.Assert
         (Network.Connections.State (Connection) = Network.Connections.Closed);
 
+      Control.Close;
+      Expect (Op, Control, Control_Set, Network.Connections.Input_Closed);
+      Expect (Op, Control, Control_Set, Network.Connections.Output_Closed);
+      Expect (Op, Control, Control_Set, Network.Connections.Closed);
+      Network.Polls.Close (Control_Set);
+      Loopback_Peers.Stop (Healthy);
       Network.Polls.Close (Set);
       Loopback_Peers.Wait (Peer);
       Op.Assert (Descriptor_Counters.Count = Before);

@@ -16,6 +16,7 @@ with Network.Streams;
 
 package body Test_Failures is
 
+   use type Network.Errors.Optional_Error;
    use type Network.Errors.Error_Kind;
    use type Network.Errors.Operating_System_Code;
 
@@ -135,6 +136,7 @@ package body Test_Failures is
       Context : in out Test_Context) is
    begin
       Enter (Context, Can_Read);
+      pragma Assert (not Network.TCP.Last_Error (Stream).Is_Error);
    end Can_Read;
 
    ---------------
@@ -151,6 +153,7 @@ package body Test_Failures is
 
    begin
       Enter (Context, Can_Write);
+      pragma Assert (not Network.TCP.Last_Error (Stream).Is_Error);
 
       if Self.Writes and not Stream.Is_Output_Closed then
          Stream.Write ([1 .. 16 => 42], Last);
@@ -179,6 +182,7 @@ package body Test_Failures is
       Context : in out Test_Context) is
    begin
       Enter (Context, Connected);
+      pragma Assert (not Network.TCP.Last_Error (Stream).Is_Error);
    end Connected;
 
    -----------
@@ -408,6 +412,7 @@ package body Test_Failures is
       end if;
 
       Op.Assert (Context.Output_Error.Is_Error);
+      Op.Assert (Context.Output_Error = Context.Input_Error);
 
       if Context.Output_Error.Is_Error then
          Op.Assert (Context.Output_Error.Value.Kind = Network.Errors.Reset);
@@ -416,7 +421,23 @@ package body Test_Failures is
 
       Op.Assert (not Managers.Holds_Listeners (Manager));
 
-      Managers.Shutdown (Manager, Context);
+      --  Connect chooses the first free slot again.
+      declare
+         Healthy : Loopback_Peers.Peer;
+         Fresh   : Test_Context;
+      begin
+         Loopback_Peers.Start (Healthy, Loopback_Peers.Sink);
+         Listener := new Recording_Listener;
+         Managers.Connect
+           (Manager, Text (Loopback_Peers.Port (Healthy)), Listener, Error);
+         Op.Assert (not Error.Is_Error and Listener = null);
+         Process_Until (Op, Manager, Fresh, Can_Write);
+         Managers.Shutdown (Manager, Fresh);
+         Op.Assert (Fresh.Counts (Closed) = 1);
+         Op.Assert (not Fresh.Input_Error.Is_Error);
+         Op.Assert (not Fresh.Output_Error.Is_Error);
+         Loopback_Peers.Stop (Healthy);
+      end;
       Loopback_Peers.Stop (Peer);
       Op.Assert (Context.Counts (Closed) = 1);
       Op.Assert (Descriptor_Counters.Count = Before);

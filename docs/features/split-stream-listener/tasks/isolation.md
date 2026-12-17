@@ -6,12 +6,12 @@ deps: ["T5"]
 acs: ["AC-03", "AC-04"]
 dod: "Test_Failures and Network.Connection_Tests confirm two identical causes and zero leaks to the control or reused slot."
 files_hint: ["testsuite/src/test_failures.adb", "testsuite/src/network-connection_tests.adb"]
-status: "todo"
+status: "done"
 blocks: ["T13"]
 owner: "TBD lead"
 estimate: "6h"
 context_budget: "M"
-step: ""
+step: "COMMIT"
 ---
 
 # T8 — Verify shared causes and isolation across streams and reuse
@@ -106,9 +106,9 @@ No DB changes.
 
 ## Checklist
 
-- [ ] Locate the relevant declarations and scenarios in `testsuite/src/test_failures.adb`, `testsuite/src/network-connection_tests.adb`.
-- [ ] Inject one failure with both directions open. Check each delivery and a healthy control. Use private connection tests for valid pre-delivery and cleared-state probes without retaining borrowed references. Reuse the slot cleanly.
-- [ ] Check the edge case below and capture the result for review.
+- [x] Locate the relevant declarations and scenarios in `testsuite/src/test_failures.adb`, `testsuite/src/network-connection_tests.adb`.
+- [x] Inject one failure with both directions open. Check each delivery and a healthy control. Use private connection tests for valid pre-delivery and cleared-state probes without retaining borrowed references. Reuse the slot cleanly.
+- [x] Check the edge case below and capture the result for review.
 
 ## Edge cases
 
@@ -118,6 +118,6 @@ No DB changes.
 
 ## Definition of Done
 
-- [ ] Test_Failures and Network.Connection_Tests confirm two identical causes and zero leaks to the control or reused slot.
-- [ ] Verify the quoted constraints and check touched Ada units for style and compiler warnings.
-- [ ] Run `alr build` and `alr -C testsuite/ run`.
+- [x] Test_Failures and Network.Connection_Tests confirm two identical causes and zero leaks to the control or reused slot.
+- [x] Verify the quoted constraints and check touched Ada units for style and compiler warnings.
+- [x] Run `alr build` and `alr -C testsuite/ run`.
