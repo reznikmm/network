@@ -14,7 +14,7 @@ with Network.Addresses;
 with Network.Errors;
 with Network.Linux;
 with Network.Polls;
-with Network.Streams;
+with Network.TCP;
 
 private package Network.Connections
   with SPARK_Mode
@@ -47,7 +47,7 @@ is
 
    subtype Pending_Event is Event_Kind range Connected .. Closed;
 
-   type Connection is new Network.Streams.Stream with private
+   type Connection is new Network.TCP.Stream with private
    with Preelaborable_Initialization;
    --  Closed by default. A connection that is not Connected reports both
    --  directions closed, so no Stream operation can be applied to it.
@@ -98,6 +98,24 @@ is
        then Closed
        else No_Event);
    --  The first pending event in delivery order
+
+   overriding
+   function Last_Error (Self : Connection) return Network.Errors.Optional_Error
+   with Global => null;
+
+   use type Network.Errors.Optional_Error;
+
+   procedure Publish
+     (Self : in out Connection; Error : Network.Errors.Optional_Error)
+   with
+     Global => null,
+     Post   => Last_Error (Self) = Error and State (Self) = State (Self)'Old;
+
+   procedure Clear (Self : in out Connection)
+   with
+     Global => null,
+     Post   =>
+       not Last_Error (Self).Is_Error and State (Self) = State (Self)'Old;
 
    function Empty return Connection
    with Global => null, Post => State (Empty'Result) = Closed;
@@ -378,12 +396,17 @@ private
    --  them across a callback that receives the connection as a class-wide
    --  Stream, since only this package writes the component.
 
-   type Connection is new Network.Streams.Stream with record
+   type Connection is new Network.TCP.Stream with record
       Data : Connection_Data;
+
+      Current_Error : Network.Errors.Optional_Error := (Is_Error => False);
    end record;
 
+   function Last_Error (Self : Connection) return Network.Errors.Optional_Error
+   is (Self.Current_Error);
+
    function Empty return Connection
-   is (Connection'(Data => <>));
+   is (Connection'(others => <>));
 
    function State (Self : Connection'Class) return Connection_State
    is (Self.Data.State);

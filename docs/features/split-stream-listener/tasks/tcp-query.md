@@ -6,12 +6,12 @@ deps: []
 acs: ["AC-04"]
 dod: "A probe compiles both call forms and checks No_Error on fresh and non-TCP streams."
 files_hint: ["source/network-tcp.ads", "source/network-tcp.adb", "source/network-connections.ads", "source/network-connections.adb", "testsuite/compile/tcp_query/"]
-status: "todo"
+status: "done"
 blocks: ["T3"]
 owner: "TBD lead"
 estimate: "6h"
 context_budget: "L"   # justified: One final proof and security report reconciles all dependent lifecycle checks.
-step: ""
+step: "COMMIT"
 ---
 
 # T2 — Implement both TCP diagnostic views on Connection
@@ -97,9 +97,9 @@ No DB changes.
 
 ## Checklist
 
-- [ ] Locate the relevant declarations and scenarios in `source/network-tcp.ads`, `source/network-tcp.adb`, `source/network-connections.ads`, `source/network-connections.adb`, `testsuite/compile/tcp_query/`.
-- [ ] Add the guarded wrapper and overriding snapshot reader. Add private publish and clear operations with frame conditions covering Released and preserve the snapshot across stream operations.
-- [ ] Check the edge case below and capture the result for review.
+- [x] Locate the relevant declarations and scenarios in `source/network-tcp.ads`, `source/network-tcp.adb`, `source/network-connections.ads`, `source/network-connections.adb`, `testsuite/compile/tcp_query/`.
+- [x] Add the guarded wrapper and overriding snapshot reader. Add private publish and clear operations with frame conditions covering Released and preserve the snapshot across stream operations.
+- [x] Check the edge case below and capture the result for review.
 
 ## Edge cases
 
@@ -109,6 +109,6 @@ No DB changes.
 
 ## Definition of Done
 
-- [ ] A probe compiles both call forms and checks No_Error on fresh and non-TCP streams.
-- [ ] Verify the quoted constraints and check touched Ada units for style and compiler warnings.
-- [ ] Run `alr build` and `alr -C testsuite/ run`.
+- [x] A probe compiles both call forms and checks No_Error on fresh and non-TCP streams.
+- [x] Verify the quoted constraints and check touched Ada units for style and compiler warnings.
+- [x] Run `alr build` and `alr -C testsuite/ run`.

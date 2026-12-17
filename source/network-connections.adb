@@ -606,4 +606,22 @@ is
       end if;
    end Write;
 
+   procedure Publish
+     (Self : in out Connection; Error : Network.Errors.Optional_Error)
+   with
+     Refined_Post => Self.Data = Self.Data'Old and Self.Current_Error = Error
+   is
+   begin
+      Self.Current_Error := Error;
+   end Publish;
+
+   procedure Clear (Self : in out Connection)
+   with
+     Refined_Post =>
+       Self.Data = Self.Data'Old and not Self.Current_Error.Is_Error
+   is
+   begin
+      Self.Current_Error := Network.Errors.No_Error;
+   end Clear;
+
 end Network.Connections;

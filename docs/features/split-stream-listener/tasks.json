@@ -34,7 +34,7 @@
         "testsuite/compile/tcp_query/"
       ],
       "file": "docs/features/split-stream-listener/tasks/tcp-query.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T3",
