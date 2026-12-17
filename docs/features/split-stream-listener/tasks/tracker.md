@@ -8,7 +8,7 @@
 
 | # | Task | Layer | Owner | Estimate | Blocked by | Status | Step |
 |---|---|---|---|---|---|---|---|
-| T1 | [Define the five stream events and compile a protocol extension](stream-role.md) | ports | TBD lead | 4h | — | todo | — |
+| T1 | [Define the five stream events and compile a protocol extension](stream-role.md) | ports | TBD lead | 4h | — | done | COMMIT |
 | T2 | [Implement both TCP diagnostic views on Connection](tcp-query.md) | domain | TBD lead | 6h | — | todo | — |
 | T3 | [Transfer typed listeners and scope diagnostics in Deliver](manager-dispatch.md) | app | TBD lead | 8h | T1, T2 | todo | — |
 | T4 | [Migrate the runtime suite to shared listener instances](test-consumers.md) | wiring | TBD lead | 6h | T3 | todo | — |

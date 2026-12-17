@@ -15,7 +15,7 @@
         "testsuite/compile/stream_role/"
       ],
       "file": "docs/features/split-stream-listener/tasks/stream-role.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T2",

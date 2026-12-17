@@ -6,12 +6,12 @@ deps: []
 acs: ["AC-01"]
 dod: "The stream_role fixture compiles with five overrides and no setup or error dependency."
 files_hint: ["source/network-generic_listeners.ads", "testsuite/compile/stream_role/"]
-status: "todo"
+status: "done"
 blocks: ["T3"]
 owner: "TBD lead"
 estimate: "4h"
 context_budget: "M"
-step: ""
+step: "COMMIT"
 ---
 
 # T1 — Define the five stream events and compile a protocol extension
@@ -93,9 +93,9 @@ No DB changes.
 
 ## Checklist
 
-- [ ] Locate the relevant declarations and scenarios in `source/network-generic_listeners.ads`, `testsuite/compile/stream_role/`.
-- [ ] Declare the limited generic interface with class-wide direction checks and Global contracts. Compile a concrete extension with an extra protocol primitive using only Streams and Generic_Listeners.
-- [ ] Check the edge case below and capture the result for review.
+- [x] Locate the relevant declarations and scenarios in `source/network-generic_listeners.ads`, `testsuite/compile/stream_role/`.
+- [x] Declare the limited generic interface with class-wide direction checks and Global contracts. Compile a concrete extension with an extra protocol primitive using only Streams and Generic_Listeners.
+- [x] Check the edge case below and capture the result for review.
 
 ## Edge cases
 
@@ -105,6 +105,6 @@ No DB changes.
 
 ## Definition of Done
 
-- [ ] The stream_role fixture compiles with five overrides and no setup or error dependency.
-- [ ] Verify the quoted constraints and check touched Ada units for style and compiler warnings.
-- [ ] Run `alr build` and `alr -C testsuite/ run`.
+- [x] The stream_role fixture compiles with five overrides and no setup or error dependency.
+- [x] Verify the quoted constraints and check touched Ada units for style and compiler warnings.
+- [x] Run `alr build` and `alr -C testsuite/ run`.
