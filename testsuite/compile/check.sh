@@ -1,5 +1,9 @@
 #!/bin/sh
 set -e
+GUIDE_DIR=$(mktemp -d)
+export GUIDE_DIR
+trap 'rm -f "$GUIDE_DIR/migration.adb"; rmdir "$GUIDE_DIR"' EXIT
+sed -n '/^```ada$/,/^```$/{ /^```/!p; }' README.md > "$GUIDE_DIR/migration.adb"
 alr exec -- gprbuild -q -P testsuite/compile/checks.gpr -c protocol.ads
 alr exec -- gprbuild -q -P testsuite/compile/checks.gpr network-query.adb
 testsuite/.obj/checks/network-query
@@ -8,6 +12,7 @@ compile() {
     alr exec -- gprbuild -q -f -c -u -P testsuite/compile/checks.gpr "$1"
 }
 compile complete.adb
+compile migration.adb
 reject() {
     line=$(grep -n 'Expected error' "$directory/$1" | cut -d: -f1)
     if output=$(compile "$1" 2>&1) ||

@@ -15,11 +15,9 @@ errors carry an operating-system code and one of `Invalid_Address`,
 `Resources_Exhausted` or `Other`. Exhaustive case statements must cover
 the new `Address_In_Use` literal.
 
-The whole library, its epoll core included, is proved at the SPARK Silver level
-with no unproved and no justified checks. Only the operating-system binding
-(the body of `Network.Linux`) is outside the analysis; its specification is the
-list of trusted contracts. Client code written against the library can be proved
-too.
+The library targets SPARK Silver. GNATprove 16.2 cannot yet analyze the
+derived listener and TCP interfaces. See the
+[verification report](docs/features/split-stream-listener/verification.md).
 
 ## Status
 
@@ -37,39 +35,150 @@ Limits of v1:
 - `Network.Errors` - `Error_Kind`, `Error`, `Optional_Error`, `Description`
 - `Network.Streams` - the `Stream` interface: `Read`, `Write`, `Close_Input`,
   `Close_Output`, `Close`; every operation returns at once
-- `Network.Generic_Managers` - generic over the application `Context`: the
-  `Listener` and `Server_Listener` interfaces, `Initialize`, `Connect`, `Listen`,
-  `Process_Events` and `Shutdown`
+- `Network.Generic_Listeners` defines the five stream callbacks
+- `Network.TCP` exposes the current stream diagnostic through `Last_Error`
+- `Network.Generic_Managers` defines connection and server listeners and
+  provides `Initialize`, `Connect`, `Listen`, `Process_Events` and `Shutdown`
 
-The full contract, including the order of events, is in
-[docs/features/network-spark/contracts/public-api.md](docs/features/network-spark/contracts/public-api.md).
+See the [public API](docs/features/split-stream-listener/contracts/public-api.md)
+and [event order](docs/features/split-stream-listener/contracts/events.md).
 
 ## Using The Library
 
-Instantiate `Network.Generic_Managers` with your Context type, derive a Listener
-from `Listener` and override its seven callbacks (`Connected`, `Rejected`,
-`Can_Read`, `Can_Write`, `Input_Closed`, `Output_Closed`, `Closed`). Callbacks
-have `Global => null`: the Context passed to `Process_Events` is their only path
-to the application state.
+Instantiate `Generic_Listeners` once per application context. Pass that same
+instance to each manager that shares the callbacks. A protocol can extend
+`Listeners.Stream_Listener` with only five operations. For outgoing connections
+and factory products, derive from `Managers.Connection_Listener` and implement
+`Connected` and `Rejected` as well. Replace `Listener_Access` with
+`Connection_Listener_Access` at both ownership boundaries.
+
+Only directional closures take a Boolean error flag. Copy TCP details during
+the callback. The general query returns `No_Error` for unrelated transports.
+For a TCP class-wide view use prefixed dispatch to avoid overload ambiguity.
+Never retain the borrowed stream. Callbacks run serially and share the context.
+
+This minimal client closes immediately on connection. The factory shows how
+a server can return a fresh instance of the same type for each peer.
 
 ```ada
-package Managers is new Network.Generic_Managers (My_Context);
+with Network.Errors;
+with Network.Generic_Listeners;
+with Network.Generic_Managers;
+with Network.Streams;
+with Network.TCP;
 
-Manager  : Managers.Manager (Capacity => 16);
-Context  : My_Context;
-Listener : Managers.Listener_Access := new My_Listener;
-Error    : Network.Errors.Optional_Error;
+procedure Migration is
+   type State is record
+      Done : Boolean := False;
+      Input, Output, Rejection : Network.Errors.Optional_Error;
+   end record;
 
-Managers.Initialize (Manager, Error);
-Managers.Connect (Manager, "127.0.0.1:7000", Listener, Error);
---  Without error the Manager owns the Listener (Listener = null);
---  with an error the caller keeps it and frees it with Managers.Free
+   package Listeners is new Network.Generic_Listeners (State);
 
-while not Context.Done loop
-   Managers.Process_Events (Manager, Context, Timeout => 0.1);
-end loop;
+   package Managers is new Network.Generic_Managers (Listeners);
 
-Managers.Shutdown (Manager, Context);
+   type Handler is new Managers.Connection_Listener with null record;
+
+   overriding procedure Connected
+     (Self : in out Handler; Stream : in out Network.Streams.Stream'Class;
+      Context : in out State);
+
+   overriding procedure Rejected
+     (Self : in out Handler; Error : Network.Errors.Error;
+      Context : in out State);
+
+   overriding procedure Can_Read
+     (Self : in out Handler; Stream : in out Network.Streams.Stream'Class;
+      Context : in out State) is null;
+
+   overriding procedure Can_Write
+     (Self : in out Handler; Stream : in out Network.Streams.Stream'Class;
+      Context : in out State) is null;
+
+   overriding procedure Input_Closed
+     (Self : in out Handler; Stream : in out Network.Streams.Stream'Class;
+      Error : Boolean; Context : in out State);
+
+   overriding procedure Output_Closed
+     (Self : in out Handler; Stream : in out Network.Streams.Stream'Class;
+      Error : Boolean; Context : in out State);
+
+   overriding procedure Closed
+     (Self : in out Handler; Context : in out State);
+
+   procedure Connected
+     (Self : in out Handler; Stream : in out Network.Streams.Stream'Class;
+      Context : in out State) is
+   begin
+      Stream.Close;
+   end Connected;
+
+   procedure Rejected
+     (Self : in out Handler; Error : Network.Errors.Error;
+      Context : in out State) is
+   begin
+      Context.Rejection := (True, Error);
+      Context.Done := True;
+   end Rejected;
+
+   procedure Input_Closed
+     (Self : in out Handler; Stream : in out Network.Streams.Stream'Class;
+      Error : Boolean; Context : in out State) is
+   begin
+      if Error then
+         Context.Input := Network.TCP.Last_Error (Stream);
+      end if;
+   end Input_Closed;
+
+   procedure Output_Closed
+     (Self : in out Handler; Stream : in out Network.Streams.Stream'Class;
+      Error : Boolean; Context : in out State) is
+   begin
+      if Error and then Stream in Network.TCP.Stream'Class then
+         Context.Output := Network.TCP.Stream'Class (Stream).Last_Error;
+      end if;
+   end Output_Closed;
+
+   procedure Closed (Self : in out Handler; Context : in out State) is
+   begin
+      Context.Done := True;
+   end Closed;
+
+   type Server is new Managers.Server_Listener with null record;
+
+   overriding procedure Accept_Failed
+     (Self : in out Server; Error : Network.Errors.Error;
+      Context : in out State) is null;
+
+   overriding procedure Create_Listener
+     (Self : in out Server; Remote_Address : Managers.IPv4_Octets;
+      Remote_Port : Managers.Port_Number; Context : in out State;
+      Listener : out Managers.Connection_Listener_Access) is
+   begin
+      Listener := new Handler;
+   end Create_Listener;
+
+   Manager : Managers.Manager (Capacity => 16);
+   Context : State;
+   Listener : Managers.Connection_Listener_Access;
+   Error : Network.Errors.Optional_Error;
+begin
+   Managers.Initialize (Manager, Error);
+   if Error.Is_Error then
+      return;
+   end if;
+
+   Listener := new Handler;
+   Managers.Connect (Manager, "127.0.0.1:7000", Listener, Error);
+   if Error.Is_Error then
+      Managers.Free (Listener);
+   else
+      while not Context.Done loop
+         Managers.Process_Events (Manager, Context, Timeout => 0.1);
+      end loop;
+   end if;
+   Managers.Shutdown (Manager, Context);
+end Migration;
 ```
 
 Data readiness is edge-triggered: in `Can_Read` read until `Read` returns zero
@@ -87,7 +196,7 @@ now; `Can_Write` follows when there is room again.
 
 - [`examples/tcp_client`](examples/tcp_client) - a simple TCP client: sends one
   line, ends its output and prints the reply until the peer closes. The Listener
-  package (`Simple_Clients`) is in SPARK and proved; the main program is plain
+  package (`Simple_Clients`) is in SPARK and the main program is plain
   Ada.
 
   ```sh
@@ -100,7 +209,7 @@ now; `Can_Write` follows when there is room again.
   reply and press Ctrl-D to end it. Without an end of the reply the client gives
   up after about 10 seconds.
 
-- `testsuite/src/example_clients.adb` - an echo client proved at Silver, which
+- `testsuite/src/example_clients.adb` - a SPARK echo client which
   the testsuite runs against a loopback peer.
 
 ## Repository Layout
@@ -138,6 +247,7 @@ Run the testsuite crate directly:
 
 ```sh
 alr -C testsuite run
+testsuite/compile/check.sh
 ```
 
 Prove the example client of the testsuite:

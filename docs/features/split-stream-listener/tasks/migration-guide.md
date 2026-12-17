@@ -6,12 +6,12 @@ deps: ["T5"]
 acs: ["AC-01", "AC-09", "AC-10"]
 dod: "README snippets compile against the library and every baseline consumer has a migrated counterpart."
 files_hint: ["README.md"]
-status: "todo"
+status: "done"
 blocks: ["T13"]
 owner: "TBD lead"
 estimate: "3h"
 context_budget: "M"
-step: ""
+step: "COMMIT"
 ---
 
 # T12 — Document and compile the migration examples
@@ -119,9 +119,9 @@ No DB changes.
 
 ## Checklist
 
-- [ ] Locate the relevant declarations and scenarios in `README.md`.
-- [ ] Show listener instantiation before manager instantiation, typed client and factory ownership, and both diagnostic call forms. Check the affected consumer inventory against 2e71885.
-- [ ] Check the edge case below and capture the result for review.
+- [x] Locate the relevant declarations and scenarios in `README.md`.
+- [x] Show listener instantiation before manager instantiation, typed client and factory ownership, and both diagnostic call forms. Check the affected consumer inventory against 2e71885.
+- [x] Check the edge case below and capture the result for review.
 
 ## Edge cases
 
@@ -131,6 +131,6 @@ No DB changes.
 
 ## Definition of Done
 
-- [ ] README snippets compile against the library and every baseline consumer has a migrated counterpart.
-- [ ] Verify the quoted constraints and check touched Ada units for style and compiler warnings.
-- [ ] Run `alr build` and `alr -C testsuite/ run`.
+- [x] README snippets compile against the library and every baseline consumer has a migrated counterpart.
+- [x] Verify the quoted constraints and check touched Ada units for style and compiler warnings.
+- [x] Run `alr build` and `alr -C testsuite/ run`.
