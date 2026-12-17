@@ -1,15 +1,15 @@
 ---
-status: Accepted
+status: Superseded by 0008
 owner: "Max Reznik"
 reviewers: []
-updated_at: "2026-12-16"
+updated_at: "2026-12-17"
 feature_size: "M"
 ticket: "split-stream-listener"
 ---
 
 # 0002 — Define connection listeners in Generic_Managers
 
-- **Status:** Accepted
+- **Status:** Superseded by 0008
 - **Date:** 2026-12-16
 - **Deciders:** Feature owner and architect
 
