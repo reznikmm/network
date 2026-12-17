@@ -215,6 +215,21 @@ sequenceDiagram
 
 The flag is optional application policy. Shutdown may also be called directly between event processing calls. For each established connection, close still-open directions as an ordinary Close would, with false flags and no new diagnostics. Preserve earlier failures. Run only the outstanding steps of the established flow. Cancel pending outgoing attempts as above. Release server registrations and close the poll set before returning.
 
+### Story and acceptance criterion coverage
+
+| Story | Criteria | Flow or verification |
+|---|---|---|
+| US-01 | AC-01 | Established stream and half-close shows the five stream callbacks. §10 checks that a protocol can implement them independently. |
+| US-02 | AC-02 | Established stream and half-close shows the diagnostic returning before the matching closure. Either direction can fail first. |
+| US-02 | AC-03, AC-04 | The notes below that diagram cover shared and separate causes, copied errors and isolation between connections. |
+| US-03 | AC-05, AC-06 | Outgoing startup and cancellation distinguishes retained ownership on startup error from transfer followed by success or rejection. |
+| US-03 | AC-06a | Application-driven shutdown triggers the pending cancellation branch in Outgoing startup and cancellation. |
+| US-04 | AC-07, AC-07a | Incoming admission shows successful registration and the acceptance, registration and capacity failure branches. |
+| US-03, US-04 | AC-08, AC-08a | Established stream and half-close shows readiness on the remaining open direction, final callbacks and listener release order. |
+| US-03, US-04 | AC-08b | Application-driven shutdown completes outstanding closures and preserves prior failures for both connection origins. |
+| US-05 | AC-09 | Compile-time only. §10 checks required callbacks and rejects misplaced listener types. |
+| US-05 | AC-10 | The migrated client and server use outgoing startup, incoming admission and the shared stream flow. §§7 and 10 cover builds and tests. The public API exclusions are static checks. |
+
 ## 7. Deployment view
 
 Rebuild the library and its Linux consumers together. Share the listener instance, migrate both factories, move diagnostic handling to connection listeners and remove TCP query dependencies. Update the README, examples, tests and proof instantiation in the same release. No compatibility adapter, service rollout or data migration is involved. Rollback requires matching application and library revisions.
