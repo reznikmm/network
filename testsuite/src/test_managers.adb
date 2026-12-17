@@ -83,6 +83,7 @@ package body Test_Managers is
    type Factory_Counts is array (1 .. 2) of Natural;
 
    type Test_Context is record
+      Disconnections   : Natural := 0;
       Factories        : Factory_Counts := [others => 0];
       Loopback         : Boolean := False;
       Port             : Natural := 0;
@@ -348,6 +349,7 @@ package body Test_Managers is
       pragma Assert (Context.Depth = 0);
       pragma Assert (Closed_Identity = Self.Marker.Identity);
       Disconnected_Identity := Self.Marker.Identity;
+      Context.Disconnections := Context.Disconnections + 1;
       Self.Marker.Terminal_Returned := True;
    end Disconnected;
 
@@ -454,7 +456,8 @@ package body Test_Managers is
    --------------------
 
    procedure Test_Refusal (Op : in out Trendy_Test.Operation'Class) is
-      Initial : constant Natural := Terminal_Releases;
+      Previous : constant Natural := Next_Identity;
+      Initial  : constant Natural := Terminal_Releases;
 
       Manager  : Managers.Manager (1);
       Listener : Managers.Connection_Listener_Access := new Recording_Listener;
@@ -476,6 +479,8 @@ package body Test_Managers is
          and then Context.Rejection.Value.Code /= 0);
       Op.Assert (Terminal_Releases = Initial + 1);
       Managers.Shutdown (Manager, Context);
+      Op.Assert (Context.Disconnections = 0 and Next_Identity = Previous);
+      Op.Assert (Context.Peak = 1 and Context.Depth = 0);
       Op.Assert (Context.Callbacks = 1);
    end Test_Refusal;
 
@@ -570,8 +575,12 @@ package body Test_Managers is
       Before  : constant Natural := Descriptor_Counters.Count;
       Initial : constant Natural := Terminal_Releases;
 
-      Peer       : Loopback_Peers.Peer;
-      Manager    : Managers.Manager (Capacity => 2);
+      Peer     : Loopback_Peers.Peer;
+      Manager  : Managers.Manager (Capacity => 3);
+      Previous : constant Natural := Next_Identity;
+
+      Pending    : Managers.Connection_Listener_Access :=
+        new Recording_Listener;
       Connecting : Managers.Connection_Listener_Access :=
         new Recording_Listener;
       Connected  : Managers.Connection_Listener_Access :=
@@ -597,15 +606,21 @@ package body Test_Managers is
         (Manager, Text (Loopback_Peers.Port (Peer)), Connecting, Error);
       Op.Assert (not Error.Is_Error);
 
+      Managers.Connect
+        (Manager, Text (Loopback_Peers.Port (Peer)), Pending, Error);
+      Op.Assert (not Error.Is_Error and Pending = null);
       Op.Assert (Connecting = null and Connected = null);
       Context.Counts := [others => 0];
       Managers.Shutdown (Manager, Context);
-      Op.Assert (Terminal_Releases = Initial + 2);
+      Op.Assert (Terminal_Releases = Initial + 3);
       Op.Assert (Context.Counts (Test_Managers.Connected) = 0);
       Op.Assert (not Context.Nested);
+      Op.Assert (Context.Peak = 1 and Context.Depth = 0);
+      Op.Assert (Next_Identity = Previous + 1);
+      Op.Assert (Context.Disconnections = 1);
       Op.Assert (not Managers.Is_Open (Manager));
       Op.Assert (not Managers.Holds_Listeners (Manager));
-      Op.Assert (Context.Counts (Rejected) = 1);
+      Op.Assert (Context.Counts (Rejected) = 2);
       Op.Assert (Context.Rejection.Is_Error);
 
       if Context.Rejection.Is_Error then
@@ -723,6 +738,14 @@ package body Test_Managers is
 
       Managers.Initialize (Manager, Error);
       Op.Assert (not Error.Is_Error);
+
+      Fail_Next (6);
+      Managers.Connect
+        (Manager, Text (Loopback_Peers.Unused_Port), Listener, Error);
+      Op.Assert (Error.Is_Error and then Error.Value.Code = 9);
+      Op.Assert (Interfaces.C."=" (Close_Count, 1));
+      Op.Assert (Listener = Original and Finalizations = Initial);
+      Op.Assert (not Managers.Holds_Listeners (Manager));
 
       Check ("localhost:80");
       Check ("300.1.1.1:80");

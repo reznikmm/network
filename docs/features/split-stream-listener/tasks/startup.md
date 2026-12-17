@@ -6,12 +6,12 @@ deps: ["T20"]
 acs: ["AC-05", "AC-06", "AC-06a"]
 dod: "Test_Managers passes retained-owner, successful transfer, refusal and pending shutdown traces with peak depth one."
 files_hint: ["testsuite/src/test_managers.adb"]
-status: "todo"
+status: "done"
 blocks: ["T26"]
 owner: "TBD lead"
 estimate: "5h"
 context_budget: "M"
-step: ""
+step: "COMMIT"
 ---
 
 # T23 — Trace outgoing ownership and pending cancellation

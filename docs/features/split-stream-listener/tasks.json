@@ -210,7 +210,7 @@
         "testsuite/src/test_managers.adb"
       ],
       "file": "docs/features/split-stream-listener/tasks/startup.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T24",
