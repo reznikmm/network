@@ -107,12 +107,12 @@ For every failure, including those in AC-03, Input_Failed returns before Input_C
 ### AC-06a (US-03) — shutdown during connection setup
 
 **Given** the Manager owns an outgoing Connection_Listener whose attempt is still pending
-**When** the Manager begins processing Shutdown and the attempt is still pending
+**When** the Application developer calls Shutdown outside any callback of that Manager
 **Then** the Manager delivers Rejected exactly once with the cancellation diagnostic defined in §1 and no Stream. It delivers no other event to that listener and releases it after Rejected returns.
 
-Outside a callback of the same Manager, Shutdown completes before it returns. Inside such a callback, Shutdown records the request and returns without dispatching events. After the callback returns, the Manager delivers all remaining ordinary events in the current epoll batch, including the final Drain. It processes Shutdown after that Drain and before Process_Events returns, without waiting for another batch.
+Shutdown is synchronous. A callback must never call Shutdown on the Manager dispatching it, including during shutdown itself. A callback may record the application's intent to stop in Context. The application can then call Shutdown after Process_Events returns. The Manager does not inspect this application state.
 
-Attempts that resolve during the batch follow AC-06. Shutdown rejects only attempts still pending at the batch boundary. Established connections follow AC-08b. Shutdown completes only after all required callbacks have returned and the Manager has released the affected listeners.
+Before Shutdown returns, the Manager rejects all still-pending attempts, terminates established connections under AC-08b, releases all listeners and closes the Manager.
 
 ### AC-07 (US-04) — cross-context
 
@@ -141,7 +141,7 @@ Attempts that resolve during the batch follow AC-06. Shutdown rejects only attem
 ### AC-08b (US-03, US-04) — shutdown of established connections
 
 **Given** an established outgoing or accepted connection
-**When** the Manager processes a Shutdown request, including one deferred under AC-06a
+**When** the Application developer calls Shutdown outside any callback of that Manager
 **Then** the Manager closes each still-open direction as for an ordinary Close, with Error set to false and no new diagnostic. Previously recorded failures retain their original diagnostics and flags. The Manager delivers any remaining events under AC-02, AC-03 and AC-08 without repeating events already delivered. Shutdown completes only after both listeners have been released.
 
 ### AC-09 (US-05) — authorization
