@@ -9,7 +9,7 @@ with Descriptor_Counters;
 with Loopback_Peers;
 with Network.Addresses;
 with Network.Connections;
-with Network.Errors;
+with Network.Connections.Queue_End;
 with Network.Linux;
 with Network.Polls;
 
@@ -830,5 +830,14 @@ package body Network.Connection_Tests is
       Network.Polls.Close (Set);
       Op.Assert (Descriptor_Counters.Count = Before);
    end Test_Write_After_Reset;
+
+   procedure Queue_End
+     (Stream : in out Network.Streams.Stream'Class;
+      Input  : Boolean;
+      Cause  : Network.Errors.Optional_Error) is
+   begin
+      Network.Connections.Queue_End
+        (Network.Connections.Connection (Stream), Input, Cause);
+   end Queue_End;
 
 end Network.Connection_Tests;

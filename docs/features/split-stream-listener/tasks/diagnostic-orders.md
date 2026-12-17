@@ -6,12 +6,12 @@ deps: ["T5"]
 acs: ["AC-02", "AC-04"]
 dod: "Test_Closes passes all four order cases with matching flags, saved copies and clean No_Error results."
 files_hint: ["testsuite/src/test_closes.adb"]
-status: "todo"
+status: "done"
 blocks: ["T11"]
 owner: "TBD lead"
 estimate: "5h"
 context_budget: "M"
-step: ""
+step: "COMMIT"
 ---
 
 # T7 — Exercise independent failures through descriptor release
@@ -107,9 +107,9 @@ No DB changes.
 
 ## Checklist
 
-- [ ] Locate the relevant declarations and scenarios in `testsuite/src/test_closes.adb`.
-- [ ] Cross failed input and failed output with clean-first and failure-first order. Query twice around a valid stream operation and compare the saved Context copy after Closed.
-- [ ] Check the edge case below and capture the result for review.
+- [x] Locate the relevant declarations and scenarios in `testsuite/src/test_closes.adb`.
+- [x] Cross failed input and failed output with clean-first and failure-first order. Query twice around a valid stream operation and compare the saved Context copy after Closed.
+- [x] Check the edge case below and capture the result for review.
 
 ## Edge cases
 
@@ -119,6 +119,6 @@ No DB changes.
 
 ## Definition of Done
 
-- [ ] Test_Closes passes all four order cases with matching flags, saved copies and clean No_Error results.
-- [ ] Verify the quoted constraints and check touched Ada units for style and compiler warnings.
-- [ ] Run `alr build` and `alr -C testsuite/ run`.
+- [x] Test_Closes passes all four order cases with matching flags, saved copies and clean No_Error results.
+- [x] Verify the quoted constraints and check touched Ada units for style and compiler warnings.
+- [x] Run `alr build` and `alr -C testsuite/ run`.

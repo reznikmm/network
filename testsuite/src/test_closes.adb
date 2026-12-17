@@ -2,17 +2,18 @@
 --
 --  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-with Network.TCP;
 with Ada.Streams;
 
 with GNAT.Sockets;
 
 with Descriptor_Counters;
 with Loopback_Peers;
+with Network.Connection_Tests;
 with Network.Errors;
 with Network.Generic_Listeners;
 with Network.Generic_Managers;
 with Network.Streams;
+with Network.TCP;
 
 package body Test_Closes is
 
@@ -43,7 +44,15 @@ package body Test_Closes is
       Close_Output_On_First_Write,
       Close_On_First_Read);
 
+   use type Network.Errors.Optional_Error;
+
+   Failure : constant Network.Errors.Optional_Error :=
+     (True, (Network.Errors.Reset, 104));
+
    type Test_Context is record
+      Inject          : Boolean := False;
+      Input_First     : Boolean := False;
+      Fail_Input      : Boolean := False;
       Counts          : Callback_Counts := [others => 0];
       Log             : Callback_Log := [others => None];
       Log_Length      : Natural := 0;
@@ -258,6 +267,14 @@ package body Test_Closes is
 
    begin
       Enter (Context, Connected);
+      if Context.Inject then
+         Network.Connection_Tests.Queue_End
+           (Stream,
+            Context.Input_First,
+            (if Context.Input_First = Context.Fail_Input
+             then Failure
+             else Network.Errors.No_Error));
+      end if;
    end Connected;
 
    -----------
@@ -296,6 +313,22 @@ package body Test_Closes is
       Context.Input_Error := Network.TCP.Last_Error (Stream);
       pragma Assert (Context.Input_Error.Is_Error = Error);
 
+      if Context.Inject then
+         if Context.Counts (Output_Closed) = 0 then
+            Network.Connection_Tests.Queue_End
+              (Stream,
+               not Context.Input_First,
+               (if Error then Network.Errors.No_Error else Failure));
+         end if;
+
+         Stream.Close_Input;
+         pragma
+           Assert
+             (Network.TCP.Stream'Class (Stream).Last_Error
+                = Context.Input_Error);
+         return;
+      end if;
+
       if not Stream.Is_Input_Closed then
          Context.Flags_Wrong := True;
       end if;
@@ -328,6 +361,22 @@ package body Test_Closes is
       Enter (Context, Output_Closed);
       Context.Output_Error := Network.TCP.Last_Error (Stream);
       pragma Assert (Context.Output_Error.Is_Error = Error);
+
+      if Context.Inject then
+         if Context.Counts (Input_Closed) = 0 then
+            Network.Connection_Tests.Queue_End
+              (Stream,
+               not Context.Input_First,
+               (if Error then Network.Errors.No_Error else Failure));
+         end if;
+
+         Stream.Close_Output;
+         pragma
+           Assert
+             (Network.TCP.Stream'Class (Stream).Last_Error
+                = Context.Output_Error);
+         return;
+      end if;
 
       if not Stream.Is_Output_Closed then
          Context.Flags_Wrong := True;
@@ -431,7 +480,9 @@ package body Test_Closes is
 
       Error : Network.Errors.Optional_Error;
    begin
-      if Scenario = Close_Input_After_Partial_Read then
+      if Context.Inject then
+         Loopback_Peers.Start (Peer, Loopback_Peers.Sink);
+      elsif Scenario = Close_Input_After_Partial_Read then
          Loopback_Peers.Start
            (Peer, Loopback_Peers.Hold_Output, Expected => 0, Reply => Reply);
          Context.Hold_Reads := True;
@@ -570,8 +621,37 @@ package body Test_Closes is
    end Test_Close_Output;
 
    -------------------
-   -- Test_Graceful --
+   -- Test_Diagnostic_Orders --
    -------------------
+
+   procedure Test_Diagnostic_Orders (Op : in out Trendy_Test.Operation'Class)
+   is
+   begin
+      Op.Register (Parallelize => False);
+
+      for Input_First in Boolean loop
+         for Fail_Input in Boolean loop
+            declare
+               Context : Test_Context :=
+                 (Inject      => True,
+                  Input_First => Input_First,
+                  Fail_Input  => Fail_Input,
+                  others      => <>);
+            begin
+               Run_Scenario (Op, Close_On_First_Read, Context);
+               Op.Assert
+                 (Context.Log (2)
+                  = (if Input_First then Input_Closed else Output_Closed));
+               Op.Assert
+                 (Context.Input_Error
+                  = (if Fail_Input then Failure else Network.Errors.No_Error));
+               Op.Assert
+                 (Context.Output_Error
+                  = (if Fail_Input then Network.Errors.No_Error else Failure));
+            end;
+         end loop;
+      end loop;
+   end Test_Diagnostic_Orders;
 
    procedure Test_Graceful (Op : in out Trendy_Test.Operation'Class) is
       Context : Test_Context;
