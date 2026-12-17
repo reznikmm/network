@@ -2,7 +2,7 @@
 status: Draft
 owner: "Backend Lead"
 reviewers: []
-updated_at: "2026-12-16"
+updated_at: "2026-12-17"
 feature_size: "M"
 ---
 
@@ -25,6 +25,7 @@ erDiagram
     }
     Server_Listener
     Connection_Listener
+    Stream_Listener
     Connection {
         Connection_Data Data
     }
@@ -34,12 +35,12 @@ erDiagram
         Error Rejection
         Optional_Error Input_End
         Optional_Error Output_End
-        Optional_Error Current_Error
     }
     Manager ||--|{ Slot : "contains"
     Slot ||--o| Server_Listener : "owns when Listening"
     Slot ||--o| Connection_Listener : "owns when Connecting or Connected"
     Slot ||--o| Connection : "holds when Connecting or Connected"
+    Slot ||--o| Stream_Listener : "owns after Connected returns"
     Connection ||--|| Connection_Data : "embeds"
 ```
 
@@ -54,28 +55,25 @@ erDiagram
 | Slot.Kind | Slot_Kind | Available has no payload. Listening and the two connection variants are mutually exclusive. |
 | Slot.Server, Slot.Socket | Server_Listener_Access, Network.Listening_Sockets.Socket | Listening requires a non-null factory and an open socket. |
 | Slot.Listener, Slot.Connection | Connection_Listener_Access, Network.Connections.Connection | Connecting and Connected require a non-null owner of a Connection_Listener'Class object alongside its connection. |
+| Stream listener owner | Access to Listeners.Stream_Listener'Class | Absent during setup. Connected returns a fresh non-null owner distinct from the connection listener. Both reside in the same slot. |
 
 ### Listener roles and transfers
 
-The application instantiates Network.Generic_Listeners with a limited private Context of unknown discriminants. Network.Generic_Managers takes that instance as Listeners. All callbacks share Listeners.Context through an in out parameter. The Manager borrows it during dispatch.
+The application supplies a limited Context of unknown discriminants through Network.Generic_Listeners. Network.Generic_Managers takes that instance as Listeners. Each callback borrows the application's Context in out. The three limited interfaces are independent (AC-01, AC-09).
 
-| Role | Data passed to the callback in addition to Self and Context |
+| Interface | Callback data beyond Self and Context |
 |---|---|
-| Stream_Listener.Can_Read, Can_Write | Network.Streams.Stream'Class, with the corresponding direction open |
-| Stream_Listener.Input_Closed, Output_Closed | Same stream view with the corresponding direction closed, plus Boolean Error |
-| Stream_Listener.Closed | None |
-| Connection_Listener.Connected | General stream view with both directions open |
-| Connection_Listener.Rejected | Network.Errors.Error only |
-| Server_Listener.Create_Listener | IPv4_Octets (four values in 0 .. 255), Port_Number (1 .. 65_535), and an out Connection_Listener_Access |
+| Server_Listener | Accepted receives peer IPv4_Octets and Port_Number and returns a fresh Connection_Listener_Access. Accept_Failed receives the admission error. |
+| Connection_Listener | Connected receives a general stream with both directions open and returns a fresh stream listener. Rejected, Input_Failed and Output_Failed each receive a Network.Errors.Error. Disconnected takes no additional data. |
+| Stream_Listener | Can_Read and Can_Write receive Network.Streams.Stream'Class with the relevant direction open. Input_Closed and Output_Closed receive the stream with that direction closed and a Boolean Error flag. Closed takes no additional data. |
 
-Stream_Listener is a limited interface independent of Network.Errors. Connection_Listener extends it with both abstract setup callbacks. Concrete clients and factory products must implement both. Replace Listener and Listener_Access directly in examples and tests without an adapter (AC-01, AC-09, AC-10).
+**Outgoing (AC-05–06a).** Immediate Connect failure leaves the caller's reference unchanged and produces no callback. Successful registration clears that reference. The Manager calls Connected once on establishment. If setup fails, it calls only Rejected with the original cause and releases the connection listener on return. Shutdown of a pending attempt follows the same rejection path with Other and code 0. Neither rejection creates a stream listener.
 
-* **Outgoing (AC-05, AC-06, AC-06a).** Connect takes a non-null in out Connection_Listener_Access, a String address and an unconstrained out Optional_Error. Immediate failure leaves the caller's listener untouched and delivers nothing. Success returns No_Error and nulls the caller's access. The first callback is Connected or terminal Rejected. Pending shutdown delivers Rejected once with Other and code 0. The Manager releases the listener after rejection returns and before Shutdown returns.
-* **Incoming (AC-07).** Each successful acceptance transfers a fresh non-null listener from Create_Listener into its own connection slot. Connected runs first. The listening slot retains the factory.
+**Incoming (AC-07–07a).** The listening slot retains its server listener. After Accepted, the new connection receives Connected first and never receives Rejected. A socket or capacity failure produces only Accept_Failed on the server listener. The server continues listening.
 
 ### Connection and Connection_Data
 
-Connection implements Network.TCP.Stream, which extends Network.Streams.Stream. Its Data record owns the following state relevant to dispatch.
+Connection implements Network.Streams.Stream directly. Its Data record owns the following state relevant to dispatch.
 
 | Field | Ada type | Lifetime and constraints |
 |---|---|---|
@@ -85,7 +83,6 @@ Connection implements Network.TCP.Stream, which extends Network.Streams.Stream. 
 | Input_Is_Closed, Output_Is_Closed | Boolean | Initially False. Track closure visible to the listener. |
 | Rejection | Network.Errors.Error | Initially Other with code 0. Setup failure supplies the original cause directly to Rejected. |
 | Input_End, Output_End | Network.Errors.Optional_Error | Independent causes, initially No_Error. A clean end also has No_Error. |
-| Current_Error | Network.Errors.Optional_Error | New per-connection snapshot, initially No_Error. Only Deliver publishes and clears it through private connection operations. |
 
 ### Error values and visibility
 
@@ -96,21 +93,25 @@ Connection implements Network.TCP.Stream, which extends Network.Streams.Stream. 
 | Error.Kind | Error_Kind | Invalid_Address, Address_In_Use, Refused, Unreachable, Timed_Out, Reset, Resources_Exhausted or Other |
 | Error.Code | Operating_System_Code | 0 .. 2**31 - 1. Preserve the original operating-system code. Library-detected failures use 0. |
 
-For each directional closure, Take_Event copies the selected cause before any final descriptor release. Deliver publishes that value even in Released and passes its Is_Error discriminant as Error. The snapshot survives stream operations during the callback. On normal return Deliver clears it to No_Error. Publishing and clearing preserve the descriptor, State, Pending and both end causes (AC-02, AC-03, AC-04).
+For each pending directional closure, Take_Event copies the selected Optional_Error into a local value that survives descriptor release. Dispatch checks Is_Error before reading Value. For a failure, the affected connection listener receives Input_Failed or Output_Failed exactly once with the original kind and code. After that callback returns, the stream listener receives the matching closure with Error true. Clean closure delivers only the closure with Error false (AC-02–04).
 
-Network.TCP.Last_Error (Stream) on the general view and Stream.Last_Error on the TCP class-wide view return Optional_Error by value without an event precondition. Only the queried stream's active failed closure exposes a cause. Repeated reads agree, and a saved copy survives both closures. A shared failure appears independently in both callbacks. Clean closures, unrelated transports, healthy streams and valid queries outside that interval return No_Error.
+A shared failure supplies the same cause once per direction. Separate causes remain independent. The application can save a copy in Context beyond disconnection. No diagnostic getter or per-callback error field is needed (AC-10).
 
-Dispatch is serialized. Either direction can end first. Deliver its closure once without waiting for the other direction, suppress further readiness for that direction and keep the other usable. After both closures, dispatch Closed once and release the listener after it returns (AC-08, AC-08a).
+### Completion and reuse
+
+Dispatch runs one callback at a time per Manager. Either direction may close first. Its readiness events cease immediately while the other direction remains usable. After both closures, deliver Closed once, wait for its return, then deliver Disconnected once. Retain both listeners until Disconnected returns. Release the stream listener first, then the connection listener, and clear the slot before reuse (AC-08–08a).
+
+Call Shutdown outside callbacks on the dispatching Manager. It closes any remaining open directions cleanly, preserves recorded failures and delivers only outstanding events. It returns with the Manager closed and all listeners released (AC-08b).
 
 ## Indexes
 
 | Access path | Query it serves |
 |---|---|
 | Manager.Slots (Index) | Resolve the registration for a poll event using its existing slot number. |
-| Connection.Data.Current_Error | Read the current diagnostic directly without searching slots or consulting the kernel. |
+| Connection.Data.Input_End or Output_End | Read the pending direction's cause once without querying the released socket. |
 
 Neither operation needs a database index. The model adds no persistent keys, audit columns, migrations or seed data.
 
 ## Test fixtures
 
-Use the Ada testsuite to exercise both half-close orders, a shared failure, a healthy second stream, a saved copy after release, pending shutdown and fresh factory products. Compile negative clients for each missing abstract primitive and for stream-only listeners supplied to either ownership boundary.
+Use Ada test listeners with a shared Context to record callback order, identities, saved causes and release order. Cover both half-close orders, shared and distinct failures, a healthy second connection, slot reuse, admission failure and shutdown during setup and after establishment. Compile negative clients for missing primitives and incorrect listener types at Connect, Accepted and Connected.
