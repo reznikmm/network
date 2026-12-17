@@ -6,12 +6,12 @@ deps: ["T5"]
 acs: ["AC-01", "AC-09"]
 dod: "The connection_role harness accepts a complete handler and rejects two stream-only uses and both incomplete handlers."
 files_hint: ["testsuite/compile/connection_role/"]
-status: "todo"
+status: "done"
 blocks: ["T13"]
 owner: "TBD lead"
 estimate: "4h"
 context_budget: "M"
-step: ""
+step: "COMMIT"
 ---
 
 # T6 — Check both ownership boundaries at compile time
@@ -105,9 +105,9 @@ No DB changes.
 
 ## Checklist
 
-- [ ] Locate the relevant declarations and scenarios in `testsuite/compile/connection_role/`.
-- [ ] Build positive Connect and factory clients using the same instance. Compile four isolated invalid units outside the normal build and match diagnostics to the offending lines.
-- [ ] Check the edge case below and capture the result for review.
+- [x] Locate the relevant declarations and scenarios in `testsuite/compile/connection_role/`.
+- [x] Build positive Connect and factory clients using the same instance. Compile four isolated invalid units outside the normal build and match diagnostics to the offending lines.
+- [x] Check the edge case below and capture the result for review.
 
 ## Edge cases
 
@@ -117,6 +117,6 @@ No DB changes.
 
 ## Definition of Done
 
-- [ ] The connection_role harness accepts a complete handler and rejects two stream-only uses and both incomplete handlers.
-- [ ] Verify the quoted constraints and check touched Ada units for style and compiler warnings.
-- [ ] Run `alr build` and `alr -C testsuite/ run`.
+- [x] The connection_role harness accepts a complete handler and rejects two stream-only uses and both incomplete handlers.
+- [x] Verify the quoted constraints and check touched Ada units for style and compiler warnings.
+- [x] Run `alr build` and `alr -C testsuite/ run`.

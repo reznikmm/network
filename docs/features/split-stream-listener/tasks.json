@@ -125,7 +125,7 @@
         "testsuite/compile/connection_role/"
       ],
       "file": "docs/features/split-stream-listener/tasks/role-checks.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T7",
