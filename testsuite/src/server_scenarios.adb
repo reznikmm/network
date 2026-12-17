@@ -22,14 +22,17 @@ package body Server_Scenarios is
    type Peer_Flags is array (1 .. 2) of Boolean;
 
    type State is record
-      Started, Finished      : Peer_Flags := [others => False];
-      Depth, Peak            : Natural := 0;
-      Stream_Error           : Boolean := False;
-      At_Failure             : Natural := 0;
-      Created                : Natural := 0;
-      Size                   : Stream_Element_Count := 0;
-      Sent, Received, Closed : Totals := [others => 0];
-      Failure                : Network.Errors.Optional_Error;
+      One_Way                           : Boolean := False;
+      Sender                            : Role := Outgoing;
+      Reads_After_End, Writes_After_End : Natural := 0;
+      Started, Finished                 : Peer_Flags := [others => False];
+      Depth, Peak                       : Natural := 0;
+      Stream_Error                      : Boolean := False;
+      At_Failure                        : Natural := 0;
+      Created                           : Natural := 0;
+      Size                              : Stream_Element_Count := 0;
+      Sent, Received, Closed            : Totals := [others => 0];
+      Failure                           : Network.Errors.Optional_Error;
    end record;
 
    package Listeners is new Network.Generic_Listeners (State);
@@ -147,14 +150,18 @@ package body Server_Scenarios is
       Sent : Stream_Element_Count renames Context.Sent (Self.Side);
 
       Limit : constant Stream_Element_Count :=
-        (if Self.Side = Outgoing
+        (if Context.One_Way or Self.Side = Outgoing
          then Context.Size
          else Context.Received (Incoming));
 
       Last : Stream_Element_Offset;
    begin
+      if Context.One_Way and not Self.Input_Done then
+         return;
+      end if;
+
       while Sent < Limit loop
-         if Self.Side = Outgoing then
+         if Context.One_Way or Self.Side = Outgoing then
             Stream.Write (Payload (Sent + 1 .. Limit), Last);
          else
             Stream.Write (Echo (Sent + 1 .. Limit), Last);
@@ -241,6 +248,9 @@ package body Server_Scenarios is
          Context.Started (Self.Identity) := True;
       end if;
       Self.Started := True;
+      if Context.One_Way and Self.Side /= Context.Sender then
+         Stream.Close_Output;
+      end if;
       Context.Depth := Context.Depth - 1;
    end Connected;
 
@@ -259,6 +269,9 @@ package body Server_Scenarios is
    begin
       Enter (Context);
       pragma Assert (Self.Started and not Self.Input_Done);
+      if Self.Output_Done then
+         Context.Reads_After_End := Context.Reads_After_End + 1;
+      end if;
       Receive (Self, Stream, Context);
       Context.Depth := Context.Depth - 1;
    end Can_Read;
@@ -270,6 +283,9 @@ package body Server_Scenarios is
    begin
       Enter (Context);
       pragma Assert (Self.Started and not Self.Output_Done);
+      if Self.Input_Done then
+         Context.Writes_After_End := Context.Writes_After_End + 1;
+      end if;
       Send (Self, Stream, Context);
       Context.Depth := Context.Depth - 1;
    end Can_Write;
@@ -317,9 +333,11 @@ package body Server_Scenarios is
       Context.Depth := Context.Depth - 1;
    end Closed;
 
-   procedure Exchange
-     (Op   : in out Trendy_Test.Operation'Class;
-      Size : Ada.Streams.Stream_Element_Count)
+   procedure Run_Exchange
+     (Op : in out Trendy_Test.Operation'Class; Context : in out State);
+
+   procedure Run_Exchange
+     (Op : in out Trendy_Test.Operation'Class; Context : in out State)
    is
       Before : constant Natural := Descriptor_Counters.Count;
       Port   : constant String := Loopback_Peers.Unused_Port'Image;
@@ -327,7 +345,6 @@ package body Server_Scenarios is
       Address : constant String := "127.0.0.1:" & Port (2 .. Port'Last);
 
       Manager : Managers.Manager (3);
-      Context : State := (Size => Size, others => <>);
       Error   : Network.Errors.Optional_Error;
       Owner   : Managers.Server_Listener_Access := new Server;
 
@@ -348,11 +365,45 @@ package body Server_Scenarios is
       Op.Assert
         (not Context.Stream_Error and Context.Depth = 0 and Context.Peak = 1);
       Op.Assert (Context.Closed = [1, 1] and Live = 0);
-      Op.Assert (Context.Received = [Size, Size]);
-      Op.Assert (Context.Sent = [Size, Size]);
+
       Managers.Shutdown (Manager, Context);
       Op.Assert (Descriptor_Counters.Count = Before);
+   end Run_Exchange;
+
+   procedure Exchange
+     (Op   : in out Trendy_Test.Operation'Class;
+      Size : Ada.Streams.Stream_Element_Count)
+   is
+      Context : State := (Size => Size, others => <>);
+   begin
+      Run_Exchange (Op, Context);
+      Op.Assert (Context.Received = [Size, Size]);
+      Op.Assert (Context.Sent = [Size, Size]);
    end Exchange;
+
+   procedure Half_Close (Op : in out Trendy_Test.Operation'Class) is
+   begin
+      --  The receiver closes output in Connected. Only EOF on the sender
+      --  starts the large transfer, which needs further writable edges.
+      for Sender in Role loop
+         declare
+            Receiver : constant Role :=
+              (if Sender = Incoming then Outgoing else Incoming);
+
+            Context : State :=
+              (One_Way => True,
+               Sender  => Sender,
+               Size    => Payload'Length,
+               others  => <>);
+         begin
+            Run_Exchange (Op, Context);
+            Op.Assert (Context.Received (Receiver) = Payload'Length);
+            Op.Assert (Context.Sent (Sender) = Payload'Length);
+            Op.Assert (Context.Reads_After_End > 0);
+            Op.Assert (Context.Writes_After_End > 0);
+         end;
+      end loop;
+   end Half_Close;
 
    procedure Recover
      (Op : in out Trendy_Test.Operation'Class; Cycles, Overloads : Positive)

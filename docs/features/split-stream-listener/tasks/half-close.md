@@ -6,12 +6,12 @@ deps: ["T7", "T10"]
 acs: ["AC-08", "AC-08a"]
 dod: "Test_Closes and Server_Scenarios pass both orders with immediate closure and one final Closed before release."
 files_hint: ["testsuite/src/test_closes.adb", "testsuite/src/server_scenarios.adb"]
-status: "todo"
+status: "done"
 blocks: ["T13"]
 owner: "TBD lead"
 estimate: "4h"
 context_budget: "M"
-step: ""
+step: "COMMIT"
 ---
 
 # T11 — Verify readiness after either half-close
@@ -111,9 +111,9 @@ No DB changes.
 
 ## Checklist
 
-- [ ] Locate the relevant declarations and scenarios in `testsuite/src/test_closes.adb`, `testsuite/src/server_scenarios.adb`.
-- [ ] Run both half-close orders for accepted and outgoing peers. Drive actual traffic on the surviving side and count readiness, closures and final release per handler.
-- [ ] Check the edge case below and capture the result for review.
+- [x] Locate the relevant declarations and scenarios in `testsuite/src/test_closes.adb`, `testsuite/src/server_scenarios.adb`.
+- [x] Run both half-close orders for accepted and outgoing peers. Drive actual traffic on the surviving side and count readiness, closures and final release per handler.
+- [x] Check the edge case below and capture the result for review.
 
 ## Edge cases
 
@@ -123,6 +123,6 @@ No DB changes.
 
 ## Definition of Done
 
-- [ ] Test_Closes and Server_Scenarios pass both orders with immediate closure and one final Closed before release.
-- [ ] Verify the quoted constraints and check touched Ada units for style and compiler warnings.
-- [ ] Run `alr build` and `alr -C testsuite/ run`.
+- [x] Test_Closes and Server_Scenarios pass both orders with immediate closure and one final Closed before release.
+- [x] Verify the quoted constraints and check touched Ada units for style and compiler warnings.
+- [x] Run `alr build` and `alr -C testsuite/ run`.

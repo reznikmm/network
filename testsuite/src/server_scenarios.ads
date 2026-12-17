@@ -11,6 +11,8 @@ package Server_Scenarios is
      (Op   : in out Trendy_Test.Operation'Class;
       Size : Ada.Streams.Stream_Element_Count);
 
+   procedure Half_Close (Op : in out Trendy_Test.Operation'Class);
+
    procedure Recover
      (Op : in out Trendy_Test.Operation'Class; Cycles, Overloads : Positive);
 

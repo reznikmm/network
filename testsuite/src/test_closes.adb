@@ -14,6 +14,7 @@ with Network.Generic_Listeners;
 with Network.Generic_Managers;
 with Network.Streams;
 with Network.TCP;
+with Server_Scenarios;
 
 package body Test_Closes is
 
@@ -614,6 +615,7 @@ package body Test_Closes is
       Op.Register (Parallelize => False);
 
       Run_Scenario (Op, Close_Output_On_First_Write, Context);
+      Server_Scenarios.Half_Close (Op);
 
       Op.Assert (not Context.Output_Error.Is_Error);
       Op.Assert (not Context.Input_Error.Is_Error);

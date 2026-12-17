@@ -18,7 +18,7 @@
 | T8 | [Verify shared causes and isolation across streams and reuse](isolation.md) | tests | TBD lead | 6h | T5 | done | COMMIT |
 | T9 | [Trace outgoing transfer, rejection and pending shutdown](startup.md) | tests | TBD lead | 5h | T5 | done | COMMIT |
 | T10 | [Trace fresh factory products and serialized callbacks](acceptance.md) | tests | TBD lead | 5h | T5 | done | COMMIT |
-| T11 | [Verify readiness after either half-close](half-close.md) | tests | TBD lead | 4h | T7, T10 | todo | — |
+| T11 | [Verify readiness after either half-close](half-close.md) | tests | TBD lead | 4h | T7, T10 | done | COMMIT |
 | T12 | [Document and compile the migration examples](migration-guide.md) | docs | TBD lead | 3h | T5 | todo | — |
 | T13 | [Verify Silver proof and record the security review](proof-review.md) | tests | TBD lead | 5h | T6, T8, T9, T11, T12 | todo | — |
 

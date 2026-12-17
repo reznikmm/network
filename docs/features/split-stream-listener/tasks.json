@@ -220,7 +220,7 @@
         "testsuite/src/server_scenarios.adb"
       ],
       "file": "docs/features/split-stream-listener/tasks/half-close.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T12",
