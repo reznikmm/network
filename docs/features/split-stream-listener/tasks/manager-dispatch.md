@@ -1,27 +1,26 @@
 ---
-id: "T3"
-title: "Transfer typed listeners and scope diagnostics in Deliver"
+id: "T15"
+title: "Separate the listener interfaces and dispatch to two owners"
 layer: "app"
-deps: ["T1", "T2"]
-acs: ["AC-02", "AC-03", "AC-04", "AC-05", "AC-06", "AC-06a", "AC-07", "AC-08", "AC-08a", "AC-09"]
-dod: "The proof instance builds and the migrated manager, failure and closure suites pass."
+deps: []
+acs: ["AC-02", "AC-06", "AC-07", "AC-08", "AC-08b"]
+dod: "The library and proof instance compile and the migrated suite observes Closed before Disconnected with ordered finalization."
 files_hint: ["source/network-generic_managers.ads", "source/network-generic_managers.adb", "source/network-proof_instantiation.ads"]
-status: "done"
-blocks: ["T4"]
+status: "todo"
+blocks: ["T16"]
 owner: "TBD lead"
 estimate: "8h"
-context_budget: "L"   # justified: The manager contract and its dispatch implementation must compile together.
-step: "COMMIT"
+context_budget: "M"
+step: ""
 ---
 
-# T3 — Transfer typed listeners and scope diagnostics in Deliver
+# T15 — Separate the listener interfaces and dispatch to two owners
 
 ## Place in the sequence
 
-- **Blocked by** T1 — Define the five stream events and compile a protocol extension, T2 — Implement both TCP diagnostic views on Connection
-- **Blocks** T4 — Migrate the runtime suite to shared listener instances
-- **Wave** 2 · Shared files with T4, T5
-- T3–T5 are compile-coupled through `network-generic_managers.ads`. Run the shared gate and commit together after T5.
+- **Blocked by** None
+- **Blocks** T16 — Remove TCP diagnostic views and retain event causes
+- **Wave 1** Compile together with T15–T20 through `source/network-generic_managers.ads`. Use a shared gate and commit after T20.
 
 ## Why (user story)
 
@@ -31,180 +30,141 @@ step: "COMMIT"
 >
 > — `spec.md §4, US-03, verbatim` · [Full text](../spec.md)
 
-Transfer typed listeners and scope diagnostics in Deliver.
+Replace inherited primitives and Create_Listener in the Manager spec and body.
 
 ## Inlined context
 
-> Separate the five stream events from the two connection events. Keep detailed diagnostics on each concrete transport stream. The owner accepts a source-breaking migration for clients and server factories (brief §7).
-> The current transport represents cancellation of a pending outgoing attempt by Shutdown with Error kind Other and operating-system code 0.
+> Accepted returns a Connection_Listener. Connected returns a Stream_Listener for either an outgoing or an accepted connection. The Manager keeps both objects alive through connection termination. The Connection_Listener receives transport diagnostics directly, even when the socket has already been released. This removes the need for Network.TCP.Last_Error and Current_Error.
 >
-> — `spec.md §1, Listener split, abridged` · [Full text](../spec.md)
+> — `spec.md §1, listener boundaries, abridged` · [Full text](../spec.md)
 
-> **Silver proof** · 0 newly unproved runtime checks in changed units · Compare individual findings against revision 2e71885 under identical proof settings, accounting for moved declarations.
-> **Diagnostic isolation** · 0 stale or misattributed causes · Compare each flag, kind and code against the expected event in AC-02 through AC-04, including the last direction after socket release.
-> **Callback serialization** · At most 1 active callback per Manager · Record peak callback depth across event processing and shutdown with multiple connections.
+> Diagnostic isolation · 0 stale or misattributed causes · Compare each flag, kind and code against the expected event in AC-02 through AC-04, including the last direction after socket release.
 >
-> — `spec.md §6, Quality targets, abridged` · [Full text](../spec.md)
+> — `spec.md §6, quality targets, abridged` · [Full text](../spec.md)
 
-> **Slot reuse or descriptor release exposes the wrong cause** · High · Exercise both final directions, shared failures, clean reuse and a healthy peer stream during security review. · Library maintainer
+> An established listener is freed before Disconnected returns or released twice · High · Trace object identities and finalization order for both origins, including shutdown after half-close. · Library maintainer
 >
-> — `sad.md §11, Risk mitigation, abridged` · [Full text](../sad.md)
+> — `sad.md §11, risk mitigation, abridged` · [Full text](../sad.md)
 
-> **Manager → Connection** · Keep a non-null typed listener in each occupied connection slot under ADR-0005. Deliver takes one event at a time.
+> Manager → Connection · Own the typed connection and stream listeners in the same slot under ADR-0008. Dispatch each directional cause under ADR-0007.
 >
-> — `sad.md §5, Boundary, abridged` · [Full text](../sad.md)
+> — `sad.md §5, boundary, abridged` · [Full text](../sad.md)
 
-> Immediate failure schedules no callback. Both rejection branches deliver exactly one event without a Stream. For an accepted socket, Server_Listener.Create_Listener transfers a fresh non-null listener. Its first event is Connected with both directions open. Both establishment paths continue with the same dispatch loop.
-> C->>C: Copy Output_End then release descriptor
-> M->>C: Publish the copied failure
-> M->>C: Clear Current_Error
-> Deliver each direction’s closure once as soon as due. Suppress Can_Read after Input_Closed and Can_Write after Output_Closed. The opposite open direction remains eligible for readiness. Reverse the directions for failed input. A failure affecting both open directions supplies the same original cause to each callback, with a clear between them. Closed follows both closures exactly once. A value saved in Context survives listener release.
+> Each attempt resolves once. Rejected is the sole callback on an unsuccessful transferred attempt. No Stream exists on either rejection path.
+> The server keeps listening after either failure. Neither failure creates a listener or emits connection events. On success Accepted and Connected each run once. Accepted connections never receive Rejected.
+> Dispatch each directional closure once as soon as it is due. Suppress readiness on a closed direction. The open direction remains usable. Only after both closures does Closed run once, followed by Disconnected once. Both listeners remain alive through the final return.
+> The flag is optional application policy. Shutdown may also be called directly between event processing calls. For each established connection, close still-open directions as an ordinary Close would, with false flags and no new diagnostics. Preserve earlier failures. Run only the outstanding steps of the established flow. Cancel pending outgoing attempts as above. Release server registrations and close the poll set before returning.
 >
-> — `sad.md §6, Event delivery, abridged` · [Full text](../sad.md)
-
-> Choose both views. The private connection implements Network.TCP.Stream. The public package declares these operations.
->
-> — `0001-expose-tcp-diagnostics-through-both-stream-views.md §Decision outcome, ADR-0001, abridged` · [Full text](../adr/0001-expose-tcp-diagnostics-through-both-stream-views.md)
-
-> Declare Connected and Rejected as abstract primitives. Connected requires both directions open. Rejected receives Network.Errors.Error and no Stream. Keep Server_Listener and endpoint types in this package.
->
-> — `0002-define-connection-listeners-in-generic-managers.md §Decision outcome, ADR-0002, abridged` · [Full text](../adr/0002-define-connection-listeners-in-generic-managers.md)
-
-> After Take_Event, for either directional closure, publish its returned value, dispatch with Error.Is_Error, then clear Current_Error to No_Error before the next event. A clean closure publishes No_Error. Only this dispatch path publishes a failure. A shared failure uses the same original kind and code for both deliveries, clearing the snapshot between them. Stream operations while a callback runs preserve the snapshot even if they queue another event.
->
-> — `0003-scope-current-error-to-directional-callbacks.md §Decision outcome, ADR-0003, abridged` · [Full text](../adr/0003-scope-current-error-to-directional-callbacks.md)
+> — `sad.md §6, dispatch, abridged` · [Full text](../sad.md)
 
 > Choose option 2. Network.Generic_Listeners takes `type Context (<>) is limited private;`. Replace the formal type in Network.Generic_Managers with a formal package.
 >
-> — `0004-pass-the-listener-instance-to-managers.md §Decision outcome, ADR-0004, abridged` · [Full text](../adr/0004-pass-the-listener-instance-to-managers.md)
+> — `adr/0004-pass-the-listener-instance-to-managers.md §Decision outcome, ADR-0004, verbatim` · [Full text](../adr/0004-pass-the-listener-instance-to-managers.md)
 
-> Choose direct storage. Generic_Managers declares Connection_Listener_Access designating Connection_Listener'Class. Instantiate its Free after all primitives to avoid premature freezing. Keep the server overload separate. Connect uses an in out access parameter. Create_Listener returns a non-null value of that same access type. No narrowing conversion occurs in Deliver.
+> Choose option 1. A callback must never call Shutdown on its dispatching Manager, even from a shutdown callback. The rule is a caller obligation. Neither GNATprove analysis of the library nor an open-state check provides a runtime guard for arbitrary Ada clients.
 >
-> — `0005-retain-typed-ownership-in-manager-slots.md §Decision outcome, ADR-0005, abridged` · [Full text](../adr/0005-retain-typed-ownership-in-manager-slots.md)
+> — `adr/0006-keep-shutdown-synchronous-outside-callbacks.md §Decision outcome, ADR-0006, verbatim` · [Full text](../adr/0006-keep-shutdown-synchronous-outside-callbacks.md)
 
-If a slice is unclear or conflicts with code, read the linked original. Follow the source and avoid guessing.
+> Choose option 1. Consume the directional outcome once and keep its value locally through dispatch. On failure call Input_Failed or Output_Failed before the matching closure. On clean closure send only a false flag. A shared failure supplies the same value twice, once per direction. Separate failures preserve separate values. No order is required between directions.
+>
+> — `adr/0007-deliver-directional-failures-to-connection-listeners.md §Decision outcome, ADR-0007, verbatim` · [Full text](../adr/0007-deliver-directional-failures-to-connection-listeners.md)
+
+> Choose option 1. Generic_Listeners supplies Stream_Listener and Context under ADR-0004. Generic_Managers defines independent Server_Listener and Connection_Listener interfaces. Connect consumes its owner only on success. Accepted supplies a fresh connection listener. Connected supplies a separate fresh stream listener before stream events. Rejected ends an unsuccessful outgoing attempt without creating a stream listener.
+>
+> — `adr/0008-separate-listener-interfaces-and-own-two-objects-per-connection.md §Decision outcome, ADR-0008, verbatim` · [Full text](../adr/0008-separate-listener-interfaces-and-own-two-objects-per-connection.md)
+
+If a slice is incomplete or conflicts with the code, read the linked source in full and follow it.
 
 ## Data delta
 
 No DB changes.
 
-> **Slot.Listener, Slot.Connection** · Connection_Listener_Access, Network.Connections.Connection · Connecting and Connected require a non-null owner of a Connection_Listener'Class object alongside its connection.
-> * **Outgoing (AC-05, AC-06, AC-06a).** Connect takes a non-null in out Connection_Listener_Access, a String address and an unconstrained out Optional_Error. Immediate failure leaves the caller's listener untouched and delivers nothing. Success returns No_Error and nulls the caller's access. The first callback is Connected or terminal Rejected. Pending shutdown delivers Rejected once with Other and code 0. The Manager releases the listener after rejection returns and before Shutdown returns.
-> * **Incoming (AC-07).** Each successful acceptance transfers a fresh non-null listener from Create_Listener into its own connection slot. Connected runs first. The listening slot retains the factory.
-> For each directional closure, Take_Event copies the selected cause before any final descriptor release. Deliver publishes that value even in Released and passes its Is_Error discriminant as Error. The snapshot survives stream operations during the callback. On normal return Deliver clears it to No_Error. Publishing and clearing preserve the descriptor, State, Pending and both end causes (AC-02, AC-03, AC-04).
+> Slot.Listener, Slot.Connection · Connection_Listener_Access, Network.Connections.Connection · Connecting and Connected require a non-null owner of a Connection_Listener'Class object alongside its connection.
+> Stream listener owner · Access to Listeners.Stream_Listener'Class · Absent during setup. Connected returns a fresh non-null owner distinct from the connection listener. Both reside in the same slot.
+> For each pending directional closure, Take_Event copies the selected Optional_Error into a local value that survives descriptor release. Dispatch checks Is_Error before reading Value. For a failure, the affected connection listener receives Input_Failed or Output_Failed exactly once with the original kind and code. After that callback returns, the stream listener receives the matching closure with Error true. Clean closure delivers only the closure with Error false (AC-02–04).
 >
-> — `data-model.md §Entities, In-memory state, abridged` · [Full text](../data-model.md)
+> — `data-model.md §Entities, listener state, abridged` · [Full text](../data-model.md)
 
 ## API contract
 
-> **`Managers.Connect (Service, "192.0.2.1:8080", Client, Result);`** · Client becomes null, then Connected on establishment · With "bad", Invalid_Address and code 0 leave Client unchanged. After transfer, failure goes to Rejected instead.
-> **Create_Listener for [192, 0, 2, 2], port 50000** · Transfer a fresh listener per acceptance. The factory stays registered. · Returning null violates the postcondition. A stream-only product fails type checking.
-> **`Managers.Shutdown (Service, State);`** · Service closes and holds no listeners · Pending setup ends with Rejected (Other, 0). Calling on a closed Manager violates Pre.
+> Server_Listener · Accepted (IPv4_Octets, Port_Number, out Connection_Listener_Access) · After registration, peer [192, 0, 2, 2] on port 50000 gets a fresh non-null connection owner.
+> Server_Listener · Accept_Failed (Network.Errors.Error) · Forward the acceptance or registration error, or (Resources_Exhausted, 0) for full capacity. Skip Accepted and all connection events. Keep listening.
+> Connection_Listener · Connected (Stream, out Stream_Listener_Access) · On either path, the first callback runs once with both directions open. Transfer a separate fresh non-null stream owner before any stream event.
+> Connection_Listener · Rejected (Network.Errors.Error) · A failed outgoing attempt after transfer delivers only the original error, for example (Refused, 111). Release the connection owner on return.
 >
-> — `public-api.md §Manager and factory, Ada contract, abridged` · [Full text](../contracts/public-api.md)
+> — `contracts/events.md §Admission and setup, callbacks, abridged` · [Full text](../contracts/events.md)
 
-> 1. Copy the selected direction's cause before final descriptor release. Keep the other cause independent.
-> 2. Publish that copy on this connection for the entire directional callback. Error equals the copy's Is_Error. Repeated Last_Error calls agree even across stream operations.
-> 3. Clear the snapshot to No_Error on normal return. A copy saved in Context survives listener release.
+> Connection_Listener · Input_Failed (Network.Errors.Error) · Deliver (Reset, 104) once before failed Input_Closed. Skip on clean input.
+> Connection_Listener · Output_Failed (Network.Errors.Error) · Deliver (Other, 32) once before failed Output_Closed. Skip on clean output.
+> Stream_Listener · Closed · Last stream event, once after both closures.
+> Connection_Listener · Disconnected · Last connection event, once after Closed returns.
 >
-> — `events.md §Diagnostic lifetime and delivery guarantees, Snapshot, abridged` · [Full text](../contracts/events.md)
+> — `contracts/events.md §Established connection, callbacks, abridged` · [Full text](../contracts/events.md)
+
+> The Manager borrows Context during dispatch. Connect requires a non-null owner and an unconstrained result. An immediate error preserves the original owner and schedules nothing. A successful transfer returns No_Error and nulls the caller's access before setup resolves. Only the current owner may free a listener.
+> Accepted for [192, 0, 2, 2], port 50000 · Transfer a fresh listener per acceptance. The factory stays registered. · Returning null violates the postcondition. A stream-only product fails type checking.
+> Connected with both directions open and State · Transfer a fresh, distinct stream listener before readiness · A null result violates the postcondition. A connection-only result fails type checking.
+>
+> — `contracts/public-api.md §Manager and factory, ownership, abridged` · [Full text](../contracts/public-api.md)
 
 ## Acceptance criteria
 
 ### AC-02
 
-> **Given** either direction fails and the other closes cleanly, in either order
-> **When** the Application developer observes each closure
-> **Then** Error is true only for the failed direction. Throughout that callback, repeated Last_Error queries return the original Error kind and code even if the socket has been released. A copy taken during that callback retains both values after the callback returns and after both directions have closed. The clean callback reports No_Error.
+> **Given** one direction fails and the other closes cleanly, in either order
+> **When** the Manager reports the two outcomes
+> **Then** only the failed direction produces a diagnostic, exactly once through Input_Failed for input or Output_Failed for output. The Connection_Listener receives the original Error kind and operating-system code even after socket release. A copy remains valid after disconnection. Only the failed direction's closure carries Error set to true.
+>
+> For every failure, including those in AC-03, Input_Failed returns before Input_Closed for failed input, and Output_Failed returns before Output_Closed for failed output. This rule imposes no order between directions.
 >
 > — `spec.md §5, AC-02, verbatim` · [Full text](../spec.md)
 
-### AC-03
-
-> **Given** both directions of a Stream are open
-> **When** a single transport failure closes both directions
-> **Then** Input_Closed and Output_Closed each receive Error set to true. Throughout each callback, Last_Error reports the same original Error kind and operating-system code.
->
-> — `spec.md §5, AC-03, verbatim` · [Full text](../spec.md)
-
-### AC-04
-
-> **Given** a failure belongs to one Stream and one direction
-> **When** an Application developer queries Last_Error on another healthy Stream or makes any valid query outside the queried Stream's failed closure callback
-> **Then** the result is No_Error. The query requires no event precondition and reveals no pending or previous cause.
->
-> — `spec.md §5, AC-04, verbatim` · [Full text](../spec.md)
-
-### AC-05
-
-> **Given** a client supplies a Connection_Listener
-> **When** the attempt fails immediately
-> **Then** the client retains ownership, receives the startup error and receives no callback.
->
-> — `spec.md §5, AC-05, verbatim` · [Full text](../spec.md)
-
 ### AC-06
 
-> **Given** the Manager takes ownership of an outgoing Connection_Listener
+> **Given** Connect returns without an error, transferring ownership of the outgoing Connection_Listener to the Manager and setting the caller’s reference to null
 > **When** the attempt resolves
-> **Then** the first event is Connected with both directions open on success, or Rejected with the full transport error on failure. Rejected receives no Stream and ends delivery before the Manager releases the listener.
+> **Then** success delivers Connected exactly once with both directions open. Connected returns a fresh non-null Stream_Listener to the Manager before any stream event. Failure delivers only Rejected exactly once with the full transport error and no Stream. The Manager releases the Connection_Listener after Rejected returns.
 >
 > — `spec.md §5, AC-06, verbatim` · [Full text](../spec.md)
 
-### AC-06a
-
-> **Given** the Manager owns an outgoing Connection_Listener whose attempt is still pending
-> **When** the Application developer calls Shutdown
-> **Then** the Manager delivers Rejected exactly once with the cancellation diagnostic defined in §1 and no Stream. It delivers no other event to that listener and releases it after Rejected returns, before Shutdown returns.
->
-> — `spec.md §5, AC-06a, verbatim` · [Full text](../spec.md)
-
 ### AC-07
 
-> **Given** a server accepts a connection
-> **When** its factory transfers a fresh Connection_Listener to the Manager
-> **Then** Connected is the first event for that listener, with both directions open.
+> **Given** a server accepts a connection with capacity available
+> **When** the Manager calls Accepted once with the peer address, port and Context
+> **Then** Accepted returns a fresh non-null Connection_Listener to the Manager. Its first event is Connected, exactly once with both directions open. Connected returns a fresh non-null Stream_Listener before any stream event. The accepted connection never receives Rejected.
 >
 > — `spec.md §5, AC-07, verbatim` · [Full text](../spec.md)
 
 ### AC-08
 
-> **Given** an outgoing or accepted connection has received Connected
+> **Given** Connected has returned a Stream_Listener for an outgoing or accepted connection
 > **When** both directions finish
-> **Then** each direction receives its closure event once. Closed follows both exactly once as the final event, before the Manager releases the listener.
+> **Then** each direction receives its closure event once. Closed follows both exactly once as the last stream event. After Closed returns, the Manager calls Disconnected exactly once as the last connection event. The Manager retains both listeners until Disconnected returns, then releases the Stream_Listener first and the Connection_Listener second, each exactly once.
 >
 > — `spec.md §5, AC-08, verbatim` · [Full text](../spec.md)
 
-### AC-08a
+### AC-08b
 
-> **Given** a connected Stream with both directions open
-> **When** one direction finishes while the other remains open
-> **Then** the Manager delivers that direction's closure event without waiting for the other direction to finish. No Can_Read follows Input_Closed and no Can_Write follows Output_Closed. The open direction remains usable and eligible for readiness events. Closed follows only after both closure events.
+> **Given** an established outgoing or accepted connection
+> **When** the Application developer calls Shutdown outside any callback of that Manager
+> **Then** the Manager closes each still-open direction as for an ordinary Close, with Error set to false and no new diagnostic. Previously recorded failures retain their original diagnostics and flags. The Manager delivers any remaining events under AC-02, AC-03 and AC-08 without repeating events already delivered. Shutdown completes only after both listeners have been released.
 >
-> — `spec.md §5, AC-08a, verbatim` · [Full text](../spec.md)
-
-### AC-09
-
-> **Given** a Stream_Listener without the connection role
-> **When** an Application developer supplies it for an outgoing connection or returns it from a server factory
-> **Then** both uses fail at compile time because the connection role is required. A Connection_Listener qualifies for both uses. Connected and Rejected are both abstract. A concrete listener that lacks an implementation of either callback fails to compile, even when used only for accepted connections.
->
-> — `spec.md §5, AC-09, verbatim` · [Full text](../spec.md)
+> — `spec.md §5, AC-08b, verbatim` · [Full text](../spec.md)
 
 ## Checklist
 
-- [x] Locate the relevant declarations and scenarios in `source/network-generic_managers.ads`, `source/network-generic_managers.adb`, `source/network-proof_instantiation.ads`.
-- [x] Replace the Context formal and both ownership boundaries. Update Free, slot transitions and the Arbitrary_Context proof instance. Publish each Take_Event cause around its Boolean callback and clear on return. Keep rejection separate. Instantiate Generic_Listeners once and pass that instance to Generic_Managers.
-- [x] Check the edge case below and capture the result for review.
+- [ ] Inspect `source/network-generic_managers.ads`, `source/network-generic_managers.adb`, `source/network-proof_instantiation.ads`.
+- [ ] Replace inherited primitives and Create_Listener in the Manager spec and body. Add Stream_Listener_Access and non-null out results on Accepted and Connected. Preserve Global and direction contracts. Register before transfer, then store both owners. Replace Publish and Clear calls with direct dispatch of the Take_Event error after checking Is_Error. Route readiness and closures to the stream, diagnostics to the connection and drain pending events in Deliver and Shutdown. Update slot aggregates, Holds_Listeners and release paths. Recheck the shared proof instance.
+- [ ] Verify the outcome below and record any failing trace or compiler diagnostic.
 
 ## Edge cases
 
 | Case | Behaviour |
 |---|---|
-| Pending shutdown | Reject once with Other and code 0 before freeing the listener. |
+| Rejected setup | Release only the connection owner after return. |
 
 ## Definition of Done
 
-- [x] The proof instance builds and the migrated manager, failure and closure suites pass.
-- [x] Verify the quoted constraints and check touched Ada units for style and compiler warnings.
-- [x] Run `alr build` and `alr -C testsuite/ run`. Build both example crates in the shared gate.
+- [ ] The library and proof instance compile and the migrated suite observes Closed before Disconnected with ordered finalization.
+- [ ] Check the quoted constraints and compile touched units without new warnings.
+- [ ] Run at the shared gate `alr build && alr -C testsuite/ run && sh testsuite/compile/check.sh && alr -C examples/tcp_client build && alr -C examples/tcp_echo_server build`.

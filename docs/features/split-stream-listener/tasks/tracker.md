@@ -8,18 +8,18 @@
 
 | # | Task | Layer | Owner | Estimate | Blocked by | Status | Step |
 |---|---|---|---|---|---|---|---|
-| T1 | [Define the five stream events and compile a protocol extension](stream-role.md) | ports | TBD lead | 4h | — | done | COMMIT |
-| T2 | [Implement both TCP diagnostic views on Connection](tcp-query.md) | domain | TBD lead | 6h | — | done | COMMIT |
-| T3 | [Transfer typed listeners and scope diagnostics in Deliver](manager-dispatch.md) | app | TBD lead | 8h | T1, T2 | done | COMMIT |
-| T4 | [Migrate the runtime suite to shared listener instances](test-consumers.md) | wiring | TBD lead | 6h | T3 | done | COMMIT |
-| T5 | [Migrate the TCP client and echo server](examples.md) | wiring | TBD lead | 4h | T4 | done | COMMIT |
-| T6 | [Check both ownership boundaries at compile time](role-checks.md) | tests | TBD lead | 4h | T5 | done | COMMIT |
-| T7 | [Exercise independent failures through descriptor release](diagnostic-orders.md) | tests | TBD lead | 5h | T5 | done | COMMIT |
-| T8 | [Verify shared causes and isolation across streams and reuse](isolation.md) | tests | TBD lead | 6h | T5 | done | COMMIT |
-| T9 | [Trace outgoing transfer, rejection and pending shutdown](startup.md) | tests | TBD lead | 5h | T5 | done | COMMIT |
-| T10 | [Trace fresh factory products and serialized callbacks](acceptance.md) | tests | TBD lead | 5h | T5 | done | COMMIT |
-| T11 | [Verify readiness after either half-close](half-close.md) | tests | TBD lead | 4h | T7, T10 | done | COMMIT |
-| T12 | [Document and compile the migration examples](migration-guide.md) | docs | TBD lead | 3h | T5 | done | COMMIT |
-| T13 | [Verify Silver proof and record the security review](proof-review.md) | tests | TBD lead | 5h | T6, T8, T9, T11, T12 | todo | — |
+| T14 | [Check the five stream primitives in isolation](stream-role.md) | tests | TBD lead | 2h | — | todo | — |
+| T15 | [Separate the listener interfaces and dispatch to two owners](manager-dispatch.md) | app | TBD lead | 8h | — | todo | — |
+| T16 | [Remove TCP diagnostic views and retain event causes](tcp-query.md) | domain | TBD lead | 5h | T15 | todo | — |
+| T17 | [Split runtime test listeners and record callback identities](test-consumers.md) | wiring | TBD lead | 8h | T16 | todo | — |
+| T18 | [Migrate the TCP client and echo server to separate objects](examples.md) | wiring | TBD lead | 5h | T17 | todo | — |
+| T19 | [Check twelve required callbacks and three typed boundaries](role-checks.md) | tests | TBD lead | 6h | T18, T14 | todo | — |
+| T20 | [Publish a compilable listener migration in the README](migration-guide.md) | docs | TBD lead | 4h | T19 | todo | — |
+| T21 | [Trace both diagnostic orders through socket release](diagnostic-orders.md) | tests | TBD lead | 5h | T20 | todo | — |
+| T22 | [Check shared causes and isolation across slot reuse](isolation.md) | tests | TBD lead | 5h | T20 | todo | — |
+| T23 | [Trace outgoing ownership and pending cancellation](startup.md) | tests | TBD lead | 5h | T20 | todo | — |
+| T24 | [Exercise admission failures and fresh listener pairs](acceptance.md) | tests | TBD lead | 6h | T20 | todo | — |
+| T25 | [Verify half-close and established shutdown for both origins](half-close.md) | tests | TBD lead | 6h | T21, T24 | todo | — |
+| T26 | [Repeat Silver analysis and review ownership and isolation](proof-review.md) | tests | TBD lead | 6h | T22, T23, T25 | todo | — |
 
-**Total** 13 tasks, 65 person-hours.
+**Total** 13 tasks, 71 person-hours.

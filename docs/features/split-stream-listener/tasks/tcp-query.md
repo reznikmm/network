@@ -1,114 +1,126 @@
 ---
-id: "T2"
-title: "Implement both TCP diagnostic views on Connection"
+id: "T16"
+title: "Remove TCP diagnostic views and retain event causes"
 layer: "domain"
-deps: []
-acs: ["AC-04"]
-dod: "A probe compiles both call forms and checks No_Error on fresh and non-TCP streams."
-files_hint: ["source/network-tcp.ads", "source/network-tcp.adb", "source/network-connections.ads", "source/network-connections.adb", "testsuite/compile/tcp_query/"]
-status: "done"
-blocks: ["T3"]
+deps: ["T15"]
+acs: ["AC-02", "AC-03", "AC-10"]
+dod: "Connection tests pass after descriptor release and a source audit finds no diagnostic getter or Current_Error state."
+files_hint: ["source/network-generic_managers.ads", "source/network-tcp.ads", "source/network-tcp.adb", "source/network-connections.ads", "source/network-connections.adb", "testsuite/src/network-connection_tests.adb", "testsuite/compile/tcp_query/", "testsuite/compile/checks.gpr", "testsuite/compile/check.sh"]
+status: "todo"
+blocks: ["T17"]
 owner: "TBD lead"
-estimate: "6h"
-context_budget: "L"   # justified: One final proof and security report reconciles all dependent lifecycle checks.
-step: "COMMIT"
+estimate: "5h"
+context_budget: "L"   # justified: The event producer and obsolete query fixtures must change together.
+step: ""
 ---
 
-# T2 — Implement both TCP diagnostic views on Connection
+# T16 — Remove TCP diagnostic views and retain event causes
 
 ## Place in the sequence
 
-- **Blocked by** —
-- **Blocks** T3 — Transfer typed listeners and scope diagnostics in Deliver
-- **Wave** 1 · Own lane
+- **Blocked by** T15 — Separate the listener interfaces and dispatch to two owners
+- **Blocks** T17 — Split runtime test listeners and record callback identities
+- **Wave 2** Compile together with T15–T20 through `source/network-generic_managers.ads`. Use a shared gate and commit after T20.
 
 ## Why (user story)
 
 > **As an** Application developer
-> **I want** to inspect and copy the current transport failure
+> **I want** to receive and copy the original transport error in Input_Failed or Output_Failed
 > **So that** I can diagnose the correct direction after the callback returns.
 >
 > — `spec.md §4, US-02, verbatim` · [Full text](../spec.md)
 
-Implement both TCP diagnostic views on Connection.
+Derive Connection directly from Network.Streams.Stream.
 
 ## Inlined context
 
-> The owner subsequently confirmed that Last_Error on the current transport returns Optional_Error without an event precondition. It reports No_Error outside a failed direction’s closure callback whenever the Stream can validly be queried. Future transports retain their own diagnostic types.
+> Accepted returns a Connection_Listener. Connected returns a Stream_Listener for either an outgoing or an accepted connection. The Manager keeps both objects alive through connection termination. The Connection_Listener receives transport diagnostics directly, even when the socket has already been released. This removes the need for Network.TCP.Last_Error and Current_Error.
 >
-> — `spec.md §1, Listener split, abridged` · [Full text](../spec.md)
+> — `spec.md §1, listener boundaries, abridged` · [Full text](../spec.md)
 
-> **Silver proof** · 0 newly unproved runtime checks in changed units · Compare individual findings against revision 2e71885 under identical proof settings, accounting for moved declarations.
-> **Diagnostic isolation** · 0 stale or misattributed causes · Compare each flag, kind and code against the expected event in AC-02 through AC-04, including the last direction after socket release.
+> Diagnostic isolation · 0 stale or misattributed causes · Compare each flag, kind and code against the expected event in AC-02 through AC-04, including the last direction after socket release.
 >
-> — `spec.md §6, Quality targets, abridged` · [Full text](../spec.md)
+> — `spec.md §6, quality targets, abridged` · [Full text](../spec.md)
 
-> **A typed TCP argument makes the package-qualified overload ambiguous** · Medium · Use prefixed dispatch for TCP views and compile both recommended forms. · Library maintainer
+> Descriptor release or slot reuse misattributes a diagnostic · High · Record both directions per listener across interleaved healthy and failing connections, then reuse the slot. · Library maintainer
 >
-> — `sad.md §11, Risk mitigation, abridged` · [Full text](../sad.md)
+> — `sad.md §11, risk mitigation, abridged` · [Full text](../sad.md)
 
-> **Connections → TCP → Streams** · The private Connection implements TCP.Stream. The public wrapper dispatches through that interface without naming the private child.
+> Connections → Streams · Implement the byte stream directly and retain directional outcomes independently of the descriptor.
 >
-> — `sad.md §5, Boundary, abridged` · [Full text](../sad.md)
+> — `sad.md §5, boundary, abridged` · [Full text](../sad.md)
 
-> C->>S: Query Last_Error on A
-> S-->>C: Return No_Error
-> C->>S: Query Last_Error on B
-> S-->>C: Return No_Error
+> Both origins enter this flow after Connected returns. The example shows failed input first. Either direction can end first. A clean direction skips its diagnostic. Each closure flag reflects only that direction.
+> For a shared failure, deliver the same original kind and code once per direction. For separate failures, use the corresponding retained value even after descriptor release. A copied value survives disconnection. Interleaved healthy connections receive no diagnostic and both closure flags are false. Slot reuse starts with fresh outcomes.
 >
-> — `sad.md §6, Event delivery, abridged` · [Full text](../sad.md)
+> — `sad.md §6, dispatch, abridged` · [Full text](../sad.md)
 
-> Choose both views. The private connection implements Network.TCP.Stream. The public package declares these operations.
+> Choose option 1. Consume the directional outcome once and keep its value locally through dispatch. On failure call Input_Failed or Output_Failed before the matching closure. On clean closure send only a false flag. A shared failure supplies the same value twice, once per direction. Separate failures preserve separate values. No order is required between directions.
 >
-> — `0001-expose-tcp-diagnostics-through-both-stream-views.md §Decision outcome, ADR-0001, abridged` · [Full text](../adr/0001-expose-tcp-diagnostics-through-both-stream-views.md)
+> — `adr/0007-deliver-directional-failures-to-connection-listeners.md §Decision outcome, ADR-0007, verbatim` · [Full text](../adr/0007-deliver-directional-failures-to-connection-listeners.md)
 
-> Choose the snapshot. Initialize Current_Error to No_Error. Keep writes inside private Network.Connections operations called by Deliver. Their contracts preserve the descriptor, lifecycle state, pending events and both end causes. The setter accepts Released connections. Last_Error reads only Current_Error and requires no descriptor.
->
-> — `0003-scope-current-error-to-directional-callbacks.md §Decision outcome, ADR-0003, abridged` · [Full text](../adr/0003-scope-current-error-to-directional-callbacks.md)
-
-If a slice is unclear or conflicts with code, read the linked original. Follow the source and avoid guessing.
+If a slice is incomplete or conflicts with the code, read the linked source in full and follow it.
 
 ## Data delta
 
 No DB changes.
 
-> **Current_Error** · Network.Errors.Optional_Error · New per-connection snapshot, initially No_Error. Only Deliver publishes and clears it through private connection operations.
-> For each directional closure, Take_Event copies the selected cause before any final descriptor release. Deliver publishes that value even in Released and passes its Is_Error discriminant as Error. The snapshot survives stream operations during the callback. On normal return Deliver clears it to No_Error. Publishing and clearing preserve the descriptor, State, Pending and both end causes (AC-02, AC-03, AC-04).
+> Input_End, Output_End · Network.Errors.Optional_Error · Independent causes, initially No_Error. A clean end also has No_Error.
+> For each pending directional closure, Take_Event copies the selected Optional_Error into a local value that survives descriptor release. Dispatch checks Is_Error before reading Value. For a failure, the affected connection listener receives Input_Failed or Output_Failed exactly once with the original kind and code. After that callback returns, the stream listener receives the matching closure with Error true. Clean closure delivers only the closure with Error false (AC-02–04).
 >
-> — `data-model.md §Entities, In-memory state, abridged` · [Full text](../data-model.md)
+> — `data-model.md §Entities, listener state, abridged` · [Full text](../data-model.md)
 
 ## API contract
 
-> **General callback parameter** · `Context.Input_Cause := Network.TCP.Last_Error (Stream);` · Copy of the input cause in Input_Closed · No_Error, including unrelated transports
-> **TCP.Stream'Class** · `Context.Output_Cause := Stream.Last_Error;` · Copy of the output cause in Output_Closed · No_Error
-> Both forms work for either direction without an event precondition. For example, a reset with code 104 yields `(Is_Error => True, Value => (Kind => Reset, Code => 104))`. Read Value only when Is_Error is True. No_Error has Is_Error False and no Value. Network.Errors defines the eight kinds and the code range 0 .. 2**31 - 1. Preserve the operating-system code. Library-detected errors carry zero.
+> Connection_Listener · Input_Failed (Network.Errors.Error) · Deliver (Reset, 104) once before failed Input_Closed. Skip on clean input.
+> Connection_Listener · Output_Failed (Network.Errors.Error) · Deliver (Other, 32) once before failed Output_Closed. Skip on clean output.
+> Stream_Listener · Input_Closed (Stream, Boolean) · False on clean input end, True after Input_Failed returns.
+> Stream_Listener · Output_Closed (Stream, Boolean) · False on clean output end, True after Output_Failed returns.
 >
-> — `public-api.md §TCP diagnostics, Ada contract, abridged` · [Full text](../contracts/public-api.md)
+> — `contracts/events.md §Established connection, callbacks, abridged` · [Full text](../contracts/events.md)
 
 ## Acceptance criteria
 
-### AC-04
+### AC-02
 
-> **Given** a failure belongs to one Stream and one direction
-> **When** an Application developer queries Last_Error on another healthy Stream or makes any valid query outside the queried Stream's failed closure callback
-> **Then** the result is No_Error. The query requires no event precondition and reveals no pending or previous cause.
+> **Given** one direction fails and the other closes cleanly, in either order
+> **When** the Manager reports the two outcomes
+> **Then** only the failed direction produces a diagnostic, exactly once through Input_Failed for input or Output_Failed for output. The Connection_Listener receives the original Error kind and operating-system code even after socket release. A copy remains valid after disconnection. Only the failed direction's closure carries Error set to true.
 >
-> — `spec.md §5, AC-04, verbatim` · [Full text](../spec.md)
+> For every failure, including those in AC-03, Input_Failed returns before Input_Closed for failed input, and Output_Failed returns before Output_Closed for failed output. This rule imposes no order between directions.
+>
+> — `spec.md §5, AC-02, verbatim` · [Full text](../spec.md)
+
+### AC-03
+
+> **Given** both directions are open
+> **When** one transport failure ends both
+> **Then** Input_Failed and Output_Failed each deliver the same original kind and code exactly once. Input_Closed and Output_Closed each carry Error set to true. If separate failures end the directions, each diagnostic carries its own cause.
+>
+> — `spec.md §5, AC-03, verbatim` · [Full text](../spec.md)
+
+### AC-10
+
+> **Given** clients and servers migrated to the three interfaces
+> **When** the Library maintainer builds examples and runs tests
+> **Then** examples build and tests pass without adapters. The transport exposes neither Last_Error nor Current_Error. No standalone Failed or Stopped callback is added.
+>
+> — `spec.md §5, AC-10, verbatim` · [Full text](../spec.md)
 
 ## Checklist
 
-- [x] Locate the relevant declarations and scenarios in `source/network-tcp.ads`, `source/network-tcp.adb`, `source/network-connections.ads`, `source/network-connections.adb`, `testsuite/compile/tcp_query/`.
-- [x] Add the guarded wrapper and overriding snapshot reader. Add private publish and clear operations with frame conditions covering Released and preserve the snapshot across stream operations.
-- [x] Check the edge case below and capture the result for review.
+- [ ] Inspect `source/network-tcp.ads`, `source/network-tcp.adb`, `source/network-connections.ads`, `source/network-connections.adb`, `testsuite/src/network-connection_tests.adb`, `testsuite/compile/tcp_query/`, `testsuite/compile/checks.gpr`, `testsuite/compile/check.sh`.
+- [ ] Derive Connection directly from Network.Streams.Stream. Remove the obsolete TCP view, the Last_Error overloads and callback state including Publish and Clear. Preserve Take_Event outputs, the data predicate and Linux contracts. Convert private tests to inspect selected event values. Retire the positive network-query fixture and its project and runner references.
+- [ ] Verify the outcome below and record any failing trace or compiler diagnostic.
 
 ## Edge cases
 
 | Case | Behaviour |
 |---|---|
-| Unrelated stream | Return No_Error without converting it. |
+| Descriptor already released | Take_Event returns the saved cause without a socket query. |
 
 ## Definition of Done
 
-- [x] A probe compiles both call forms and checks No_Error on fresh and non-TCP streams.
-- [x] Verify the quoted constraints and check touched Ada units for style and compiler warnings.
-- [x] Run `alr build` and `alr -C testsuite/ run`.
+- [ ] Connection tests pass after descriptor release and a source audit finds no diagnostic getter or Current_Error state.
+- [ ] Check the quoted constraints and compile touched units without new warnings.
+- [ ] Run at the shared gate `alr build && alr -C testsuite/ run && sh testsuite/compile/check.sh && alr -C examples/tcp_client build && alr -C examples/tcp_echo_server build`.

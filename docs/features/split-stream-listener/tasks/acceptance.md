@@ -1,128 +1,133 @@
 ---
-id: "T10"
-title: "Trace fresh factory products and serialized callbacks"
+id: "T24"
+title: "Exercise admission failures and fresh listener pairs"
 layer: "tests"
-deps: ["T5"]
-acs: ["AC-07", "AC-08"]
-dod: "Server_Scenarios and Test_Stress show Connected first, one terminal release per established peer and peak callback depth one."
+deps: ["T20"]
+acs: ["AC-07", "AC-07a", "AC-08"]
+dod: "Server_Scenarios and Test_Stress pass recovery and distinct-owner checks with peak depth one."
 files_hint: ["testsuite/src/server_scenarios.adb", "testsuite/src/test_stress.adb"]
-status: "done"
-blocks: ["T11"]
+status: "todo"
+blocks: ["T25"]
 owner: "TBD lead"
-estimate: "5h"
+estimate: "6h"
 context_budget: "M"
-step: "COMMIT"
+step: ""
 ---
 
-# T10 — Trace fresh factory products and serialized callbacks
+# T24 — Exercise admission failures and fresh listener pairs
 
 ## Place in the sequence
 
-- **Blocked by** T5 — Migrate the TCP client and echo server
-- **Blocks** T11 — Verify readiness after either half-close
-- **Wave** 5 · Shared files with T4, T11
+- **Blocked by** T20 — Publish a compilable listener migration in the README
+- **Blocks** T25 — Verify half-close and established shutdown for both origins
+- **Wave 7** Independent within this wave. T25 reuses the scenario files from T21 and T24.
 
 ## Why (user story)
 
 > **As an** Application developer
-> **I want** my server factory to supply a fresh Connection_Listener
-> **So that** I can initialize each accepted connection before processing stream events.
+> **I want** my Server_Listener to return a fresh Connection_Listener from Accepted and report acceptance errors through Accept_Failed
+> **So that** I can handle each incoming connection independently and keep listening after an acceptance error.
 >
 > — `spec.md §4, US-04, verbatim` · [Full text](../spec.md)
 
-Trace fresh factory products and serialized callbacks.
+Exercise socket acceptance failure, registration failure and capacity exhaustion separately.
 
 ## Inlined context
 
-> Separate the five stream events from the two connection events. Keep detailed diagnostics on each concrete transport stream. The owner accepts a source-breaking migration for clients and server factories (brief §7).
+> Accepted returns a Connection_Listener. Connected returns a Stream_Listener for either an outgoing or an accepted connection. The Manager keeps both objects alive through connection termination. The Connection_Listener receives transport diagnostics directly, even when the socket has already been released. This removes the need for Network.TCP.Last_Error and Current_Error.
 >
-> — `spec.md §1, Listener split, abridged` · [Full text](../spec.md)
+> — `spec.md §1, listener boundaries, abridged` · [Full text](../spec.md)
 
-> **Silver proof** · 0 newly unproved runtime checks in changed units · Compare individual findings against revision 2e71885 under identical proof settings, accounting for moved declarations.
-> **Callback serialization** · At most 1 active callback per Manager · Record peak callback depth across event processing and shutdown with multiple connections.
+> Callback serialization · At most 1 active callback per Manager · Record peak callback depth across event processing and shutdown with multiple connections.
 >
-> — `spec.md §6, Quality targets, abridged` · [Full text](../spec.md)
+> — `spec.md §6, quality targets, abridged` · [Full text](../spec.md)
 
-> **A second listener instantiation breaks type identity** · Medium · Share one instance across each protocol and its managers. Build the proof client and both examples. · Library maintainer
+> An established listener is freed before Disconnected returns or released twice · High · Trace object identities and finalization order for both origins, including shutdown after half-close. · Library maintainer
 >
-> — `sad.md §11, Risk mitigation, abridged` · [Full text](../sad.md)
+> — `sad.md §11, risk mitigation, abridged` · [Full text](../sad.md)
 
-> **Manager → Connection** · Keep a non-null typed listener in each occupied connection slot under ADR-0005. Deliver takes one event at a time.
+> Manager → Connection · Own the typed connection and stream listeners in the same slot under ADR-0008. Dispatch each directional cause under ADR-0007.
 >
-> — `sad.md §5, Boundary, abridged` · [Full text](../sad.md)
+> — `sad.md §5, boundary, abridged` · [Full text](../sad.md)
 
-> S->>C: Call Create_Listener for this connection
-> C-->>S: Transfer a fresh non-null Connection_Listener
-> S->>S: Store the listener in the connection slot
-> S->>C: Deliver Connected first with both directions open
-> Note over S,C: Stream events now follow the same rules as for an outgoing connection
-> Deliver each direction’s closure once as soon as due. Suppress Can_Read after Input_Closed and Can_Write after Output_Closed. The opposite open direction remains eligible for readiness. Reverse the directions for failed input. A failure affecting both open directions supplies the same original cause to each callback, with a clear between them. Closed follows both closures exactly once. A value saved in Context survives listener release.
+> The server keeps listening after either failure. Neither failure creates a listener or emits connection events. On success Accepted and Connected each run once. Accepted connections never receive Rejected.
+> Dispatch each directional closure once as soon as it is due. Suppress readiness on a closed direction. The open direction remains usable. Only after both closures does Closed run once, followed by Disconnected once. Both listeners remain alive through the final return.
 >
-> — `sad.md §6, Event delivery, abridged` · [Full text](../sad.md)
-
-> Declare Connected and Rejected as abstract primitives. Connected requires both directions open. Rejected receives Network.Errors.Error and no Stream. Keep Server_Listener and endpoint types in this package.
->
-> — `0002-define-connection-listeners-in-generic-managers.md §Decision outcome, ADR-0002, abridged` · [Full text](../adr/0002-define-connection-listeners-in-generic-managers.md)
+> — `sad.md §6, dispatch, abridged` · [Full text](../sad.md)
 
 > Choose option 2. Network.Generic_Listeners takes `type Context (<>) is limited private;`. Replace the formal type in Network.Generic_Managers with a formal package.
 >
-> — `0004-pass-the-listener-instance-to-managers.md §Decision outcome, ADR-0004, abridged` · [Full text](../adr/0004-pass-the-listener-instance-to-managers.md)
+> — `adr/0004-pass-the-listener-instance-to-managers.md §Decision outcome, ADR-0004, verbatim` · [Full text](../adr/0004-pass-the-listener-instance-to-managers.md)
 
-> Immediate failure leaves the caller's pointer intact. Successful transfer clears it. Preserve the access value when transitioning to Connected. On Rejected or Closed, complete the callback before releasing the slot and freeing the listener exactly once.
+> Choose option 1. Generic_Listeners supplies Stream_Listener and Context under ADR-0004. Generic_Managers defines independent Server_Listener and Connection_Listener interfaces. Connect consumes its owner only on success. Accepted supplies a fresh connection listener. Connected supplies a separate fresh stream listener before stream events. Rejected ends an unsuccessful outgoing attempt without creating a stream listener.
 >
-> — `0005-retain-typed-ownership-in-manager-slots.md §Decision outcome, ADR-0005, abridged` · [Full text](../adr/0005-retain-typed-ownership-in-manager-slots.md)
+> — `adr/0008-separate-listener-interfaces-and-own-two-objects-per-connection.md §Decision outcome, ADR-0008, verbatim` · [Full text](../adr/0008-separate-listener-interfaces-and-own-two-objects-per-connection.md)
 
-If a slice is unclear or conflicts with code, read the linked original. Follow the source and avoid guessing.
+If a slice is incomplete or conflicts with the code, read the linked source in full and follow it.
 
 ## Data delta
 
 No DB changes.
 
-> **Slot.Listener, Slot.Connection** · Connection_Listener_Access, Network.Connections.Connection · Connecting and Connected require a non-null owner of a Connection_Listener'Class object alongside its connection.
-> * **Incoming (AC-07).** Each successful acceptance transfers a fresh non-null listener from Create_Listener into its own connection slot. Connected runs first. The listening slot retains the factory.
-> Dispatch is serialized. Either direction can end first. Deliver its closure once without waiting for the other direction, suppress further readiness for that direction and keep the other usable. After both closures, dispatch Closed once and release the listener after it returns (AC-08, AC-08a).
+> Slot.Server, Slot.Socket · Server_Listener_Access, Network.Listening_Sockets.Socket · Listening requires a non-null factory and an open socket.
+> Stream listener owner · Access to Listeners.Stream_Listener'Class · Absent during setup. Connected returns a fresh non-null owner distinct from the connection listener. Both reside in the same slot.
+> **Incoming (AC-07–07a).** The listening slot retains its server listener. After Accepted, the new connection receives Connected first and never receives Rejected. A socket or capacity failure produces only Accept_Failed on the server listener. The server continues listening.
 >
-> — `data-model.md §Entities, In-memory state, abridged` · [Full text](../data-model.md)
+> — `data-model.md §Entities, listener state, abridged` · [Full text](../data-model.md)
 
 ## API contract
 
-> **Server_Listener** · Create_Listener (IPv4_Octets, Port_Number, out Connection_Listener_Access) · Each accepted peer gets a fresh non-null owner. The Manager stores it separately from the factory.
-> **Connection_Listener** · Connected (Stream) · First event after acceptance or outgoing establishment. Both directions are open.
+> Server_Listener · Accepted (IPv4_Octets, Port_Number, out Connection_Listener_Access) · After registration, peer [192, 0, 2, 2] on port 50000 gets a fresh non-null connection owner.
+> Server_Listener · Accept_Failed (Network.Errors.Error) · Forward the acceptance or registration error, or (Resources_Exhausted, 0) for full capacity. Skip Accepted and all connection events. Keep listening.
+> Connection_Listener · Connected (Stream, out Stream_Listener_Access) · On either path, the first callback runs once with both directions open. Transfer a separate fresh non-null stream owner before any stream event.
 >
-> — `events.md §Setup, Ada contract, abridged` · [Full text](../contracts/events.md)
+> — `contracts/events.md §Admission and setup, callbacks, abridged` · [Full text](../contracts/events.md)
+
+> Stream_Listener · Closed · Last stream event, once after both closures.
+> Connection_Listener · Disconnected · Last connection event, once after Closed returns.
+>
+> — `contracts/events.md §Established connection, callbacks, abridged` · [Full text](../contracts/events.md)
 
 ## Acceptance criteria
 
 ### AC-07
 
-> **Given** a server accepts a connection
-> **When** its factory transfers a fresh Connection_Listener to the Manager
-> **Then** Connected is the first event for that listener, with both directions open.
+> **Given** a server accepts a connection with capacity available
+> **When** the Manager calls Accepted once with the peer address, port and Context
+> **Then** Accepted returns a fresh non-null Connection_Listener to the Manager. Its first event is Connected, exactly once with both directions open. Connected returns a fresh non-null Stream_Listener before any stream event. The accepted connection never receives Rejected.
 >
 > — `spec.md §5, AC-07, verbatim` · [Full text](../spec.md)
 
+### AC-07a
+
+> **Given** an active server
+> **When** acceptance fails or connection capacity is exhausted
+> **Then** the Server_Listener receives Accept_Failed with the transport error and code or the capacity error, respectively. No Accepted or connection event occurs for that attempt. The server keeps listening.
+>
+> — `spec.md §5, AC-07a, verbatim` · [Full text](../spec.md)
+
 ### AC-08
 
-> **Given** an outgoing or accepted connection has received Connected
+> **Given** Connected has returned a Stream_Listener for an outgoing or accepted connection
 > **When** both directions finish
-> **Then** each direction receives its closure event once. Closed follows both exactly once as the final event, before the Manager releases the listener.
+> **Then** each direction receives its closure event once. Closed follows both exactly once as the last stream event. After Closed returns, the Manager calls Disconnected exactly once as the last connection event. The Manager retains both listeners until Disconnected returns, then releases the Stream_Listener first and the Connection_Listener second, each exactly once.
 >
 > — `spec.md §5, AC-08, verbatim` · [Full text](../spec.md)
 
 ## Checklist
 
-- [x] Locate the relevant declarations and scenarios in `testsuite/src/server_scenarios.adb`, `testsuite/src/test_stress.adb`.
-- [x] Accept two peers and track distinct handlers through Closed. Count entry and exit in shared Context across Process_Events and Shutdown with pending and established clients.
-- [x] Check the edge case below and capture the result for review.
+- [ ] Inspect `testsuite/src/server_scenarios.adb`, `testsuite/src/test_stress.adb`.
+- [ ] Exercise socket acceptance failure, registration failure and capacity exhaustion separately. Recover capacity and admit another peer. Record address, port, Context, owner identities, callback depth and finalization order across concurrent sessions.
+- [ ] Verify the outcome below and record any failing trace or compiler diagnostic.
 
 ## Edge cases
 
 | Case | Behaviour |
 |---|---|
-| Second peer arrives | Retain the factory and initialize the new peer before readiness. |
+| Capacity full | Only Accept_Failed receives Resources_Exhausted with code 0. |
 
 ## Definition of Done
 
-- [x] Server_Scenarios and Test_Stress show Connected first, one terminal release per established peer and peak callback depth one.
-- [x] Verify the quoted constraints and check touched Ada units for style and compiler warnings.
-- [x] Run `alr build` and `alr -C testsuite/ run`.
+- [ ] Server_Scenarios and Test_Stress pass recovery and distinct-owner checks with peak depth one.
+- [ ] Check the quoted constraints and compile touched units without new warnings.
+- [ ] Run `alr build && alr -C testsuite/ run`.

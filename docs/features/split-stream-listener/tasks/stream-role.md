@@ -1,85 +1,86 @@
 ---
-id: "T1"
-title: "Define the five stream events and compile a protocol extension"
-layer: "ports"
+id: "T14"
+title: "Check the five stream primitives in isolation"
+layer: "tests"
 deps: []
-acs: ["AC-01"]
-dod: "The stream_role fixture compiles with five overrides and no setup or error dependency."
-files_hint: ["source/network-generic_listeners.ads", "testsuite/compile/stream_role/"]
-status: "done"
-blocks: ["T3"]
+acs: ["AC-01", "AC-09"]
+dod: "The protocol.ads compile check accepts the extension without transport types and each omission fails on the intended override."
+files_hint: ["testsuite/compile/stream_role/"]
+status: "todo"
+blocks: ["T19"]
 owner: "TBD lead"
-estimate: "4h"
+estimate: "2h"
 context_budget: "M"
-step: "COMMIT"
+step: ""
 ---
 
-# T1 — Define the five stream events and compile a protocol extension
+# T14 — Check the five stream primitives in isolation
 
 ## Place in the sequence
 
-- **Blocked by** —
-- **Blocks** T3 — Transfer typed listeners and scope diagnostics in Deliver
-- **Wave** 1 · Own lane
+- **Blocked by** None
+- **Blocks** T19 — Check twelve required callbacks and three typed boundaries
+- **Wave 1** Independent within this wave.
 
 ## Why (user story)
 
 > **As an** Application developer
 > **I want** to implement a Stream_Listener with only readiness and closure events
-> **So that** a protocol can extend it without transport dependencies.
+> **So that** a protocol can process bytes without transport dependencies.
 >
 > — `spec.md §4, US-01, verbatim` · [Full text](../spec.md)
 
-Define the five stream events and compile a protocol extension.
+Keep the existing Message extension and add five negative fixtures, each omitting a different stream primitive.
 
 ## Inlined context
 
-> Separate the five stream events from the two connection events. Keep detailed diagnostics on each concrete transport stream. The owner accepts a source-breaking migration for clients and server factories (brief §7).
+> The revised public contract supersedes the inheritance and diagnostic lookup decisions in the idea brief and resolves its §8 question. Server_Listener, Connection_Listener and Stream_Listener are independent interfaces. None inherits from another.
 >
-> — `spec.md §1, Listener split, abridged` · [Full text](../spec.md)
+> — `spec.md §1, listener boundaries, abridged` · [Full text](../spec.md)
 
-> **Silver proof** · 0 newly unproved runtime checks in changed units · Compare individual findings against revision 2e71885 under identical proof settings, accounting for moved declarations.
+> Callback serialization · At most 1 active callback per Manager · Record peak callback depth across event processing and shutdown with multiple connections.
 >
-> — `spec.md §6, Quality targets, abridged` · [Full text](../spec.md)
+> — `spec.md §6, quality targets, abridged` · [Full text](../spec.md)
 
-> **A second listener instantiation breaks type identity** · Medium · Share one instance across each protocol and its managers. Build the proof client and both examples. · Library maintainer
+> Separate Generic_Listeners instances produce incompatible types · Medium · Share the instance between the protocol and its managers. Compile both examples and the proof client. · Library maintainer
 >
-> — `sad.md §11, Risk mitigation, abridged` · [Full text](../sad.md)
+> — `sad.md §11, risk mitigation, abridged` · [Full text](../sad.md)
 
-> **Generic_Listeners → Streams** · Define readiness and closure contracts using only the general Stream and Context.
+> Generic_Listeners → Streams · Declare readiness and closure operations using the general Stream and Context.
 >
-> — `sad.md §5, Boundary, abridged` · [Full text](../sad.md)
+> — `sad.md §5, boundary, abridged` · [Full text](../sad.md)
 
-> The client implements the five Stream_Listener callbacks. The service delivers them one at a time. Only the two directional closures carry a Boolean Error flag. This example shows two clean closures.
+> Both origins enter this flow after Connected returns. The example shows failed input first. Either direction can end first. A clean direction skips its diagnostic. Each closure flag reflects only that direction.
 >
-> — `sad.md §6, Event delivery, abridged` · [Full text](../sad.md)
-
-> Choose option 4. Network.Generic_Listeners depends only on Network.Streams. Its limited interface Stream_Listener declares abstract Can_Read, Can_Write, Input_Closed, Output_Closed and Closed. Only the directional closures take Boolean Error. Closed takes only Self and Context.
->
-> — `0002-define-connection-listeners-in-generic-managers.md §Decision outcome, ADR-0002, abridged` · [Full text](../adr/0002-define-connection-listeners-in-generic-managers.md)
+> — `sad.md §6, dispatch, abridged` · [Full text](../sad.md)
 
 > Choose option 2. Network.Generic_Listeners takes `type Context (<>) is limited private;`. Replace the formal type in Network.Generic_Managers with a formal package.
 >
-> — `0004-pass-the-listener-instance-to-managers.md §Decision outcome, ADR-0004, abridged` · [Full text](../adr/0004-pass-the-listener-instance-to-managers.md)
+> — `adr/0004-pass-the-listener-instance-to-managers.md §Decision outcome, ADR-0004, verbatim` · [Full text](../adr/0004-pass-the-listener-instance-to-managers.md)
 
-If a slice is unclear or conflicts with code, read the linked original. Follow the source and avoid guessing.
+> Choose option 1. Generic_Listeners supplies Stream_Listener and Context under ADR-0004. Generic_Managers defines independent Server_Listener and Connection_Listener interfaces. Connect consumes its owner only on success. Accepted supplies a fresh connection listener. Connected supplies a separate fresh stream listener before stream events. Rejected ends an unsuccessful outgoing attempt without creating a stream listener.
+>
+> — `adr/0008-separate-listener-interfaces-and-own-two-objects-per-connection.md §Decision outcome, ADR-0008, verbatim` · [Full text](../adr/0008-separate-listener-interfaces-and-own-two-objects-per-connection.md)
+
+If a slice is incomplete or conflicts with the code, read the linked source in full and follow it.
 
 ## Data delta
 
 No DB changes.
 
-> The application instantiates Network.Generic_Listeners with a limited private Context of unknown discriminants. Network.Generic_Managers takes that instance as Listeners. All callbacks share Listeners.Context through an in out parameter. The Manager borrows it during dispatch.
-> **Stream_Listener.Can_Read, Can_Write** · Network.Streams.Stream'Class, with the corresponding direction open
-> **Stream_Listener.Input_Closed, Output_Closed** · Same stream view with the corresponding direction closed, plus Boolean Error
-> **Stream_Listener.Closed** · None
+> Stream_Listener · Can_Read and Can_Write receive Network.Streams.Stream'Class with the relevant direction open. Input_Closed and Output_Closed receive the stream with that direction closed and a Boolean Error flag. Closed takes no additional data.
 >
-> — `data-model.md §Entities, In-memory state, abridged` · [Full text](../data-model.md)
+> — `data-model.md §Entities, listener state, abridged` · [Full text](../data-model.md)
 
 ## API contract
 
-> A protocol can extend this limited interface with its own primitives. It needs no dependency on Network.Errors.
+> Stream_Listener · Can_Read (Stream) · Input ready, even after output ends. Stop at Input_Closed.
+> Stream_Listener · Can_Write (Stream) · Output ready, even after input ends. Stop at Output_Closed.
+> Stream_Listener · Input_Closed (Stream, Boolean) · False on clean input end, True after Input_Failed returns.
+> Stream_Listener · Output_Closed (Stream, Boolean) · False on clean output end, True after Output_Failed returns.
+> Stream_Listener · Closed · Last stream event, once after both closures.
 >
-> — `public-api.md §Stream role, Ada contract, abridged` · [Full text](../contracts/public-api.md)
+> — `contracts/events.md §Established connection, callbacks, abridged` · [Full text](../contracts/events.md)
 
 ## Acceptance criteria
 
@@ -91,20 +92,28 @@ No DB changes.
 >
 > — `spec.md §5, AC-01, verbatim` · [Full text](../spec.md)
 
+### AC-09
+
+> **Given** three independent interfaces with no inheritance between them
+> **When** the Library maintainer compiles a minimal implementation of each
+> **Then** Server_Listener requires only Accepted and Accept_Failed. Connection_Listener requires only Connected, Rejected, Input_Failed, Output_Failed and Disconnected. Stream_Listener requires only the five callbacks in AC-01. Omitting any required callback prevents a concrete implementation from compiling. A stream-only listener cannot satisfy Connect or the result of Accepted, and a connection-only listener cannot satisfy the result of Connected.
+>
+> — `spec.md §5, AC-09, verbatim` · [Full text](../spec.md)
+
 ## Checklist
 
-- [x] Locate the relevant declarations and scenarios in `source/network-generic_listeners.ads`, `testsuite/compile/stream_role/`.
-- [x] Declare the limited generic interface with class-wide direction checks and Global contracts. Compile a concrete extension with an extra protocol primitive using only Streams and Generic_Listeners.
-- [x] Check the edge case below and capture the result for review.
+- [ ] Inspect `testsuite/compile/stream_role/`.
+- [ ] Keep the existing Message extension and add five negative fixtures, each omitting a different stream primitive. Mark the expected diagnostic line in each fixture and compile each separately with -f -c -u. Compile it with only Generic_Listeners and Streams as network dependencies. Preserve the existing public stream profiles.
+- [ ] Verify the outcome below and record any failing trace or compiler diagnostic.
 
 ## Edge cases
 
 | Case | Behaviour |
 |---|---|
-| Direction already closed | Require closure for its end callback and openness for readiness. |
+| A stream override is missing | The compiler names the missing primitive. |
 
 ## Definition of Done
 
-- [x] The stream_role fixture compiles with five overrides and no setup or error dependency.
-- [x] Verify the quoted constraints and check touched Ada units for style and compiler warnings.
-- [x] Run `alr build` and `alr -C testsuite/ run`.
+- [ ] The protocol.ads compile check accepts the extension without transport types and each omission fails on the intended override.
+- [ ] Check the quoted constraints and compile touched units without new warnings.
+- [ ] Run `alr exec -- gprbuild -q -P testsuite/compile/checks.gpr -c protocol.ads`.

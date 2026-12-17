@@ -4,74 +4,74 @@
 
 ## Goal
 
-Let protocols implement five stream events independently of connection setup. Preserve ownership and event order while making the original TCP failure available throughout each failed closure.
+Keep the five stream callbacks independent of transport details. Give each established connection two distinct listeners and deliver failures to the connection listener before the corresponding stream closure.
 
 ## Scope
 
-- Include the Ada library, proof instance, examples, tests and README.
-- Exclude compatibility adapters, new protocols and persistent diagnostic history.
+- Include Manager dispatch, connection state, the proof instance, both examples, test clients and the README.
+- Exclude new protocols, compatibility adapters, diagnostic history and standalone Failed or Stopped callbacks.
 
 ## Task map
 
-T1 and T2 can start together. T3 through T5 share one compilation gate and commit. After T5, independent test and documentation work can proceed in parallel. T11 waits for both scenario files.
+T14 can run alongside T15. T15–T20 share the Manager contract and one compilation gate. Run T21–T24 in parallel after migration. T25 extends the scenarios from T21 and T24.
 
 ```mermaid
 flowchart TD
-    T1["T1 stream-role"]
-    T2["T2 tcp-query"]
-    T3["T3 manager-dispatch"]
-    T4["T4 test-consumers"]
-    T5["T5 examples"]
-    T6["T6 role-checks"]
-    T7["T7 diagnostic-orders"]
-    T8["T8 isolation"]
-    T9["T9 startup"]
-    T10["T10 acceptance"]
-    T11["T11 half-close"]
-    T12["T12 migration-guide"]
-    T13["T13 proof-review"]
-    T1 --> T3
-    T2 --> T3
-    T3 --> T4
-    T4 --> T5
-    T5 --> T6
-    T5 --> T7
-    T5 --> T8
-    T5 --> T9
-    T5 --> T10
-    T7 --> T11
-    T10 --> T11
-    T5 --> T12
-    T6 --> T13
-    T8 --> T13
-    T9 --> T13
-    T11 --> T13
-    T12 --> T13
+    T14["T14 stream-role"]
+    T15["T15 manager-dispatch"]
+    T16["T16 tcp-query"]
+    T17["T17 test-consumers"]
+    T18["T18 examples"]
+    T19["T19 role-checks"]
+    T20["T20 migration-guide"]
+    T21["T21 diagnostic-orders"]
+    T22["T22 isolation"]
+    T23["T23 startup"]
+    T24["T24 acceptance"]
+    T25["T25 half-close"]
+    T26["T26 proof-review"]
+    T15 --> T16
+    T16 --> T17
+    T17 --> T18
+    T18 --> T19
+    T14 --> T19
+    T19 --> T20
+    T20 --> T21
+    T20 --> T22
+    T20 --> T23
+    T20 --> T24
+    T21 --> T25
+    T24 --> T25
+    T22 --> T26
+    T23 --> T26
+    T25 --> T26
 ```
 
 ## Tasks
 
 [Tracker](tracker.md) · [Machine contract](../tasks.json)
 
-| # | Task | Layer | Blocked by | DoD (short) |
+T1–T12 completed the earlier design. T13 reached a blocked Silver gate at ecababc because GNATprove 16.2 could not analyze inherited interfaces. The earlier plan at `04b6a53` is available through Git history. T14–T26 track the revised contract. T26 must repeat the comparison before release.
+
+| # | Task | Layer | Blocked by | Definition of Done |
 |---|---|---|---|---|
-| T1 | [Define the five stream events and compile a protocol extension](stream-role.md) | ports | — | The stream_role fixture compiles with five overrides and no setup or error dependency. |
-| T2 | [Implement both TCP diagnostic views on Connection](tcp-query.md) | domain | — | A probe compiles both call forms and checks No_Error on fresh and non-TCP streams. |
-| T3 | [Transfer typed listeners and scope diagnostics in Deliver](manager-dispatch.md) | app | T1, T2 | The proof instance builds and the migrated manager, failure and closure suites pass. |
-| T4 | [Migrate the runtime suite to shared listener instances](test-consumers.md) | wiring | T3 | The migrated testsuite passes including end-to-end and stress scenarios. |
-| T5 | [Migrate the TCP client and echo server](examples.md) | wiring | T4 | Both alr -C examples/tcp_client build and alr -C examples/tcp_echo_server build pass without adapters. |
-| T6 | [Check both ownership boundaries at compile time](role-checks.md) | tests | T5 | The connection_role harness accepts a complete handler and rejects two stream-only uses and both incomplete handlers. |
-| T7 | [Exercise independent failures through descriptor release](diagnostic-orders.md) | tests | T5 | Test_Closes passes all four order cases with matching flags, saved copies and clean No_Error results. |
-| T8 | [Verify shared causes and isolation across streams and reuse](isolation.md) | tests | T5 | Test_Failures and Network.Connection_Tests confirm two identical causes and zero leaks to the control or reused slot. |
-| T9 | [Trace outgoing transfer, rejection and pending shutdown](startup.md) | tests | T5 | Test_Managers confirms ownership and exact event counts for all four startup paths. |
-| T10 | [Trace fresh factory products and serialized callbacks](acceptance.md) | tests | T5 | Server_Scenarios and Test_Stress show Connected first, one terminal release per established peer and peak callback depth one. |
-| T11 | [Verify readiness after either half-close](half-close.md) | tests | T7, T10 | Test_Closes and Server_Scenarios pass both orders with immediate closure and one final Closed before release. |
-| T12 | [Document and compile the migration examples](migration-guide.md) | docs | T5 | README snippets compile against the library and every baseline consumer has a migrated counterpart. |
-| T13 | [Verify Silver proof and record the security review](proof-review.md) | tests | T6, T8, T9, T11, T12 | Silver comparison shows zero new unproved runtime checks and the full suite, role fixtures, example builds and security review pass. |
+| T14 | [Check the five stream primitives in isolation](stream-role.md) | tests | — | The protocol.ads compile check accepts the extension without transport types and each omission fails on the intended override. |
+| T15 | [Separate the listener interfaces and dispatch to two owners](manager-dispatch.md) | app | — | The library and proof instance compile and the migrated suite observes Closed before Disconnected with ordered finalization. |
+| T16 | [Remove TCP diagnostic views and retain event causes](tcp-query.md) | domain | T15 | Connection tests pass after descriptor release and a source audit finds no diagnostic getter or Current_Error state. |
+| T17 | [Split runtime test listeners and record callback identities](test-consumers.md) | wiring | T16 | The migrated runtime suite passes with separate listener identities and no legacy factory or getter calls. |
+| T18 | [Migrate the TCP client and echo server to separate objects](examples.md) | wiring | T17 | Both alr -C examples/tcp_client build and alr -C examples/tcp_echo_server build pass without adapters. |
+| T19 | [Check twelve required callbacks and three typed boundaries](role-checks.md) | tests | T18, T14 | The compile harness accepts all three roles and confirms all twelve missing overrides and three wrong-role errors. |
+| T20 | [Publish a compilable listener migration in the README](migration-guide.md) | docs | T19 | testsuite/compile/check.sh compiles the extracted migration.adb and passes its positive and negative fixtures. |
+| T21 | [Trace both diagnostic orders through socket release](diagnostic-orders.md) | tests | T20 | Test_Closes passes both direction orders and compares original kind and code after disconnection. |
+| T22 | [Check shared causes and isolation across slot reuse](isolation.md) | tests | T20 | Test_Failures and the private connection tests pass shared-cause, interleaving and clean reuse checks. |
+| T23 | [Trace outgoing ownership and pending cancellation](startup.md) | tests | T20 | Test_Managers passes retained-owner, successful transfer, refusal and pending shutdown traces with peak depth one. |
+| T24 | [Exercise admission failures and fresh listener pairs](acceptance.md) | tests | T20 | Server_Scenarios and Test_Stress pass recovery and distinct-owner checks with peak depth one. |
+| T25 | [Verify half-close and established shutdown for both origins](half-close.md) | tests | T21, T24 | Test_Closes and Server_Scenarios pass both half-close orders and outstanding-only shutdown traces at depth one. |
+| T26 | [Repeat Silver analysis and review ownership and isolation](proof-review.md) | tests | T22, T23, T25 | GNATprove completes with zero newly unproved runtime checks and the verification report records passing builds, fixtures, runtime suite and security review. |
 
 ## Risks / Hard rules
 
-Share one listener instance per protocol. Use prefixed dispatch for typed TCP views and guard conversions. Keep callbacks serialized per Manager. Clear each diagnostic before the next event, including after descriptor release. Review ownership and isolation across slot reuse. Compare Silver findings individually against 2e71885.
-
-— `spec.md §6, quality targets, abridged` · [Full text](../spec.md)
-— `sad.md §11, risk mitigations, abridged` · [Full text](../sad.md)
+- Keep one active callback per Manager at most. Call Shutdown only outside its callbacks.
+- Keep causes isolated after descriptor release and slot reuse. Guard Optional_Error.Value with Is_Error.
+- Retain both owners through Disconnected, then release the stream first.
+- Require a security review and complete Silver analysis with zero new unproved runtime checks against 2e71885.
