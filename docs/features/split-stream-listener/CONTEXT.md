@@ -1,13 +1,12 @@
 ---
 status: Living
-updated_at: "2026-12-16"
+updated_at: "2026-12-17"
 ---
 
 # Domain Context — split-stream-listener
 
 ## Glossary
 
-- Connection_Listener — a Stream_Listener that additionally receives Connected on establishment and Rejected on an unsuccessful outgoing attempt.
-- Last_Error — a concrete transport stream's report of the current failed direction's cause during its closure callback, with no error reported during any other valid query.
-- Optional_Error — the current transport's choice between No_Error and a failure carrying an Error kind and the original operating-system code.
-- Stream_Listener — a Listener for Can_Read, Can_Write, Input_Closed, Output_Closed and Closed that requires no connection events or transport diagnostics.
+- Connection_Listener — an independent Listener for one outgoing attempt or accepted connection. Connected supplies its Stream_Listener. Rejected reports an unsuccessful outgoing attempt. Input_Failed and Output_Failed carry directional transport diagnostics. Disconnected signals the end of an established connection.
+- Server_Listener — an independent Listener for a listening server. Accepted supplies a Connection_Listener for one incoming connection. Accept_Failed reports an acceptance error.
+- Stream_Listener — an independent Listener for Can_Read, Can_Write, Input_Closed, Output_Closed and Closed. Each directional closure carries a Boolean error flag. The Stream_Listener receives no transport diagnostics.
