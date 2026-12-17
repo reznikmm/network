@@ -1,15 +1,15 @@
 ---
-status: Accepted
+status: Superseded by 0007
 owner: "Max Reznik"
 reviewers: []
-updated_at: "2026-12-16"
+updated_at: "2026-12-17"
 feature_size: "M"
 ticket: "split-stream-listener"
 ---
 
 # 0003 — Scope Current_Error to directional callbacks
 
-- **Status:** Accepted
+- **Status:** Superseded by 0007
 - **Date:** 2026-12-16
 - **Deciders:** Feature owner and architect
 
