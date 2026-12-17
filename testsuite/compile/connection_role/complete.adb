@@ -1,4 +1,15 @@
+with Protocol;
+
 package body Complete is
+   overriding procedure Connected
+     (Self : in out Client;
+      Stream : in out Network.Streams.Stream'Class;
+      Context : in out Roles.State;
+      Listener : out Roles.Managers.Stream_Listener_Access) is
+   begin
+      Listener := new Protocol.Handler;
+   end Connected;
+
    procedure Start (Manager : in out Roles.Managers.Open_Manager) is
       Listener : Roles.Managers.Connection_Listener_Access := new Client;
       Error : Network.Errors.Optional_Error;
@@ -9,7 +20,7 @@ package body Complete is
       end if;
    end Start;
 
-   overriding procedure Create_Listener
+   overriding procedure Accepted
      (Self : in out Server;
       Remote_Address : Roles.Managers.IPv4_Octets;
       Remote_Port : Roles.Managers.Port_Number;
@@ -17,5 +28,5 @@ package body Complete is
       Listener : out Roles.Managers.Connection_Listener_Access) is
    begin
       Listener := new Client;
-   end Create_Listener;
+   end Accepted;
 end Complete;

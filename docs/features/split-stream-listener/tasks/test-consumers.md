@@ -6,12 +6,12 @@ deps: ["T16"]
 acs: ["AC-06", "AC-07", "AC-08", "AC-10"]
 dod: "The migrated runtime suite passes with separate listener identities and no legacy factory or getter calls."
 files_hint: ["source/network-generic_managers.ads", "testsuite/src/example_clients.ads", "testsuite/src/example_clients.adb", "testsuite/src/server_scenarios.adb", "testsuite/src/test_managers.adb", "testsuite/src/test_closes.adb", "testsuite/src/test_failures.adb", "testsuite/src/test_stress.adb"]
-status: "todo"
+status: "done"
 blocks: ["T18"]
 owner: "TBD lead"
 estimate: "8h"
 context_budget: "L"   # justified: Shared test listeners and their concrete overrides must compile together.
-step: ""
+step: "COMMIT"
 ---
 
 # T17 — Split runtime test listeners and record callback identities

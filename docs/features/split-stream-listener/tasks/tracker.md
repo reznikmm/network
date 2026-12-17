@@ -9,12 +9,12 @@
 | # | Task | Layer | Owner | Estimate | Blocked by | Status | Step |
 |---|---|---|---|---|---|---|---|
 | T14 | [Check the five stream primitives in isolation](stream-role.md) | tests | TBD lead | 2h | — | done | COMMIT |
-| T15 | [Separate the listener interfaces and dispatch to two owners](manager-dispatch.md) | app | TBD lead | 8h | — | todo | — |
-| T16 | [Remove TCP diagnostic views and retain event causes](tcp-query.md) | domain | TBD lead | 5h | T15 | todo | — |
-| T17 | [Split runtime test listeners and record callback identities](test-consumers.md) | wiring | TBD lead | 8h | T16 | todo | — |
-| T18 | [Migrate the TCP client and echo server to separate objects](examples.md) | wiring | TBD lead | 5h | T17 | todo | — |
-| T19 | [Check twelve required callbacks and three typed boundaries](role-checks.md) | tests | TBD lead | 6h | T18, T14 | todo | — |
-| T20 | [Publish a compilable listener migration in the README](migration-guide.md) | docs | TBD lead | 4h | T19 | todo | — |
+| T15 | [Separate the listener interfaces and dispatch to two owners](manager-dispatch.md) | app | TBD lead | 8h | — | done | COMMIT |
+| T16 | [Remove TCP diagnostic views and retain event causes](tcp-query.md) | domain | TBD lead | 5h | T15 | done | COMMIT |
+| T17 | [Split runtime test listeners and record callback identities](test-consumers.md) | wiring | TBD lead | 8h | T16 | done | COMMIT |
+| T18 | [Migrate the TCP client and echo server to separate objects](examples.md) | wiring | TBD lead | 5h | T17 | done | COMMIT |
+| T19 | [Check twelve required callbacks and three typed boundaries](role-checks.md) | tests | TBD lead | 6h | T18, T14 | done | COMMIT |
+| T20 | [Publish a compilable listener migration in the README](migration-guide.md) | docs | TBD lead | 4h | T19 | done | COMMIT |
 | T21 | [Trace both diagnostic orders through socket release](diagnostic-orders.md) | tests | TBD lead | 5h | T20 | todo | — |
 | T22 | [Check shared causes and isolation across slot reuse](isolation.md) | tests | TBD lead | 5h | T20 | todo | — |
 | T23 | [Trace outgoing ownership and pending cancellation](startup.md) | tests | TBD lead | 5h | T20 | todo | — |

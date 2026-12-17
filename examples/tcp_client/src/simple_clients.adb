@@ -2,8 +2,6 @@
 --
 --  SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
-with Network.TCP;
-
 package body Simple_Clients
   with SPARK_Mode
 is
@@ -18,7 +16,7 @@ is
 
    overriding
    procedure Can_Read
-     (Self    : in out Simple_Listener;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Context : in out Client_Context)
    is
@@ -53,7 +51,7 @@ is
 
    overriding
    procedure Can_Write
-     (Self    : in out Simple_Listener;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Context : in out Client_Context)
    is
@@ -84,7 +82,7 @@ is
 
    overriding
    procedure Closed
-     (Self : in out Simple_Listener; Context : in out Client_Context)
+     (Self : in out Stream_Handler; Context : in out Client_Context)
    is
       pragma Unreferenced (Self);
 
@@ -98,15 +96,35 @@ is
 
    overriding
    procedure Connected
-     (Self    : in out Simple_Listener;
-      Stream  : in out Network.Streams.Stream'Class;
-      Context : in out Client_Context)
+     (Self     : in out Simple_Listener;
+      Stream   : in out Network.Streams.Stream'Class;
+      Context  : in out Client_Context;
+      Listener : out Managers.Stream_Listener_Access)
    is
       pragma Unreferenced (Self, Stream);
 
    begin
+      Listener := new Stream_Handler;
       Context.Connected := True;
    end Connected;
+
+   overriding
+   procedure Input_Failed
+     (Self    : in out Simple_Listener;
+      Error   : Network.Errors.Error;
+      Context : in out Client_Context) is
+   begin
+      Remember (Context, (True, Error));
+   end Input_Failed;
+
+   overriding
+   procedure Output_Failed
+     (Self    : in out Simple_Listener;
+      Error   : Network.Errors.Error;
+      Context : in out Client_Context) is
+   begin
+      Remember (Context, (True, Error));
+   end Output_Failed;
 
    ------------------
    -- Input_Closed --
@@ -114,7 +132,7 @@ is
 
    overriding
    procedure Input_Closed
-     (Self    : in out Simple_Listener;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Error   : Boolean;
       Context : in out Client_Context)
@@ -122,8 +140,6 @@ is
       pragma Unreferenced (Self);
 
    begin
-      Remember (Context, Network.TCP.Last_Error (Stream));
-
       if Error then
          Stream.Close;
       end if;
@@ -135,7 +151,7 @@ is
 
    overriding
    procedure Output_Closed
-     (Self    : in out Simple_Listener;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Error   : Boolean;
       Context : in out Client_Context)
@@ -143,9 +159,7 @@ is
       pragma Unreferenced (Self);
 
    begin
-      if Error then
-         Remember (Context, Network.TCP.Last_Error (Stream));
-      end if;
+      pragma Assert (not Error or else Context.Error.Is_Error);
    end Output_Closed;
 
    --------------

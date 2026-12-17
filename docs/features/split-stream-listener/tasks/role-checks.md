@@ -6,12 +6,12 @@ deps: ["T18", "T14"]
 acs: ["AC-01", "AC-09", "AC-10"]
 dod: "The compile harness accepts all three roles and confirms all twelve missing overrides and three wrong-role errors."
 files_hint: ["source/network-generic_managers.ads", "testsuite/compile/connection_role/", "testsuite/compile/check.sh"]
-status: "todo"
+status: "done"
 blocks: ["T20"]
 owner: "TBD lead"
 estimate: "6h"
 context_budget: "M"
-step: ""
+step: "COMMIT"
 ---
 
 # T19 — Check twelve required callbacks and three typed boundaries

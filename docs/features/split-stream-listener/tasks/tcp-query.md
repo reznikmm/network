@@ -6,12 +6,12 @@ deps: ["T15"]
 acs: ["AC-02", "AC-03", "AC-10"]
 dod: "Connection tests pass after descriptor release and a source audit finds no diagnostic getter or Current_Error state."
 files_hint: ["source/network-generic_managers.ads", "source/network-tcp.ads", "source/network-tcp.adb", "source/network-connections.ads", "source/network-connections.adb", "testsuite/src/network-connection_tests.adb", "testsuite/compile/tcp_query/", "testsuite/compile/checks.gpr", "testsuite/compile/check.sh"]
-status: "todo"
+status: "done"
 blocks: ["T17"]
 owner: "TBD lead"
 estimate: "5h"
 context_budget: "L"   # justified: The event producer and obsolete query fixtures must change together.
-step: ""
+step: "COMMIT"
 ---
 
 # T16 — Remove TCP diagnostic views and retain event causes

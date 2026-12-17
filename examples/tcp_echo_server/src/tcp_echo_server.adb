@@ -29,17 +29,35 @@ procedure Tcp_Echo_Server with SPARK_Mode, No_Return is
 
       Capacity : constant := 16_384;
 
-      type Handler is new Managers.Connection_Listener with record
+      type Handler is new Managers.Connection_Listener with null record;
+
+      type Stream_Handler is new Listeners.Stream_Listener with record
          Data  : Stream_Element_Array (1 .. Capacity) := [others => 0];
          First : Stream_Element_Offset range 1 .. Capacity + 1 := 1;
          Last  : Stream_Element_Offset range 0 .. Capacity := 0;
       end record;
 
       overriding
-      procedure Connected
+      procedure Input_Failed
         (Self    : in out Handler;
-         Stream  : in out Network.Streams.Stream'Class;
+         Error   : Network.Errors.Error;
          Context : in out State);
+
+      overriding
+      procedure Output_Failed
+        (Self    : in out Handler;
+         Error   : Network.Errors.Error;
+         Context : in out State);
+
+      overriding
+      procedure Disconnected (Self : in out Handler; Context : in out State);
+
+      overriding
+      procedure Connected
+        (Self     : in out Handler;
+         Stream   : in out Network.Streams.Stream'Class;
+         Context  : in out State;
+         Listener : out Managers.Stream_Listener_Access);
 
       overriding
       procedure Rejected
@@ -49,35 +67,35 @@ procedure Tcp_Echo_Server with SPARK_Mode, No_Return is
 
       overriding
       procedure Can_Read
-        (Self    : in out Handler;
+        (Self    : in out Stream_Handler;
          Stream  : in out Network.Streams.Stream'Class;
          Context : in out State);
 
       overriding
       procedure Can_Write
-        (Self    : in out Handler;
+        (Self    : in out Stream_Handler;
          Stream  : in out Network.Streams.Stream'Class;
          Context : in out State);
 
       overriding
       procedure Input_Closed
-        (Self    : in out Handler;
+        (Self    : in out Stream_Handler;
          Stream  : in out Network.Streams.Stream'Class;
          Error   : Boolean;
          Context : in out State);
 
       overriding
       procedure Output_Closed
-        (Self    : in out Handler;
+        (Self    : in out Stream_Handler;
          Stream  : in out Network.Streams.Stream'Class;
          Error   : Boolean;
          Context : in out State);
 
       overriding
-      procedure Closed (Self : in out Handler; Context : in out State);
+      procedure Closed (Self : in out Stream_Handler; Context : in out State);
 
       overriding
-      procedure Create_Listener
+      procedure Accepted
         (Self           : in out Server;
          Remote_Address : Managers.IPv4_Octets;
          Remote_Port    : Managers.Port_Number;
@@ -94,7 +112,23 @@ procedure Tcp_Echo_Server with SPARK_Mode, No_Return is
 
    package body Echo is
 
-      procedure Closed (Self : in out Handler; Context : in out State) is null;
+      procedure Input_Failed
+        (Self    : in out Handler;
+         Error   : Network.Errors.Error;
+         Context : in out State)
+      is null;
+
+      procedure Output_Failed
+        (Self    : in out Handler;
+         Error   : Network.Errors.Error;
+         Context : in out State)
+      is null;
+
+      procedure Disconnected (Self : in out Handler; Context : in out State)
+      is null;
+
+      procedure Closed (Self : in out Stream_Handler; Context : in out State)
+      is null;
 
       procedure Rejected
         (Self    : in out Handler;
@@ -103,18 +137,23 @@ procedure Tcp_Echo_Server with SPARK_Mode, No_Return is
       is null;
 
       procedure Connected
-        (Self    : in out Handler;
-         Stream  : in out Network.Streams.Stream'Class;
-         Context : in out State)
-      is null;
+        (Self     : in out Handler;
+         Stream   : in out Network.Streams.Stream'Class;
+         Context  : in out State;
+         Listener : out Managers.Stream_Listener_Access) is
+      begin
+         Listener := new Stream_Handler;
+      end Connected;
 
       procedure Pump
-        (Self : in out Handler; Stream : in out Network.Streams.Stream'Class);
+        (Self   : in out Stream_Handler;
+         Stream : in out Network.Streams.Stream'Class);
 
       --  Drain both edges. When a write stalls, retain the suffix and
       --  resume reading on the next writable edge after flushing it.
       procedure Pump
-        (Self : in out Handler; Stream : in out Network.Streams.Stream'Class)
+        (Self   : in out Stream_Handler;
+         Stream : in out Network.Streams.Stream'Class)
       is
          Last : Stream_Element_Offset;
       begin
@@ -135,7 +174,7 @@ procedure Tcp_Echo_Server with SPARK_Mode, No_Return is
          end loop;
       end Pump;
 
-      procedure Create_Listener
+      procedure Accepted
         (Self           : in out Server;
          Remote_Address : Managers.IPv4_Octets;
          Remote_Port    : Managers.Port_Number;
@@ -145,7 +184,7 @@ procedure Tcp_Echo_Server with SPARK_Mode, No_Return is
          pragma Unreferenced (Self, Remote_Address, Remote_Port, Context);
       begin
          Listener := new Handler;
-      end Create_Listener;
+      end Accepted;
 
       procedure Accept_Failed
         (Self    : in out Server;
@@ -160,7 +199,7 @@ procedure Tcp_Echo_Server with SPARK_Mode, No_Return is
       end Accept_Failed;
 
       procedure Can_Read
-        (Self    : in out Handler;
+        (Self    : in out Stream_Handler;
          Stream  : in out Network.Streams.Stream'Class;
          Context : in out State)
       is
@@ -170,7 +209,7 @@ procedure Tcp_Echo_Server with SPARK_Mode, No_Return is
       end Can_Read;
 
       procedure Can_Write
-        (Self    : in out Handler;
+        (Self    : in out Stream_Handler;
          Stream  : in out Network.Streams.Stream'Class;
          Context : in out State)
       is
@@ -180,7 +219,7 @@ procedure Tcp_Echo_Server with SPARK_Mode, No_Return is
       end Can_Write;
 
       procedure Input_Closed
-        (Self    : in out Handler;
+        (Self    : in out Stream_Handler;
          Stream  : in out Network.Streams.Stream'Class;
          Error   : Boolean;
          Context : in out State)
@@ -195,7 +234,7 @@ procedure Tcp_Echo_Server with SPARK_Mode, No_Return is
       end Input_Closed;
 
       procedure Output_Closed
-        (Self    : in out Handler;
+        (Self    : in out Stream_Handler;
          Stream  : in out Network.Streams.Stream'Class;
          Error   : Boolean;
          Context : in out State)

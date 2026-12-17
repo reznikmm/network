@@ -6,12 +6,12 @@ deps: []
 acs: ["AC-02", "AC-06", "AC-07", "AC-08", "AC-08b"]
 dod: "The library and proof instance compile and the migrated suite observes Closed before Disconnected with ordered finalization."
 files_hint: ["source/network-generic_managers.ads", "source/network-generic_managers.adb", "source/network-proof_instantiation.ads"]
-status: "todo"
+status: "done"
 blocks: ["T16"]
 owner: "TBD lead"
 estimate: "8h"
 context_budget: "M"
-step: ""
+step: "COMMIT"
 ---
 
 # T15 — Separate the listener interfaces and dispatch to two owners

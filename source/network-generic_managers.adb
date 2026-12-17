@@ -13,6 +13,11 @@ is
    use type Network.Connections.Event_Kind;
    use type Network.Connections.Connection_State;
 
+   procedure Free_Stream is new
+     Ada.Unchecked_Deallocation
+       (Listeners.Stream_Listener'Class,
+        Stream_Listener_Access);
+
    procedure Release (Self : in out Slot)
    with
      Pre  => not Self'Constrained and Self.Kind in Connecting | Connected,
@@ -24,8 +29,10 @@ is
 
    procedure Release (Self : in out Slot) is
       Listener : Connection_Listener_Access := Self.Listener;
+      Handler  : Stream_Listener_Access := Self.Stream_Handler;
    begin
       Self := (Kind => Available);
+      Free_Stream (Handler);
       Free (Listener);
    end Release;
 
@@ -184,7 +191,7 @@ is
             return;
          end if;
 
-         Self.Slots (Free_Slot) := (Connecting, Listener, Connection);
+         Self.Slots (Free_Slot) := (Connecting, Listener, null, Connection);
          Listener := null;
       end;
    end Connect;
@@ -206,16 +213,30 @@ is
       while Self.Kind in Connecting | Slot_Kind'(Connected) loop
          Network.Connections.Take_Event (Self.Connection, Event, Error);
 
+         --  Protect ownership if the transport violates startup ordering.
+         if (Event = Network.Connections.Connected
+             and then Self.Stream_Handler /= null)
+           or else (Event
+                    not in No_Event | Network.Connections.Connected | Rejected
+                    and then Self.Stream_Handler = null)
+         then
+            Network.Connections.Abandon (Self.Connection);
+            Release (Self);
+            exit;
+         end if;
+
          case Event is
             when No_Event                      =>
                exit;
 
             when Network.Connections.Connected =>
                Self :=
-                 (Kind       => Slot_Kind'(Connected),
-                  Listener   => Self.Listener,
-                  Connection => Self.Connection);
-               Self.Listener.Connected (Self.Connection, Context);
+                 (Kind           => Slot_Kind'(Connected),
+                  Listener       => Self.Listener,
+                  Stream_Handler => null,
+                  Connection     => Self.Connection);
+               Self.Listener.Connected
+                 (Self.Connection, Context, Self.Stream_Handler);
 
             when Rejected                      =>
                Self.Listener.Rejected (Error.Value, Context);
@@ -223,28 +244,33 @@ is
 
             when Can_Read                      =>
                if not Terminal_Only then
-                  Self.Listener.Can_Read (Self.Connection, Context);
+                  Self.Stream_Handler.Can_Read (Self.Connection, Context);
                end if;
 
             when Can_Write                     =>
                if not Terminal_Only then
-                  Self.Listener.Can_Write (Self.Connection, Context);
+                  Self.Stream_Handler.Can_Write (Self.Connection, Context);
                end if;
 
             when Input_Closed                  =>
-               Self.Connection.Publish (Error);
-               Self.Listener.Input_Closed
+               if Error.Is_Error then
+                  Self.Listener.Input_Failed (Error.Value, Context);
+               end if;
+
+               Self.Stream_Handler.Input_Closed
                  (Self.Connection, Error.Is_Error, Context);
-               Self.Connection.Clear;
 
             when Output_Closed                 =>
-               Self.Connection.Publish (Error);
-               Self.Listener.Output_Closed
+               if Error.Is_Error then
+                  Self.Listener.Output_Failed (Error.Value, Context);
+               end if;
+
+               Self.Stream_Handler.Output_Closed
                  (Self.Connection, Error.Is_Error, Context);
-               Self.Connection.Clear;
 
             when Closed                        =>
-               Self.Listener.Closed (Context);
+               Self.Stream_Handler.Closed (Context);
+               Self.Listener.Disconnected (Context);
                Release (Self);
          end case;
       end loop;
@@ -311,13 +337,14 @@ is
                   Self.Slots (Index).Server.Accept_Failed
                     (Error.Value, Context);
                else
-                  Self.Slots (Index).Server.Create_Listener
+                  Self.Slots (Index).Server.Accepted
                     ([for Position in 1 .. 4 =>
                         Octet (Remote.Host (Position))],
                      Port_Number (Remote.Port),
                      Context,
                      Listener);
-                  Self.Slots (Target) := (Connected, Listener, Connection);
+                  Self.Slots (Target) :=
+                    (Connected, Listener, null, Connection);
                end if;
             end;
             return;

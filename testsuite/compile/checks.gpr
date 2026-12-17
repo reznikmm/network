@@ -1,6 +1,6 @@
 with "network";
 project Checks is
-   for Source_Dirs use ("stream_role", "tcp_query", "connection_role", external ("GUIDE_DIR", "stream_role"));
+   for Source_Dirs use ("stream_role", "connection_role", external ("GUIDE_DIR", "stream_role"));
    for Object_Dir use "../.obj/checks";
    for Create_Missing_Dirs use "True";
    package Compiler is

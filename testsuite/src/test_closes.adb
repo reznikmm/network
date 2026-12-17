@@ -13,7 +13,6 @@ with Network.Errors;
 with Network.Generic_Listeners;
 with Network.Generic_Managers;
 with Network.Streams;
-with Network.TCP;
 with Server_Scenarios;
 
 package body Test_Closes is
@@ -80,6 +79,10 @@ package body Test_Closes is
       Scenario : Scenario_Kind;
    end record;
 
+   type Stream_Handler is new Listeners.Stream_Listener with record
+      Scenario : Scenario_Kind;
+   end record;
+
    procedure Enter (Context : in out Test_Context; Kind : Callback_Kind);
    --  Record a callback
 
@@ -95,10 +98,28 @@ package body Test_Closes is
    --  Read until a read returns zero bytes
 
    overriding
-   procedure Connected
+   procedure Input_Failed
      (Self    : in out Recording_Listener;
-      Stream  : in out Network.Streams.Stream'Class;
+      Error   : Network.Errors.Error;
       Context : in out Test_Context);
+
+   overriding
+   procedure Output_Failed
+     (Self    : in out Recording_Listener;
+      Error   : Network.Errors.Error;
+      Context : in out Test_Context);
+
+   overriding
+   procedure Disconnected
+     (Self : in out Recording_Listener; Context : in out Test_Context)
+   is null;
+
+   overriding
+   procedure Connected
+     (Self     : in out Recording_Listener;
+      Stream   : in out Network.Streams.Stream'Class;
+      Context  : in out Test_Context;
+      Listener : out Managers.Stream_Listener_Access);
 
    overriding
    procedure Rejected
@@ -108,33 +129,33 @@ package body Test_Closes is
 
    overriding
    procedure Can_Read
-     (Self    : in out Recording_Listener;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Context : in out Test_Context);
 
    overriding
    procedure Can_Write
-     (Self    : in out Recording_Listener;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Context : in out Test_Context);
 
    overriding
    procedure Input_Closed
-     (Self    : in out Recording_Listener;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Error   : Boolean;
       Context : in out Test_Context);
 
    overriding
    procedure Output_Closed
-     (Self    : in out Recording_Listener;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Error   : Boolean;
       Context : in out Test_Context);
 
    overriding
    procedure Closed
-     (Self : in out Recording_Listener; Context : in out Test_Context);
+     (Self : in out Stream_Handler; Context : in out Test_Context);
 
    function Text (Port : GNAT.Sockets.Port_Type) return String;
    --  "127.0.0.1:Port"
@@ -162,7 +183,7 @@ package body Test_Closes is
 
    overriding
    procedure Can_Read
-     (Self    : in out Recording_Listener;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Context : in out Test_Context) is
    begin
@@ -210,7 +231,7 @@ package body Test_Closes is
 
    overriding
    procedure Can_Write
-     (Self    : in out Recording_Listener;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Context : in out Test_Context) is
    begin
@@ -246,7 +267,7 @@ package body Test_Closes is
 
    overriding
    procedure Closed
-     (Self : in out Recording_Listener; Context : in out Test_Context)
+     (Self : in out Stream_Handler; Context : in out Test_Context)
    is
       pragma Unreferenced (Self);
 
@@ -260,13 +281,12 @@ package body Test_Closes is
 
    overriding
    procedure Connected
-     (Self    : in out Recording_Listener;
-      Stream  : in out Network.Streams.Stream'Class;
-      Context : in out Test_Context)
-   is
-      pragma Unreferenced (Self);
-
+     (Self     : in out Recording_Listener;
+      Stream   : in out Network.Streams.Stream'Class;
+      Context  : in out Test_Context;
+      Listener : out Managers.Stream_Listener_Access) is
    begin
+      Listener := new Stream_Handler'(Scenario => Self.Scenario);
       Enter (Context, Connected);
       if Context.Inject then
          Network.Connection_Tests.Queue_End
@@ -277,6 +297,32 @@ package body Test_Closes is
              else Network.Errors.No_Error));
       end if;
    end Connected;
+
+   overriding
+   procedure Input_Failed
+     (Self    : in out Recording_Listener;
+      Error   : Network.Errors.Error;
+      Context : in out Test_Context)
+   is
+      pragma Unreferenced (Self);
+
+   begin
+      pragma Assert (not Context.Input_Error.Is_Error);
+      Context.Input_Error := (True, Error);
+   end Input_Failed;
+
+   overriding
+   procedure Output_Failed
+     (Self    : in out Recording_Listener;
+      Error   : Network.Errors.Error;
+      Context : in out Test_Context)
+   is
+      pragma Unreferenced (Self);
+
+   begin
+      pragma Assert (not Context.Output_Error.Is_Error);
+      Context.Output_Error := (True, Error);
+   end Output_Failed;
 
    -----------
    -- Enter --
@@ -305,13 +351,12 @@ package body Test_Closes is
 
    overriding
    procedure Input_Closed
-     (Self    : in out Recording_Listener;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Error   : Boolean;
       Context : in out Test_Context) is
    begin
       Enter (Context, Input_Closed);
-      Context.Input_Error := Network.TCP.Last_Error (Stream);
       pragma Assert (Context.Input_Error.Is_Error = Error);
 
       if Context.Inject then
@@ -323,10 +368,7 @@ package body Test_Closes is
          end if;
 
          Stream.Close_Input;
-         pragma
-           Assert
-             (Network.TCP.Stream'Class (Stream).Last_Error
-                = Context.Input_Error);
+         pragma Assert (Context.Input_Error.Is_Error = Error);
          return;
       end if;
 
@@ -351,7 +393,7 @@ package body Test_Closes is
 
    overriding
    procedure Output_Closed
-     (Self    : in out Recording_Listener;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Error   : Boolean;
       Context : in out Test_Context)
@@ -360,7 +402,6 @@ package body Test_Closes is
 
    begin
       Enter (Context, Output_Closed);
-      Context.Output_Error := Network.TCP.Last_Error (Stream);
       pragma Assert (Context.Output_Error.Is_Error = Error);
 
       if Context.Inject then
@@ -372,10 +413,7 @@ package body Test_Closes is
          end if;
 
          Stream.Close_Output;
-         pragma
-           Assert
-             (Network.TCP.Stream'Class (Stream).Last_Error
-                = Context.Output_Error);
+         pragma Assert (Context.Output_Error.Is_Error = Error);
          return;
       end if;
 

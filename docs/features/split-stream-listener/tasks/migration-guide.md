@@ -6,12 +6,12 @@ deps: ["T19"]
 acs: ["AC-01", "AC-09", "AC-10"]
 dod: "testsuite/compile/check.sh compiles the extracted migration.adb and passes its positive and negative fixtures."
 files_hint: ["source/network-generic_managers.ads", "README.md"]
-status: "todo"
+status: "done"
 blocks: ["T21", "T22", "T23", "T24"]
 owner: "TBD lead"
 estimate: "4h"
 context_budget: "M"
-step: ""
+step: "COMMIT"
 ---
 
 # T20 — Publish a compilable listener migration in the README

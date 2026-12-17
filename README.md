@@ -36,7 +36,6 @@ Limits of v1:
 - `Network.Streams` - the `Stream` interface: `Read`, `Write`, `Close_Input`,
   `Close_Output`, `Close`; every operation returns at once
 - `Network.Generic_Listeners` defines the five stream callbacks
-- `Network.TCP` exposes the current stream diagnostic through `Last_Error`
 - `Network.Generic_Managers` defines connection and server listeners and
   provides `Initialize`, `Connect`, `Listen`, `Process_Events` and `Shutdown`
 
@@ -47,15 +46,18 @@ and [event order](docs/features/split-stream-listener/contracts/events.md).
 
 Instantiate `Generic_Listeners` once per application context. Pass that same
 instance to each manager that shares the callbacks. A protocol can extend
-`Listeners.Stream_Listener` with only five operations. For outgoing connections
-and factory products, derive from `Managers.Connection_Listener` and implement
-`Connected` and `Rejected` as well. Replace `Listener_Access` with
-`Connection_Listener_Access` at both ownership boundaries.
+`Listeners.Stream_Listener` with only five operations. The server returns a fresh
+connection listener from `Accepted`. On immediate `Connect` failure the caller
+keeps the listener and can free it. Success transfers ownership to the manager.
+`Rejected` ends a failed attempt without creating a stream. On either successful
+path, `Connected` returns a fresh stream listener.
 
-Only directional closures take a Boolean error flag. Copy TCP details during
-the callback. The general query returns `No_Error` for unrelated transports.
-For a TCP class-wide view use prefixed dispatch to avoid overload ambiguity.
-Never retain the borrowed stream. Callbacks run serially and share the context.
+Save the error passed to `Input_Failed` or `Output_Failed` in per-connection
+state before the matching closure receives True. A clean end receives False.
+Never retain the borrowed stream. Callbacks run serially. To stop, set a flag
+and call `Shutdown` after `Process_Events` returns. After both ends close, the
+manager calls `Closed`, then `Disconnected`, then frees the stream listener
+and the connection listener in that order.
 
 This minimal client closes immediately on connection. The factory shows how
 a server can return a fresh instance of the same type for each peer.
@@ -65,7 +67,6 @@ with Network.Errors;
 with Network.Generic_Listeners;
 with Network.Generic_Managers;
 with Network.Streams;
-with Network.TCP;
 
 procedure Migration is
    type State is record
@@ -79,39 +80,79 @@ procedure Migration is
 
    type Handler is new Managers.Connection_Listener with null record;
 
+   type Stream_Handler is new Listeners.Stream_Listener with null record;
+
+   overriding
+   procedure Input_Failed
+     (Self : in out Handler;
+      Error : Network.Errors.Error;
+      Context : in out State);
+
+   overriding
+   procedure Output_Failed
+     (Self : in out Handler;
+      Error : Network.Errors.Error;
+      Context : in out State);
+
+   overriding
+   procedure Disconnected
+     (Self : in out Handler;
+      Context : in out State) is null;
+
    overriding procedure Connected
      (Self : in out Handler; Stream : in out Network.Streams.Stream'Class;
-      Context : in out State);
+      Context : in out State;
+      Listener : out Managers.Stream_Listener_Access);
 
    overriding procedure Rejected
      (Self : in out Handler; Error : Network.Errors.Error;
       Context : in out State);
 
    overriding procedure Can_Read
-     (Self : in out Handler; Stream : in out Network.Streams.Stream'Class;
+     (Self : in out Stream_Handler; Stream : in out Network.Streams.Stream'Class;
       Context : in out State) is null;
 
    overriding procedure Can_Write
-     (Self : in out Handler; Stream : in out Network.Streams.Stream'Class;
+     (Self : in out Stream_Handler; Stream : in out Network.Streams.Stream'Class;
       Context : in out State) is null;
 
    overriding procedure Input_Closed
-     (Self : in out Handler; Stream : in out Network.Streams.Stream'Class;
+     (Self : in out Stream_Handler; Stream : in out Network.Streams.Stream'Class;
       Error : Boolean; Context : in out State);
 
    overriding procedure Output_Closed
-     (Self : in out Handler; Stream : in out Network.Streams.Stream'Class;
+     (Self : in out Stream_Handler; Stream : in out Network.Streams.Stream'Class;
       Error : Boolean; Context : in out State);
 
    overriding procedure Closed
-     (Self : in out Handler; Context : in out State);
+     (Self : in out Stream_Handler; Context : in out State);
 
    procedure Connected
      (Self : in out Handler; Stream : in out Network.Streams.Stream'Class;
-      Context : in out State) is
+      Context : in out State;
+      Listener : out Managers.Stream_Listener_Access) is
    begin
+      Listener := new Stream_Handler;
       Stream.Close;
    end Connected;
+
+   overriding
+   procedure Input_Failed
+     (Self : in out Handler;
+      Error : Network.Errors.Error;
+      Context : in out State) is
+   begin
+      Context.Input := (True, Error);
+   end Input_Failed;
+
+   overriding
+   procedure Output_Failed
+     (Self : in out Handler;
+      Error : Network.Errors.Error;
+      Context : in out State) is
+   begin
+      Context.Output := (True, Error);
+   end Output_Failed;
 
    procedure Rejected
      (Self : in out Handler; Error : Network.Errors.Error;
@@ -122,24 +163,20 @@ procedure Migration is
    end Rejected;
 
    procedure Input_Closed
-     (Self : in out Handler; Stream : in out Network.Streams.Stream'Class;
+     (Self : in out Stream_Handler; Stream : in out Network.Streams.Stream'Class;
       Error : Boolean; Context : in out State) is
    begin
-      if Error then
-         Context.Input := Network.TCP.Last_Error (Stream);
-      end if;
+      pragma Assert (Context.Input.Is_Error = Error);
    end Input_Closed;
 
    procedure Output_Closed
-     (Self : in out Handler; Stream : in out Network.Streams.Stream'Class;
+     (Self : in out Stream_Handler; Stream : in out Network.Streams.Stream'Class;
       Error : Boolean; Context : in out State) is
    begin
-      if Error and then Stream in Network.TCP.Stream'Class then
-         Context.Output := Network.TCP.Stream'Class (Stream).Last_Error;
-      end if;
+      pragma Assert (Context.Output.Is_Error = Error);
    end Output_Closed;
 
-   procedure Closed (Self : in out Handler; Context : in out State) is
+   procedure Closed (Self : in out Stream_Handler; Context : in out State) is
    begin
       Context.Done := True;
    end Closed;
@@ -150,13 +187,13 @@ procedure Migration is
      (Self : in out Server; Error : Network.Errors.Error;
       Context : in out State) is null;
 
-   overriding procedure Create_Listener
+   overriding procedure Accepted
      (Self : in out Server; Remote_Address : Managers.IPv4_Octets;
       Remote_Port : Managers.Port_Number; Context : in out State;
       Listener : out Managers.Connection_Listener_Access) is
    begin
       Listener := new Handler;
-   end Create_Listener;
+   end Accepted;
 
    Manager : Managers.Manager (Capacity => 16);
    Context : State;
@@ -190,7 +227,7 @@ now; `Can_Write` follows when there is room again.
 - [`examples/tcp_echo_server`](examples/tcp_echo_server) listens on
   `127.0.0.1:8080`. A successful `Listen` transfers the server to the
   Manager until `Shutdown`. Each ready listening socket gets one accept
-  attempt per wait. `Create_Listener` receives the peer endpoint and returns
+  attempt per wait. `Accepted` receives the peer endpoint and returns
   a fresh listener. `Accept_Failed` reports admission errors, including local
   capacity exhaustion. See the [server contract](docs/features/network-server/contracts/public-api.md).
 

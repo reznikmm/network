@@ -6,12 +6,12 @@ deps: ["T17"]
 acs: ["AC-06", "AC-07", "AC-10"]
 dod: "Both alr -C examples/tcp_client build and alr -C examples/tcp_echo_server build pass without adapters."
 files_hint: ["source/network-generic_managers.ads", "examples/tcp_client/src/", "examples/tcp_echo_server/src/"]
-status: "todo"
+status: "done"
 blocks: ["T19"]
 owner: "TBD lead"
 estimate: "5h"
 context_budget: "M"
-step: ""
+step: "COMMIT"
 ---
 
 # T18 — Migrate the TCP client and echo server to separate objects

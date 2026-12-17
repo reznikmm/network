@@ -357,17 +357,7 @@ package body Network.Connection_Tests is
          exit when
            Event in Network.Connections.No_Event | Network.Connections.Closed;
 
-         Op.Assert (not Connection.Last_Error.Is_Error);
-         if Event
-            in Network.Connections.Input_Closed
-             | Network.Connections.Output_Closed
-         then
-            Connection.Publish (Error);
-            Op.Assert (Connection.Last_Error.Is_Error);
-            Op.Assert (not Control.Last_Error.Is_Error);
-            Connection.Clear;
-            Op.Assert (not Connection.Last_Error.Is_Error);
-         end if;
+         Op.Assert (Control.State /= Network.Connections.Closed);
 
          case Event is
             when Network.Connections.Input_Closed  =>

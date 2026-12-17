@@ -3,17 +3,31 @@ with Network.Errors;
 with Network.Streams;
 
 package Complete is
-   type Client is new Roles.Handler with null record;
+   type Client is new Roles.Managers.Connection_Listener with null record;
 
    overriding procedure Connected
      (Self : in out Client;
       Stream : in out Network.Streams.Stream'Class;
-      Context : in out Roles.State) is null;
+      Context : in out Roles.State;
+      Listener : out Roles.Managers.Stream_Listener_Access);
 
    overriding procedure Rejected
      (Self : in out Client;
       Error : Network.Errors.Error;
       Context : in out Roles.State) is null;
+
+   overriding procedure Input_Failed
+     (Self : in out Client;
+      Error : Network.Errors.Error;
+      Context : in out Roles.State) is null;
+
+   overriding procedure Output_Failed
+     (Self : in out Client;
+      Error : Network.Errors.Error;
+      Context : in out Roles.State) is null;
+
+   overriding procedure Disconnected
+     (Self : in out Client; Context : in out Roles.State) is null;
 
    procedure Start (Manager : in out Roles.Managers.Open_Manager);
 
@@ -24,7 +38,7 @@ package Complete is
       Error : Network.Errors.Error;
       Context : in out Roles.State) is null;
 
-   overriding procedure Create_Listener
+   overriding procedure Accepted
      (Self : in out Server;
       Remote_Address : Roles.Managers.IPv4_Octets;
       Remote_Port : Roles.Managers.Port_Number;

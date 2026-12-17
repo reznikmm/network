@@ -21,7 +21,24 @@ package body Test_Managers is
    Finalizations     : Natural := 0;
    Terminal_Releases : Natural := 0;
 
+   Next_Identity, Closed_Identity, Disconnected_Identity : Natural := 0;
+   Released_Stream                                       : Natural := 0;
+
+   type Stream_Lifetime is new Ada.Finalization.Limited_Controlled with record
+      Identity : Natural := 0;
+   end record;
+
+   overriding
+   procedure Finalize (Self : in out Stream_Lifetime);
+
+   procedure Finalize (Self : in out Stream_Lifetime) is
+   begin
+      pragma Assert (Disconnected_Identity = Self.Identity);
+      Released_Stream := Self.Identity;
+   end Finalize;
+
    type Lifetime is new Ada.Finalization.Limited_Controlled with record
+      Identity          : Natural := 0;
       Terminal_Returned : Boolean := False;
    end record;
 
@@ -30,6 +47,10 @@ package body Test_Managers is
 
    procedure Finalize (Self : in out Lifetime) is
    begin
+      if Self.Identity /= 0 then
+         pragma Assert (Released_Stream = Self.Identity);
+      end if;
+
       Finalizations := Finalizations + 1;
       if Self.Terminal_Returned then
          Terminal_Releases := Terminal_Releases + 1;
@@ -95,6 +116,12 @@ package body Test_Managers is
       Close_On_Write : Boolean := False;
       --  On can write, write a few bytes and close the Stream
    end record;
+
+   type Stream_Handler is limited new Listeners.Stream_Listener with record
+      Marker         : Stream_Lifetime;
+      Close_On_Write : Boolean := False;
+      --  On can write, write a few bytes and close the Stream
+   end record;
    --  Counts its callbacks in the Context
 
    Total_Callbacks : Natural := 0;
@@ -108,10 +135,29 @@ package body Test_Managers is
    --  Record the end of a callback
 
    overriding
-   procedure Connected
+   procedure Input_Failed
      (Self    : in out Recording_Listener;
-      Stream  : in out Network.Streams.Stream'Class;
-      Context : in out Test_Context);
+      Error   : Network.Errors.Error;
+      Context : in out Test_Context)
+   is null;
+
+   overriding
+   procedure Output_Failed
+     (Self    : in out Recording_Listener;
+      Error   : Network.Errors.Error;
+      Context : in out Test_Context)
+   is null;
+
+   overriding
+   procedure Disconnected
+     (Self : in out Recording_Listener; Context : in out Test_Context);
+
+   overriding
+   procedure Connected
+     (Self     : in out Recording_Listener;
+      Stream   : in out Network.Streams.Stream'Class;
+      Context  : in out Test_Context;
+      Listener : out Managers.Stream_Listener_Access);
 
    overriding
    procedure Rejected
@@ -121,33 +167,33 @@ package body Test_Managers is
 
    overriding
    procedure Can_Read
-     (Self    : in out Recording_Listener;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Context : in out Test_Context);
 
    overriding
    procedure Can_Write
-     (Self    : in out Recording_Listener;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Context : in out Test_Context);
 
    overriding
    procedure Input_Closed
-     (Self    : in out Recording_Listener;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Error   : Boolean;
       Context : in out Test_Context);
 
    overriding
    procedure Output_Closed
-     (Self    : in out Recording_Listener;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Error   : Boolean;
       Context : in out Test_Context);
 
    overriding
    procedure Closed
-     (Self : in out Recording_Listener; Context : in out Test_Context);
+     (Self : in out Stream_Handler; Context : in out Test_Context);
 
    function Text (Port : GNAT.Sockets.Port_Type) return String;
    --  "127.0.0.1:Port"
@@ -161,7 +207,7 @@ package body Test_Managers is
    end record;
 
    overriding
-   procedure Create_Listener
+   procedure Accepted
      (Self           : in out Recording_Server;
       Remote_Address : Managers.IPv4_Octets;
       Remote_Port    : Managers.Port_Number;
@@ -174,7 +220,7 @@ package body Test_Managers is
       Error   : Network.Errors.Error;
       Context : in out Test_Context);
 
-   procedure Create_Listener
+   procedure Accepted
      (Self           : in out Recording_Server;
       Remote_Address : Managers.IPv4_Octets;
       Remote_Port    : Managers.Port_Number;
@@ -190,7 +236,7 @@ package body Test_Managers is
       Context.Port := Positive (Remote_Port);
       Listener := new Recording_Listener;
       Leave (Context);
-   end Create_Listener;
+   end Accepted;
 
    procedure Accept_Failed
      (Self    : in out Recording_Server;
@@ -218,7 +264,7 @@ package body Test_Managers is
 
    overriding
    procedure Can_Read
-     (Self    : in out Recording_Listener;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Context : in out Test_Context)
    is
@@ -241,7 +287,7 @@ package body Test_Managers is
 
    overriding
    procedure Can_Write
-     (Self    : in out Recording_Listener;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Context : in out Test_Context)
    is
@@ -264,11 +310,11 @@ package body Test_Managers is
 
    overriding
    procedure Closed
-     (Self : in out Recording_Listener; Context : in out Test_Context) is
+     (Self : in out Stream_Handler; Context : in out Test_Context) is
    begin
       Enter (Context, Closed);
       Leave (Context);
-      Self.Marker.Terminal_Returned := True;
+      Closed_Identity := Self.Marker.Identity;
    end Closed;
 
    ---------------
@@ -277,15 +323,33 @@ package body Test_Managers is
 
    overriding
    procedure Connected
-     (Self    : in out Recording_Listener;
-      Stream  : in out Network.Streams.Stream'Class;
-      Context : in out Test_Context) is
+     (Self     : in out Recording_Listener;
+      Stream   : in out Network.Streams.Stream'Class;
+      Context  : in out Test_Context;
+      Listener : out Managers.Stream_Listener_Access) is
    begin
+      Next_Identity := Next_Identity + 1;
+      Self.Marker.Identity := Next_Identity;
+      Listener :=
+        new Stream_Handler'
+          (Marker         =>
+             (Ada.Finalization.Limited_Controlled with Next_Identity),
+           Close_On_Write => Self.Close_On_Write);
       Enter (Context, Connected);
       pragma
         Assert (not Stream.Is_Input_Closed and not Stream.Is_Output_Closed);
       Leave (Context);
    end Connected;
+
+   overriding
+   procedure Disconnected
+     (Self : in out Recording_Listener; Context : in out Test_Context) is
+   begin
+      pragma Assert (Context.Depth = 0);
+      pragma Assert (Closed_Identity = Self.Marker.Identity);
+      Disconnected_Identity := Self.Marker.Identity;
+      Self.Marker.Terminal_Returned := True;
+   end Disconnected;
 
    ------------------
    -- Input_Closed --
@@ -293,7 +357,7 @@ package body Test_Managers is
 
    overriding
    procedure Input_Closed
-     (Self    : in out Recording_Listener;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Error   : Boolean;
       Context : in out Test_Context) is
@@ -309,7 +373,7 @@ package body Test_Managers is
 
    overriding
    procedure Output_Closed
-     (Self    : in out Recording_Listener;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Error   : Boolean;
       Context : in out Test_Context) is

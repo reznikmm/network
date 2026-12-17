@@ -60,8 +60,14 @@ package body Server_Scenarios is
    end Finalize;
 
    type Handler is limited new Managers.Connection_Listener with record
+      Identity : Natural := 0;
+      Marker   : Lifetime;
+      Side     : Role;
+      Started  : Boolean := False;
+   end record;
+
+   type Stream_Handler is limited new Listeners.Stream_Listener with record
       Identity                         : Natural := 0;
-      Marker                           : Lifetime;
       Side                             : Role;
       Started, Input_Done, Output_Done : Boolean := False;
    end record;
@@ -69,10 +75,29 @@ package body Server_Scenarios is
    type Server is new Managers.Server_Listener with null record;
 
    overriding
-   procedure Connected
+   procedure Input_Failed
      (Self    : in out Handler;
-      Stream  : in out Network.Streams.Stream'Class;
-      Context : in out State);
+      Error   : Network.Errors.Error;
+      Context : in out State)
+   is null;
+
+   overriding
+   procedure Output_Failed
+     (Self    : in out Handler;
+      Error   : Network.Errors.Error;
+      Context : in out State)
+   is null;
+
+   overriding
+   procedure Disconnected (Self : in out Handler; Context : in out State)
+   is null;
+
+   overriding
+   procedure Connected
+     (Self     : in out Handler;
+      Stream   : in out Network.Streams.Stream'Class;
+      Context  : in out State;
+      Listener : out Managers.Stream_Listener_Access);
 
    overriding
    procedure Rejected
@@ -82,35 +107,35 @@ package body Server_Scenarios is
 
    overriding
    procedure Can_Read
-     (Self    : in out Handler;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Context : in out State);
 
    overriding
    procedure Can_Write
-     (Self    : in out Handler;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Context : in out State);
 
    overriding
    procedure Input_Closed
-     (Self    : in out Handler;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Error   : Boolean;
       Context : in out State);
 
    overriding
    procedure Output_Closed
-     (Self    : in out Handler;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Error   : Boolean;
       Context : in out State);
 
    overriding
-   procedure Closed (Self : in out Handler; Context : in out State);
+   procedure Closed (Self : in out Stream_Handler; Context : in out State);
 
    overriding
-   procedure Create_Listener
+   procedure Accepted
      (Self           : in out Server;
       Remote_Address : Managers.IPv4_Octets;
       Remote_Port    : Managers.Port_Number;
@@ -138,12 +163,12 @@ package body Server_Scenarios is
    end Enter;
 
    procedure Send
-     (Self    : Handler;
+     (Self    : Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Context : in out State);
 
    procedure Send
-     (Self    : Handler;
+     (Self    : Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Context : in out State)
    is
@@ -178,12 +203,12 @@ package body Server_Scenarios is
    end Send;
 
    procedure Receive
-     (Self    : Handler;
+     (Self    : Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Context : in out State);
 
    procedure Receive
-     (Self    : Handler;
+     (Self    : Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Context : in out State)
    is
@@ -208,7 +233,7 @@ package body Server_Scenarios is
       end if;
    end Receive;
 
-   procedure Create_Listener
+   procedure Accepted
      (Self           : in out Server;
       Remote_Address : Managers.IPv4_Octets;
       Remote_Port    : Managers.Port_Number;
@@ -221,7 +246,7 @@ package body Server_Scenarios is
         new Handler'
           (Side => Incoming, Identity => Context.Created, others => <>);
       Context.Depth := Context.Depth - 1;
-   end Create_Listener;
+   end Accepted;
 
    procedure Accept_Failed
      (Self    : in out Server;
@@ -235,10 +260,17 @@ package body Server_Scenarios is
    end Accept_Failed;
 
    procedure Connected
-     (Self    : in out Handler;
-      Stream  : in out Network.Streams.Stream'Class;
-      Context : in out State) is
+     (Self     : in out Handler;
+      Stream   : in out Network.Streams.Stream'Class;
+      Context  : in out State;
+      Listener : out Managers.Stream_Listener_Access) is
    begin
+      Listener :=
+        new Stream_Handler'
+          (Identity => Self.Identity,
+           Side     => Self.Side,
+           Started  => True,
+           others   => <>);
       Enter (Context);
       pragma
         Assert (not Stream.Is_Input_Closed and not Stream.Is_Output_Closed);
@@ -263,7 +295,7 @@ package body Server_Scenarios is
    end Rejected;
 
    procedure Can_Read
-     (Self    : in out Handler;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Context : in out State) is
    begin
@@ -277,7 +309,7 @@ package body Server_Scenarios is
    end Can_Read;
 
    procedure Can_Write
-     (Self    : in out Handler;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Context : in out State) is
    begin
@@ -291,7 +323,7 @@ package body Server_Scenarios is
    end Can_Write;
 
    procedure Input_Closed
-     (Self    : in out Handler;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Error   : Boolean;
       Context : in out State) is
@@ -308,7 +340,7 @@ package body Server_Scenarios is
    end Input_Closed;
 
    procedure Output_Closed
-     (Self    : in out Handler;
+     (Self    : in out Stream_Handler;
       Stream  : in out Network.Streams.Stream'Class;
       Error   : Boolean;
       Context : in out State) is
@@ -320,7 +352,7 @@ package body Server_Scenarios is
       Context.Depth := Context.Depth - 1;
    end Output_Closed;
 
-   procedure Closed (Self : in out Handler; Context : in out State) is
+   procedure Closed (Self : in out Stream_Handler; Context : in out State) is
    begin
       Enter (Context);
       pragma Assert (Self.Input_Done and Self.Output_Done);
