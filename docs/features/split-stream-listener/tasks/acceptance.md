@@ -6,12 +6,12 @@ deps: ["T5"]
 acs: ["AC-07", "AC-08"]
 dod: "Server_Scenarios and Test_Stress show Connected first, one terminal release per established peer and peak callback depth one."
 files_hint: ["testsuite/src/server_scenarios.adb", "testsuite/src/test_stress.adb"]
-status: "todo"
+status: "done"
 blocks: ["T11"]
 owner: "TBD lead"
 estimate: "5h"
 context_budget: "M"
-step: ""
+step: "COMMIT"
 ---
 
 # T10 — Trace fresh factory products and serialized callbacks
@@ -111,9 +111,9 @@ No DB changes.
 
 ## Checklist
 
-- [ ] Locate the relevant declarations and scenarios in `testsuite/src/server_scenarios.adb`, `testsuite/src/test_stress.adb`.
-- [ ] Accept two peers and track distinct handlers through Closed. Count entry and exit in shared Context across Process_Events and Shutdown with pending and established clients.
-- [ ] Check the edge case below and capture the result for review.
+- [x] Locate the relevant declarations and scenarios in `testsuite/src/server_scenarios.adb`, `testsuite/src/test_stress.adb`.
+- [x] Accept two peers and track distinct handlers through Closed. Count entry and exit in shared Context across Process_Events and Shutdown with pending and established clients.
+- [x] Check the edge case below and capture the result for review.
 
 ## Edge cases
 
@@ -123,6 +123,6 @@ No DB changes.
 
 ## Definition of Done
 
-- [ ] Server_Scenarios and Test_Stress show Connected first, one terminal release per established peer and peak callback depth one.
-- [ ] Verify the quoted constraints and check touched Ada units for style and compiler warnings.
-- [ ] Run `alr build` and `alr -C testsuite/ run`.
+- [x] Server_Scenarios and Test_Stress show Connected first, one terminal release per established peer and peak callback depth one.
+- [x] Verify the quoted constraints and check touched Ada units for style and compiler warnings.
+- [x] Run `alr build` and `alr -C testsuite/ run`.

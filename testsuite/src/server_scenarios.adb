@@ -19,8 +19,12 @@ package body Server_Scenarios is
 
    type Totals is array (Role) of Stream_Element_Count;
 
+   type Peer_Flags is array (1 .. 2) of Boolean;
+
    type State is record
-      Busy, Stream_Error     : Boolean := False;
+      Started, Finished      : Peer_Flags := [others => False];
+      Depth, Peak            : Natural := 0;
+      Stream_Error           : Boolean := False;
       At_Failure             : Natural := 0;
       Created                : Natural := 0;
       Size                   : Stream_Element_Count := 0;
@@ -53,6 +57,7 @@ package body Server_Scenarios is
    end Finalize;
 
    type Handler is limited new Managers.Connection_Listener with record
+      Identity                         : Natural := 0;
       Marker                           : Lifetime;
       Side                             : Role;
       Started, Input_Done, Output_Done : Boolean := False;
@@ -124,8 +129,9 @@ package body Server_Scenarios is
 
    procedure Enter (Context : in out State) is
    begin
-      pragma Assert (not Context.Busy);
-      Context.Busy := True;
+      Context.Depth := Context.Depth + 1;
+      Context.Peak := Natural'Max (Context.Peak, Context.Depth);
+      pragma Assert (Context.Depth = 1);
    end Enter;
 
    procedure Send
@@ -204,8 +210,10 @@ package body Server_Scenarios is
    begin
       Enter (Context);
       Context.Created := Context.Created + 1;
-      Listener := new Handler'(Side => Incoming, others => <>);
-      Context.Busy := False;
+      Listener :=
+        new Handler'
+          (Side => Incoming, Identity => Context.Created, others => <>);
+      Context.Depth := Context.Depth - 1;
    end Create_Listener;
 
    procedure Accept_Failed
@@ -216,7 +224,7 @@ package body Server_Scenarios is
       Enter (Context);
       Context.At_Failure := Descriptor_Counters.Count;
       Context.Failure := (True, Error);
-      Context.Busy := False;
+      Context.Depth := Context.Depth - 1;
    end Accept_Failed;
 
    procedure Connected
@@ -228,8 +236,12 @@ package body Server_Scenarios is
       pragma
         Assert (not Stream.Is_Input_Closed and not Stream.Is_Output_Closed);
       pragma Assert (not Self.Started);
+      if Self.Side = Incoming then
+         pragma Assert (not Context.Started (Self.Identity));
+         Context.Started (Self.Identity) := True;
+      end if;
       Self.Started := True;
-      Context.Busy := False;
+      Context.Depth := Context.Depth - 1;
    end Connected;
 
    procedure Rejected
@@ -248,7 +260,7 @@ package body Server_Scenarios is
       Enter (Context);
       pragma Assert (Self.Started and not Self.Input_Done);
       Receive (Self, Stream, Context);
-      Context.Busy := False;
+      Context.Depth := Context.Depth - 1;
    end Can_Read;
 
    procedure Can_Write
@@ -259,7 +271,7 @@ package body Server_Scenarios is
       Enter (Context);
       pragma Assert (Self.Started and not Self.Output_Done);
       Send (Self, Stream, Context);
-      Context.Busy := False;
+      Context.Depth := Context.Depth - 1;
    end Can_Write;
 
    procedure Input_Closed
@@ -276,7 +288,7 @@ package body Server_Scenarios is
       elsif not Stream.Is_Output_Closed then
          Send (Self, Stream, Context);
       end if;
-      Context.Busy := False;
+      Context.Depth := Context.Depth - 1;
    end Input_Closed;
 
    procedure Output_Closed
@@ -289,15 +301,20 @@ package body Server_Scenarios is
       pragma Assert (Self.Started and not Self.Output_Done);
       Self.Output_Done := True;
       Context.Stream_Error := Context.Stream_Error or Error;
-      Context.Busy := False;
+      Context.Depth := Context.Depth - 1;
    end Output_Closed;
 
    procedure Closed (Self : in out Handler; Context : in out State) is
    begin
       Enter (Context);
       pragma Assert (Self.Input_Done and Self.Output_Done);
+      if Self.Side = Incoming then
+         pragma Assert (Context.Started (Self.Identity));
+         pragma Assert (not Context.Finished (Self.Identity));
+         Context.Finished (Self.Identity) := True;
+      end if;
       Context.Closed (Self.Side) := Context.Closed (Self.Side) + 1;
-      Context.Busy := False;
+      Context.Depth := Context.Depth - 1;
    end Closed;
 
    procedure Exchange
@@ -328,7 +345,8 @@ package body Server_Scenarios is
          exit when Context.Closed = [1, 1];
       end loop;
       Op.Assert (Context.Created = 1 and not Context.Failure.Is_Error);
-      Op.Assert (not Context.Stream_Error and not Context.Busy);
+      Op.Assert
+        (not Context.Stream_Error and Context.Depth = 0 and Context.Peak = 1);
       Op.Assert (Context.Closed = [1, 1] and Live = 0);
       Op.Assert (Context.Received = [Size, Size]);
       Op.Assert (Context.Sent = [Size, Size]);
@@ -438,6 +456,7 @@ package body Server_Scenarios is
          Connect (Target, Survivor);
          Connect (Target, Other);
          Op.Assert (Context.Created = 2 and Live = 2);
+         Op.Assert (Context.Started = [True, True]);
 
          Send_Socket (Survivor, Payload (1 .. 4), Last);
          Op.Assert (Last = 4);
@@ -449,6 +468,7 @@ package body Server_Scenarios is
               Context.Closed (Incoming) = 1 and Context.Sent (Incoming) = 4;
          end loop;
          Op.Assert (Context.Stream_Error and Live = 1);
+         Op.Assert (Context.Finished = [False, True]);
          Op.Assert (Context.Sent (Incoming) = 4);
          Context.Stream_Error := False;
 
@@ -460,6 +480,8 @@ package body Server_Scenarios is
             exit when Context.Closed (Incoming) = 2;
          end loop;
          Op.Assert (Context.Closed (Incoming) = 2 and Live = 0);
+         Op.Assert (Context.Finished = [True, True]);
+         Op.Assert (Context.Depth = 0 and Context.Peak = 1);
          Op.Assert (not Context.Stream_Error and not Context.Failure.Is_Error);
          Receive_Socket (Survivor, Data, Last, Wait_For_A_Full_Reception);
          Op.Assert (Last = 8 and Data = Payload (1 .. 8));

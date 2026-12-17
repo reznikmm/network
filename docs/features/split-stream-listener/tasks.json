@@ -200,7 +200,7 @@
         "testsuite/src/test_stress.adb"
       ],
       "file": "docs/features/split-stream-listener/tasks/acceptance.md",
-      "status": "todo"
+      "status": "done"
     },
     {
       "id": "T11",

@@ -73,7 +73,7 @@ package body Test_Managers is
       Counts           : Callback_Counts := [others => 0];
       First            : Callback_Kind := None;
       --  The first callback called
-      Running          : Boolean := False;
+      Depth, Peak      : Natural := 0;
       --  A callback is running now
       Nested           : Boolean := False;
       --  A callback was called while another was running
@@ -341,7 +341,7 @@ package body Test_Managers is
 
    procedure Enter (Context : in out Test_Context; Kind : Callback_Kind) is
    begin
-      if Context.Running then
+      if Context.Depth > 0 then
          Context.Nested := True;
       end if;
 
@@ -349,7 +349,8 @@ package body Test_Managers is
          Context.First := Kind;
       end if;
 
-      Context.Running := True;
+      Context.Depth := Context.Depth + 1;
+      Context.Peak := Natural'Max (Context.Peak, Context.Depth);
       Context.Callbacks := Context.Callbacks + 1;
       Context.Counts (Kind) := Context.Counts (Kind) + 1;
       Total_Callbacks := Total_Callbacks + 1;
@@ -361,7 +362,7 @@ package body Test_Managers is
 
    procedure Leave (Context : in out Test_Context) is
    begin
-      Context.Running := False;
+      Context.Depth := Context.Depth - 1;
    end Leave;
 
    -------------------
@@ -873,6 +874,7 @@ package body Test_Managers is
          Op.Assert (Context.Counts (Input_Closed) = 1);
          Op.Assert (Context.Counts (Output_Closed) = 1);
          Op.Assert (Finalizations = Released + 3);
+         Op.Assert (Context.Depth = 0 and Context.Peak = 1);
          Loopback_Peers.Stop (Peers (Server_First));
          Op.Assert (Descriptor_Counters.Count = Before);
       end loop;
